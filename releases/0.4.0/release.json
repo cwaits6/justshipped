@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.3.0",
-    "to": "5ee6e89167a48a9680470fb98ca2ee22ec5d5000"
+    "to": "db9425e326457811f5f195c2b1e4263cdf1e4da1"
   },
-  "generatedAt": "2026-12-16T08:25:01.298Z",
+  "generatedAt": "2026-12-16T09:03:21.975Z",
   "generator": {
     "name": "justshipped",
     "version": "0.4.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 242001,
-      "output": 32320
+      "input": 250738,
+      "output": 35396
     }
   },
   "changes": [
     {
-      "id": "commit:1eb598039bb8b266334532aaa167088fc1a21a5f",
+      "id": "commit:8509af9a80ee7ec405e8f8874faa55fe45373d39",
       "source": "git",
       "title": "chore: release 0.4.0",
       "labels": [],
@@ -129,6 +129,155 @@
       "folded": false
     },
     {
+      "id": "pr:github:257",
+      "source": "github",
+      "title": "feat(targets): write alt text and threads, link each draft, and read engagement from two more services",
+      "body": "Fixes JS-74\nFixes JS-75\nFixes JS-73\n\n## What\n\n- **Alt text (JS-74).** Written by rules when each image is made, with no image-reading model call. Cards use the card's own words. Screenshots and clip frames use the item shown and the route or step captured. It is stored in the image's sidecar. Screenshots now get a sidecar too (`images/screenshot-<n>.json`). `outputs.images.alt_text` is on by default and can be turned off. Each scheduler target sends it where the service documents a field, cut to that service's limit. Text is cleaned of control characters and anything shaped like a credential. The studio image editor shows it and lets a person edit it. An edit survives a re-run and resets the piece's approval like any other edit.\n- **Threads (JS-74).** `outputs.social.threads` is a per-channel setting (`single` by default). `thread_max_items` runs from 2 to 10. A thread is written to `social/<channel>.thread.md`. Each post is fitted to the channel limit, and readiness has a `social-thread-over-limit` finding. A thread goes out as one draft. A target or network that can't take one sends the single post and says so in its outcome notes, which reach the `publish` output.\n- **Draft links (JS-75).** Each scheduler records the best link it can offer, only in `published.json`, and only as a plain https address. Typefully has a new opt-in `share_link` setting (default off). The docs say what turning it on exposes. The links show in `publish`, the studio and the launch checklist.\n- **Engagement (JS-73).** Loops reads `GET /api/v1/campaigns/{id}/metrics`, with a recorded payload. Its key comes from the env var name only. The output says which networks were covered (`covers`).\n- The drafts-only contract test covers the thread bodies for every scheduler, Typefully `share`, and the Loops metrics GET.\n- docs/targets.md and docs/schedulers.md say these were built against published API docs and not yet run against the live services. docs/decisions.md and docs/config.md each have their own new block.\n\n## Why\n\nA draft that reaches a scheduler should carry everything a person needs to send it: an image a screen reader can describe, a thread when one post is too short, a link a teammate can open, and numbers that come back afterwards.\n\n## Not met or left out\n\n- **Typefully engagement is not built.** The official API docs (OpenAPI 2.0.0 and the reference) list no analytics endpoint. Only a third-party site describes one. It is left out rather than guessed, and stays in `NO_METRICS`.\n- **Publer gets no alt text and no threads.** Its docs conflict between `alt_text` and `caption`, and it documents no thread.\n- **Buffer, Mixpost, Postiz and Publer have no documented per-draft address.** They get app-level links, or the opt-in `app_url` / `review_url`.\n- Threads are written in the first language only.\n- Loops opens are stored as `impressions`. Sends and bounces are not kept.\n- Exec-protocol targets get no alt text or threads.\n- Typefully's LinkedIn thread isn't confirmed, so it falls back to the single post.\n\n## Edits in files other runs own\n\ndocs/targets.md, docs/release-flow.md, and the studio-ui ImagePanel, imageDetails, Previews, pieces and LaunchChecklist. Each edit is limited to the lines these tickets need.\n\n## Follow-ups\n\n- The studio alt box covers card images only. Old sidecars with no `alt` fall back to rules alt.\n- Buffer and Mixpost pick thread support by channel name.\n- Done in 5bcaaa3: Typefully, Mixpost and Postiz now lead a thread with the single post as it stands, as Buffer does.\n- Postiz thread re-runs: until reply replacement is confirmed from a recorded Postiz response, a re-run updates only the opening post of a recorded draft and warns that the later posts were not changed (66a9424). Deleting the draft in Postiz and running again makes the whole thread anew.\n- The studio's `rulesAltText` copies core's `cardAltText` without the credential filter, so the two could drift apart.\n- Typefully engagement, once its analytics endpoint is in the official docs.\n\n## Tested\n\n- `bun run verify`: passed (lint, typecheck, boundaries, schema and config-docs freshness, 5299/5299 tests on Node).\n- `bun run test:bun`: passed (5299/5299).\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Generate social-media threads alongside single-post versions, with configurable channels and length limits. Supported schedulers can publish threads; unsupported channels fall back to a single post with a note.\n  * Generate and edit image alt text, include it in image previews and supported scheduler uploads, and add descriptive sidecars for screenshots.\n  * Optionally request public draft review links from Typefully. Scheduler results can also include draft links and per-target notes.\n  * View Loops campaign opens and clicks in engagement metrics, with coverage information shown in reports.\n\n* **Bug Fixes**\n  * Readiness checks flag social thread posts that exceed channel limits.\n  * Links in release checklists and publishing results now accept only clean HTTPS addresses.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n",
+      "url": "https://github.com/cwaits6/justshipped/pull/257",
+      "labels": [],
+      "paths": [
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/release-flow.md",
+        "docs/schedulers.md",
+        "docs/studio.md",
+        "docs/targets.md",
+        "examples/pebble/releases/2.0.0/images/feature-card-blog.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-bluesky.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-instagram.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-linkedin.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-mastodon.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-newsletter.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-producthunt.json",
+        "examples/pebble/releases/2.0.0/images/screenshot-1.json",
+        "examples/pebble/releases/2.0.0/images/screenshot-2.json",
+        "examples/pebble/releases/2.0.0/release.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-blog.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-bluesky.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-newsletter.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-x.json",
+        "packages/cli/src/__golden__/ai/noise/release.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-blog.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-bluesky.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-newsletter.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-x.json",
+        "packages/cli/src/__golden__/ai/prerelease/release.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-blog.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-bluesky.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-newsletter.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-x.json",
+        "packages/cli/src/__golden__/ai/squash-merge/release.json",
+        "packages/cli/src/check.test.ts",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/engagement.test.ts",
+        "packages/cli/src/engagement.ts",
+        "packages/cli/src/image.test.ts",
+        "packages/cli/src/image.ts",
+        "packages/cli/src/publish-report.test.ts",
+        "packages/cli/src/publish-report.ts",
+        "packages/core/src/generate/checklist.test.ts",
+        "packages/core/src/generate/checklist.ts",
+        "packages/core/src/generate/engagement.test.ts",
+        "packages/core/src/generate/engagement.ts",
+        "packages/core/src/generate/languages.ts",
+        "packages/core/src/generate/pipeline.test.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/publish.test.ts",
+        "packages/core/src/generate/publish.ts",
+        "packages/core/src/generate/screenshots.test.ts",
+        "packages/core/src/generate/screenshots.ts",
+        "packages/core/src/generate/video.test.ts",
+        "packages/core/src/generate/video.ts",
+        "packages/core/src/generate/visuals.test.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/outputs/alt-text.test.ts",
+        "packages/core/src/outputs/alt-text.ts",
+        "packages/core/src/outputs/index.ts",
+        "packages/core/src/outputs/text.ts",
+        "packages/core/src/outputs/thread.test.ts",
+        "packages/core/src/outputs/thread.ts",
+        "packages/core/src/readiness/readiness.test.ts",
+        "packages/core/src/readiness/readiness.ts",
+        "packages/core/src/review/reviews.test.ts",
+        "packages/core/src/review/reviews.ts",
+        "packages/core/src/roundup/roundup.ts",
+        "packages/core/src/write/write.test.ts",
+        "packages/core/src/write/write.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/image-sidecar.test.ts",
+        "packages/sdk/src/image-sidecar.ts",
+        "packages/sdk/src/plugin.ts",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/engagement.test.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/LaunchChecklist.test.tsx",
+        "packages/studio-ui/src/kit/LaunchChecklist.tsx",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "packages/studio-ui/src/refine/ImagePanel.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "packages/studio-ui/src/refine/imageDetails.ts",
+        "plugins/target-buffer/src/__fixtures__/create-thread-input.json",
+        "plugins/target-buffer/src/bundle.ts",
+        "plugins/target-buffer/src/index.test.ts",
+        "plugins/target-buffer/src/index.ts",
+        "plugins/target-loops/src/__fixtures__/campaign-metrics.json",
+        "plugins/target-loops/src/__fixtures__/error-metrics-not-sent.json",
+        "plugins/target-loops/src/index.ts",
+        "plugins/target-loops/src/metrics.test.ts",
+        "plugins/target-mixpost/src/__fixtures__/post-thread-request.json",
+        "plugins/target-mixpost/src/bundle.ts",
+        "plugins/target-mixpost/src/index.test.ts",
+        "plugins/target-mixpost/src/index.ts",
+        "plugins/target-postiz/src/__fixtures__/posts-thread-request.json",
+        "plugins/target-postiz/src/bundle.ts",
+        "plugins/target-postiz/src/index.test.ts",
+        "plugins/target-postiz/src/index.ts",
+        "plugins/target-publer/src/bundle.ts",
+        "plugins/target-publer/src/index.test.ts",
+        "plugins/target-publer/src/index.ts",
+        "plugins/target-typefully/src/__fixtures__/draft-thread-request.json",
+        "plugins/target-typefully/src/__fixtures__/media-upload-request.json",
+        "plugins/target-typefully/src/bundle.ts",
+        "plugins/target-typefully/src/index.test.ts",
+        "plugins/target-typefully/src/index.ts",
+        "scripts/pebble-example.test.ts"
+      ],
+      "author": "cwaits6",
+      "authorRole": "maintainer",
+      "type": "feat",
+      "scope": "targets",
+      "breaking": false,
+      "linked": [
+        "commit:75a8c758638af14d37d55e795cff66ee8c6c7ce9"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-74",
+          "JS-75",
+          "JS-73"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Adds alt text, social threads, draft links and engagement reads from two more services, which users of the scheduler targets will notice.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:257",
+      "folded": false
+    },
+    {
       "id": "pr:github:256",
       "source": "github",
       "title": "feat(studio): start a release and add targets in the studio, and move changes and edit images from the CLI",
@@ -204,7 +353,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds starting a release and adding targets in the studio, plus new CLI commands to move changes and edit images.",
+        "reason": "Adds a studio flow to start releases and add targets, plus CLI commands to move changes and edit images.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -258,7 +407,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Preview now works out the next version from commits and nests covered changes in the comment table.",
+        "reason": "Preview now infers the next version from commits and nests covered changes in the comment table, which users see directly.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -342,7 +491,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds two new targets that write a rolling changelog file in a docs site and store text into fastlane folders.",
+        "reason": "Adds two new targets that write a rolling changelog file and fastlane store text into the repository.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -398,7 +547,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Changelog site index pages gain a search box and area, version and month filters.",
+        "reason": "Changelog site gets search and area, version and month filters that readers can use in the browser.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -471,10 +620,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "fixed",
+        "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Studio now reads config changes at once, shows one state per card, and previews a rewrite before it is kept.",
+        "reason": "Studio now reads config changes at once, shows one state per card and previews rewrites before keeping them.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -560,7 +709,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a readiness gate that can block ship, approval from pull request reviews and comments, and clearer guidance on which command to run.",
+        "reason": "Adds a readiness gate that can block a ship and lets reviewers approve pieces from the pull request.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -655,10 +804,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "new",
+        "kind": "improved",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Unchanged pieces keep their text, failed rules-written pieces can be retried, and a single piece can be rewritten from the CLI.",
+        "reason": "Unchanged pieces keep their text on re-runs, and a single piece can be rewritten from the CLI.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -722,7 +871,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Merged release bodies get layout options, maintainer-only credits can be skipped, and asset replacement no longer loses the old asset on failure.",
+        "reason": "Release bodies get merge layout options, credits can be skipped for maintainers, and asset replacement no longer loses the old file on failure.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -805,7 +954,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Plugins list their real versions, roundups are dated by release, voice learn has a minimum edit count, and setup gaps are fixed.",
+        "reason": "Plugin versions now show real values, roundups are dated by release, and several setup and voice gaps are closed.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -885,7 +1034,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Generate, preview, ship and roundup show progress lines, and new verbose and log file options help debugging.",
+        "reason": "CLI commands now print progress lines, and new verbose, log and show-prompts options help debugging.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -939,7 +1088,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "init now asks what to set up and writes forge source, model and bundle choices, with flags for each.",
+        "reason": "The init command now asks setup questions and writes forge source, model and bundle choices.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1011,7 +1160,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds review request-changes in the CLI, approve-all in the studio, MCP review tools and feed approval settings.",
+        "reason": "Adds CLI request-changes, approve-all in the studio, MCP review tools and feed approval settings.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1086,7 +1235,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds local rehearsal for preview and ship, pulling a bundle branch into the studio, and plainer git remote errors.",
+        "reason": "Adds local rehearsal for preview and ship, a pull command, and clearer git remote errors.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1167,10 +1316,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "new",
-        "importance": 4,
+        "kind": "improved",
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Dry runs with a model now estimate cost without a full run, and reported cost and model are recorded.",
+        "reason": "Dry runs now stop before the write stages and estimate cost, and cost reported by the CLI is shown.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1250,7 +1399,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A release note written in a pull request body is now used as the starting text for that change in every piece.",
+        "reason": "Release notes written by authors in pull request bodies are now used as the starting text for each change.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1442,7 +1591,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Release images get a public address through the GitHub, GitLab or Gitea release or the site, for targets that need one.",
+        "reason": "Release images get public addresses through the Release or the site, so schedulers can take them.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1530,15 +1679,16 @@
         ]
       },
       "classification": {
-        "audience": "internal",
+        "audience": "public",
         "kind": "fixed",
-        "importance": 1,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "classification failed",
+        "reason": "Init stops writing a stray template file, and target config errors and the plan output are clearer.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
+      "itemId": "item:pr:github:241",
       "folded": false
     },
     {
@@ -1619,7 +1769,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The preview comment and studio show a Left out list and an Unsure list.",
+        "reason": "The preview and studio now list changes left out of the notes and entries that are close calls.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1735,10 +1885,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "new",
+        "kind": "improved",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "publish and ship print a launch checklist of what still needs a person, plus partial-send and draft release handling.",
+        "reason": "Publish and ship print a launch checklist of what still needs a person after drafts are created.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1834,7 +1984,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The claim check gives far fewer false alarms, keeps verdicts stable across runs, and can remember accepted sentences.",
+        "reason": "The claim check raises fewer false alarms and remembers accepted sentences across releases.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1910,7 +2060,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Runs now report kept edited files that miss new changes, with an optional append mode to add them.",
+        "reason": "Edited files are checked against new release items, with warnings and an optional append mode.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1992,7 +2142,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Shipped bundles can be kept on a branch or in a pull request, and the site can be built from kept bundles or release zips.",
+        "reason": "Shipped bundles can be kept on a branch or in a pull request, and the site can be built from past releases.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2060,7 +2210,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "doctor and check now warn when approvals cannot reach CI, and workflows can be re-run by hand.",
+        "reason": "Doctor and check now flag approvals that cannot reach CI, and workflows can be re-run by hand.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2154,7 +2304,7 @@
         "kind": "fixed",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A run whose configured model produces nothing now fails with exit 5 instead of silently writing rules text.",
+        "reason": "A failed model run now stops with an error instead of silently writing rules-based text as public notes.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2211,7 +2361,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Rules-only notes drop pull request numbers, junk commit subjects, and reverted changes.",
+        "reason": "Rules-only notes drop pull request numbers, junk commit subjects, and commits that were reverted.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2288,7 +2438,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "doctor now warns about workflow token and event setups that stop previews, and checks targets the same way publish does.",
+        "reason": "Doctor now warns about silent CI token and event setups and checks target settings the same way publish does.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2362,7 +2512,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a channels command that lists scheduler channels for the configured key and can write their ids to config.",
+        "reason": "A new channels command lists scheduler channels for a configured key and can write their ids to the config.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2408,7 +2558,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "The unknown-version error now names the last tag and prints the commands to run.",
+        "reason": "The unknown-version error now names the last tag and prints commands to run instead.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2434,14 +2584,164 @@
         "ticketRefs": []
       },
       "classification": {
-        "audience": "internal",
-        "kind": "other",
-        "importance": 1,
+        "audience": "public",
+        "kind": "new",
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "This is an open ticket describing a planned gate for check and ship, with no finished change.",
+        "reason": "Adds a one-step CI gate so a launch-readiness error can stop ship before anything is published, though the body still lists two possible designs.",
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "itemId": "item:pr:github:252",
+      "folded": false
+    },
+    {
+      "id": "commit:75a8c758638af14d37d55e795cff66ee8c6c7ce9",
+      "source": "git",
+      "title": "feat(targets): write alt text and threads, link each draft, and read engagement from two more services (#257)",
+      "body": "Fixes JS-74\nFixes JS-75\nFixes JS-73\n\n## What\n\n- **Alt text (JS-74).** Written by rules when each image is made, with\nno image-reading model call. Cards use the card's own words. Screenshots\nand clip frames use the item shown and the route or step captured. It is\nstored in the image's sidecar. Screenshots now get a sidecar too\n(`images/screenshot-<n>.json`). `outputs.images.alt_text` is on by\ndefault and can be turned off. Each scheduler target sends it where the\nservice documents a field, cut to that service's limit. Text is cleaned\nof control characters and anything shaped like a credential. The studio\nimage editor shows it and lets a person edit it. An edit survives a\nre-run and resets the piece's approval like any other edit.\n- **Threads (JS-74).** `outputs.social.threads` is a per-channel setting\n(`single` by default). `thread_max_items` runs from 2 to 10. A thread is\nwritten to `social/<channel>.thread.md`. Each post is fitted to the\nchannel limit, and readiness has a `social-thread-over-limit` finding. A\nthread goes out as one draft. A target or network that can't take one\nsends the single post and says so in its outcome notes, which reach the\n`publish` output.\n- **Draft links (JS-75).** Each scheduler records the best link it can\noffer, only in `published.json`, and only as a plain https address.\nTypefully has a new opt-in `share_link` setting (default off). The docs\nsay what turning it on exposes. The links show in `publish`, the studio\nand the launch checklist.\n- **Engagement (JS-73).** Loops reads `GET\n/api/v1/campaigns/{id}/metrics`, with a recorded payload. Its key comes\nfrom the env var name only. The output says which networks were covered\n(`covers`).\n- The drafts-only contract test covers the thread bodies for every\nscheduler, Typefully `share`, and the Loops metrics GET.\n- docs/targets.md and docs/schedulers.md say these were built against\npublished API docs and not yet run against the live services.\ndocs/decisions.md and docs/config.md each have their own new block.\n\n## Why\n\nA draft that reaches a scheduler should carry everything a person needs\nto send it: an image a screen reader can describe, a thread when one\npost is too short, a link a teammate can open, and numbers that come\nback afterwards.\n\n## Not met or left out\n\n- **Typefully engagement is not built.** The official API docs (OpenAPI\n2.0.0 and the reference) list no analytics endpoint. Only a third-party\nsite describes one. It is left out rather than guessed, and stays in\n`NO_METRICS`.\n- **Publer gets no alt text and no threads.** Its docs conflict between\n`alt_text` and `caption`, and it documents no thread.\n- **Buffer, Mixpost, Postiz and Publer have no documented per-draft\naddress.** They get app-level links, or the opt-in `app_url` /\n`review_url`.\n- Threads are written in the first language only.\n- Loops opens are stored as `impressions`. Sends and bounces are not\nkept.\n- Exec-protocol targets get no alt text or threads.\n- Typefully's LinkedIn thread isn't confirmed, so it falls back to the\nsingle post.\n\n## Edits in files other runs own\n\ndocs/targets.md, docs/release-flow.md, and the studio-ui ImagePanel,\nimageDetails, Previews, pieces and LaunchChecklist. Each edit is limited\nto the lines these tickets need.\n\n## Follow-ups\n\n- The studio alt box covers card images only. Old sidecars with no `alt`\nfall back to rules alt.\n- Buffer and Mixpost pick thread support by channel name.\n- Done in 5bcaaa3: Typefully, Mixpost and Postiz now lead a thread with\nthe single post as it stands, as Buffer does.\n- Postiz thread re-runs: until reply replacement is confirmed from a\nrecorded Postiz response, a re-run updates only the opening post of a\nrecorded draft and warns that the later posts were not changed\n(66a9424). Deleting the draft in Postiz and running again makes the\nwhole thread anew.\n- The studio's `rulesAltText` copies core's `cardAltText` without the\ncredential filter, so the two could drift apart.\n- Typefully engagement, once its analytics endpoint is in the official\ndocs.\n\n## Tested\n\n- `bun run verify`: passed (lint, typecheck, boundaries, schema and\nconfig-docs freshness, 5299/5299 tests on Node).\n- `bun run test:bun`: passed (5299/5299).\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Generate social-media threads alongside single-post versions, with\nconfigurable channels and length limits. Supported schedulers can\npublish threads; unsupported channels fall back to a single post with a\nnote.\n* Generate and edit image alt text, include it in image previews and\nsupported scheduler uploads, and add descriptive sidecars for\nscreenshots.\n* Optionally request public draft review links from Typefully. Scheduler\nresults can also include draft links and per-target notes.\n* View Loops campaign opens and clicks in engagement metrics, with\ncoverage information shown in reports.\n\n* **Bug Fixes**\n* Readiness checks flag social thread posts that exceed channel limits.\n* Links in release checklists and publishing results now accept only\nclean HTTPS addresses.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/release-flow.md",
+        "docs/schedulers.md",
+        "docs/studio.md",
+        "docs/targets.md",
+        "examples/pebble/releases/2.0.0/images/feature-card-blog.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-bluesky.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-instagram.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-linkedin.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-mastodon.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-newsletter.json",
+        "examples/pebble/releases/2.0.0/images/feature-card-producthunt.json",
+        "examples/pebble/releases/2.0.0/images/screenshot-1.json",
+        "examples/pebble/releases/2.0.0/images/screenshot-2.json",
+        "examples/pebble/releases/2.0.0/release.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-blog.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-bluesky.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-newsletter.json",
+        "packages/cli/src/__golden__/ai/noise/images/feature-card-x.json",
+        "packages/cli/src/__golden__/ai/noise/release.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-blog.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-bluesky.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-newsletter.json",
+        "packages/cli/src/__golden__/ai/prerelease/images/feature-card-x.json",
+        "packages/cli/src/__golden__/ai/prerelease/release.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-blog.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-bluesky.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-newsletter.json",
+        "packages/cli/src/__golden__/ai/squash-merge/images/feature-card-x.json",
+        "packages/cli/src/__golden__/ai/squash-merge/release.json",
+        "packages/cli/src/check.test.ts",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/engagement.test.ts",
+        "packages/cli/src/engagement.ts",
+        "packages/cli/src/image.test.ts",
+        "packages/cli/src/image.ts",
+        "packages/cli/src/publish-report.test.ts",
+        "packages/cli/src/publish-report.ts",
+        "packages/core/src/generate/checklist.test.ts",
+        "packages/core/src/generate/checklist.ts",
+        "packages/core/src/generate/engagement.test.ts",
+        "packages/core/src/generate/engagement.ts",
+        "packages/core/src/generate/languages.ts",
+        "packages/core/src/generate/pipeline.test.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/publish.test.ts",
+        "packages/core/src/generate/publish.ts",
+        "packages/core/src/generate/screenshots.test.ts",
+        "packages/core/src/generate/screenshots.ts",
+        "packages/core/src/generate/video.test.ts",
+        "packages/core/src/generate/video.ts",
+        "packages/core/src/generate/visuals.test.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/outputs/alt-text.test.ts",
+        "packages/core/src/outputs/alt-text.ts",
+        "packages/core/src/outputs/index.ts",
+        "packages/core/src/outputs/text.ts",
+        "packages/core/src/outputs/thread.test.ts",
+        "packages/core/src/outputs/thread.ts",
+        "packages/core/src/readiness/readiness.test.ts",
+        "packages/core/src/readiness/readiness.ts",
+        "packages/core/src/review/reviews.test.ts",
+        "packages/core/src/review/reviews.ts",
+        "packages/core/src/roundup/roundup.ts",
+        "packages/core/src/write/write.test.ts",
+        "packages/core/src/write/write.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/image-sidecar.test.ts",
+        "packages/sdk/src/image-sidecar.ts",
+        "packages/sdk/src/plugin.ts",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/engagement.test.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/LaunchChecklist.test.tsx",
+        "packages/studio-ui/src/kit/LaunchChecklist.tsx",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "packages/studio-ui/src/refine/ImagePanel.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "packages/studio-ui/src/refine/imageDetails.ts",
+        "plugins/target-buffer/src/__fixtures__/create-thread-input.json",
+        "plugins/target-buffer/src/bundle.ts",
+        "plugins/target-buffer/src/index.test.ts",
+        "plugins/target-buffer/src/index.ts",
+        "plugins/target-loops/src/__fixtures__/campaign-metrics.json",
+        "plugins/target-loops/src/__fixtures__/error-metrics-not-sent.json",
+        "plugins/target-loops/src/index.ts",
+        "plugins/target-loops/src/metrics.test.ts",
+        "plugins/target-mixpost/src/__fixtures__/post-thread-request.json",
+        "plugins/target-mixpost/src/bundle.ts",
+        "plugins/target-mixpost/src/index.test.ts",
+        "plugins/target-mixpost/src/index.ts",
+        "plugins/target-postiz/src/__fixtures__/posts-thread-request.json",
+        "plugins/target-postiz/src/bundle.ts",
+        "plugins/target-postiz/src/index.test.ts",
+        "plugins/target-postiz/src/index.ts",
+        "plugins/target-publer/src/bundle.ts",
+        "plugins/target-publer/src/index.test.ts",
+        "plugins/target-publer/src/index.ts",
+        "plugins/target-typefully/src/__fixtures__/draft-thread-request.json",
+        "plugins/target-typefully/src/__fixtures__/media-upload-request.json",
+        "plugins/target-typefully/src/bundle.ts",
+        "plugins/target-typefully/src/index.test.ts",
+        "plugins/target-typefully/src/index.ts",
+        "scripts/pebble-example.test.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "targets",
+      "breaking": false,
+      "linked": [
+        "pr:github:257"
+      ],
+      "hints": {
+        "prNumbers": [
+          257
+        ],
+        "ticketRefs": [
+          "JS-74",
+          "JS-75",
+          "JS-73"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -4731,69 +5031,26 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:256",
-      "title": "Start releases in the studio, manage changes and images from the CLI",
-      "summary": "The studio has a New release button that checks the version and range, shows an estimated cost first when a model is set, and shows progress. In Settings you can add a source or target, and edit languages, team notes, the review gate and plain video values. The CLI adds a change command (list and move) and an image command (list, design and words), which record the same things the studio does.",
+      "id": "item:pr:github:257",
+      "title": "Alt text, threads, draft links and engagement",
+      "summary": "Images now get alt text, written by rules when each image is made. It is on by default, you can turn it off, and you can edit it in the studio image editor. Social channels can send a post as a thread of 2 to 10 posts, and each scheduler records a link to its draft. Typefully has a new opt-in share link setting, off by default, and Loops now reads engagement.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:256"
-      ]
-    },
-    {
-      "id": "item:pr:github:254",
-      "title": "Preview works out the next version",
-      "summary": "When you run preview with no version and none detected, it now works out the next version from the conventional commits since the last semver tag, and says so in its output and comment. Turn this off with the --no-infer-version flag or the matching release setting for version inference. The comment's table now nests the commits, tickets and issues a pull request covers under it, and the review setting for the change table, set to flat, keeps the old table.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:254"
-      ]
-    },
-    {
-      "id": "item:pr:github:255",
-      "title": "Changelog file and fastlane targets",
-      "summary": "Two new targets write files into your working tree and make no network calls. The changelog-file target keeps a rolling changelog in a docs site and replaces the entry for a version on re-run. The fastlane target writes store text into fastlane folders and fails if any text is over the store limits.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:255"
+        "pr:github:257"
       ]
     },
     {
       "id": "item:pr:github:252",
-      "title": "Readiness gate, approve from the pull request, clearer command guide",
-      "summary": "Run ship --check or publish --check, or set the readiness config option to errors or warnings, and a ship with findings now stops before anything is sent and exits 7. The default is off. An approving review, or a /justshipped approve comment, on the pull request can now approve pieces. Two new review settings turn this on, both are off by default, and the author needs write access. The README now says which command to use when.",
+      "title": "Readiness can block a ship, and approve from the pull request",
+      "summary": "ship and publish now take a check option that stops the run on readiness findings. You can set it to off (default), errors or warnings. A blocked ship sends nothing and exits with code 7, and check can now read the bundle from the bundle branch. Reviewers can approve pieces from a pull request with an approving review or an approve comment; both are off by default. The README command table is corrected, with a short guide on which command to use when.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:252"
-      ]
-    },
-    {
-      "id": "item:pr:github:251",
-      "title": "Keep unchanged pieces and retry only rules fallbacks",
-      "summary": "A re-run now keeps the text of any piece whose inputs have not changed. The review.unchanged_pieces setting picks keep (the default) or rewrite, and the --unchanged-pieces option on generate overrides that choice for one run. The --retry-fallbacks option on generate calls the model only for files written by rules, and the new rewrite command redoes one piece, with an optional --instruction. Text slightly over a hard limit is now trimmed at a sentence or word boundary, and a setting in the outputs block controls how much overage is allowed. Files you edited are never rewritten.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:251"
-      ]
-    },
-    {
-      "id": "item:pr:github:243",
-      "title": "Cost estimate before a run, and a cheaper dry run",
-      "summary": "With a model set, a dry run of generate now stops after the classify and group steps, then prints a token and cost estimate for the write steps. It makes no model call for them. Pass --dry-run=full, or set the dry run option in the model block to full, to get the old full run. Cost and model id reported by the Claude and Codex CLIs are now recorded and printed, and shown as \"unknown\" when none was reported.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:243"
+        "pr:github:252",
+        "ticket:github:217"
       ]
     },
     {
@@ -4808,17 +5065,6 @@
       ]
     },
     {
-      "id": "item:pr:github:236",
-      "title": "A launch checklist of what still needs a person",
-      "summary": "The publish and ship commands now print \"Shared as drafts\" or \"Drafts created\", with one line per target, and save a launch checklist in the bundle. The --strict option exits 7 when anything is left out, --no-checklist turns the checklist off, and the studio gets an Approve toggle on the video card. If a send partly fails, a re-run creates only what is missing. The GitHub and Gitea release targets can optionally create a draft Release through a new opt-in setting, off by default.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:236"
-      ]
-    },
-    {
       "id": "item:pr:github:235",
       "title": "Keep shipped bundles on a branch or build the site from releases",
       "summary": "The new outputs.keep setting can save each shipped bundle to a separate orphan branch or to a pull request, and never writes to the default branch. The site command accepts --from-releases to build from bundle zips on Releases, and it now fails with a plain message when it finds no bundles unless you pass --allow-empty. The init command can also write a Pages workflow example.",
@@ -4830,6 +5076,28 @@
       ]
     },
     {
+      "id": "item:pr:github:251",
+      "title": "Keep unchanged pieces, retry fallbacks, rewrite one piece",
+      "summary": "A re-run now keeps the text of pieces whose inputs did not change. A review setting or a generate option can switch this to rewriting, and the fresh option still rewrites everything. The retry-fallbacks option of generate calls the model only for files that were written by rules. The new rewrite command rewrites a single piece, with an optional instruction. Text only slightly over a hard limit is now trimmed by rule.",
+      "kind": "improved",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:251"
+      ]
+    },
+    {
+      "id": "item:pr:github:236",
+      "title": "A launch checklist after drafts are created",
+      "summary": "publish and ship now print \"Shared as drafts\" or \"Drafts created\" with one line per target, then a launch checklist of what still needs a person. The checklist is stored in the bundle, posted by ship as a comment on the merged pull request, and can be turned off for one run. A strict option exits with code 7 when anything is left out. Typefully, Buffer, Mixpost, Postiz and Publer now record partial sends, so a re-run creates only what is missing. The GitHub and Gitea release targets get an opt-in setting to create a draft release.",
+      "kind": "improved",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:236"
+      ]
+    },
+    {
       "id": "item:pr:github:228",
       "title": "A silent model failure now fails the run",
       "summary": "When a configured model produces nothing usable, the run now exits 5 and prints the redacted cause instead of exiting 0. Nothing is written, so an existing bundle stays as it was. Pass --allow-rules-fallback, or turn on the matching option under model, to fall back to rules.}",
@@ -4838,6 +5106,39 @@
       "audience": "public",
       "changeIds": [
         "pr:github:228"
+      ]
+    },
+    {
+      "id": "item:pr:github:256",
+      "title": "Start releases and add targets in the studio",
+      "summary": "The studio can now start a new release, showing the estimated cost first when a model is configured. Settings can add a source or target from first-party plugins, and also edit languages, team notes, the review gate and basic video values. On the CLI, the new change and image commands (list, move, design, words) do what the studio does.",
+      "kind": "new",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:256"
+      ]
+    },
+    {
+      "id": "item:pr:github:254",
+      "title": "Preview works out the next version",
+      "summary": "When you run preview with no version, it now works out the next one from conventional commits since the last semver tag. You can turn this off in the release settings or with a no-infer-version flag. The preview comment's table now nests the commits, tickets and issues each pull request covers, and a review setting keeps the old flat table.",
+      "kind": "new",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:254"
+      ]
+    },
+    {
+      "id": "item:pr:github:255",
+      "title": "Changelog file and fastlane targets",
+      "summary": "Two new targets write files into your working tree and make no network calls. The changelog-file target keeps a rolling changelog in a docs site, replacing the entry for a version on re-run. The fastlane target writes store text into fastlane folders and checks store limits before it writes.",
+      "kind": "new",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:255"
       ]
     },
     {
@@ -4940,6 +5241,17 @@
       ]
     },
     {
+      "id": "item:pr:github:248",
+      "title": "Studio reads config changes and previews rewrites",
+      "summary": "The studio now reads your config from disk on every request, and an open page shows a notice when the file changed. Each card shows one state, and the kit offers a \"Write it now\" prompt for platforms with no piece. A rewrite appears as a proposal with old and new text side by side, and nothing is written until you choose Keep. A studio setting lets you switch between proposing and writing directly.",
+      "kind": "improved",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:248"
+      ]
+    },
+    {
       "id": "item:pr:github:250",
       "title": "Cleaner merged Release body and safer asset uploads",
       "summary": "The GitHub, Gitea and GitLab Release targets have a new layout choice for the merged body: append (the default), collapse the release tool's notes into a collapsed block, or put the public notes first. So the release is no longer described twice. With the outputs.credits setting on skip (the default), the credits line is dropped when every author is an owner or maintainer. The GitHub target now keeps the old asset until its replacement uploads.",
@@ -4962,14 +5274,14 @@
       ]
     },
     {
-      "id": "item:pr:github:248",
-      "title": "Studio keeps up with config and previews rewrites",
-      "summary": "The studio now reads your config fresh on each plan and publish, and shows a notice when the file changed after the page loaded. Each card shows one state, and Settings changes offer a \"Write it now\" prompt for missing pieces. A rewrite is now a proposal with old and new text side by side, and nothing is written until you choose Keep.",
-      "kind": "fixed",
+      "id": "item:pr:github:243",
+      "title": "Cost estimates and a cheaper dry run",
+      "summary": "With a model, a dry run of generate now stops after classify and group and prints a cost estimate for the write stages, instead of spending a full run. Ask for the full dry run with the dry-run=full option or the matching model setting. An optional setting can refuse a run whose estimate is over a set amount. Cost and model reported by the Claude and Codex CLIs are now recorded and printed, and shown as \"unknown\" when none was reported.",
+      "kind": "improved",
       "importance": 3,
       "audience": "public",
       "changeIds": [
-        "pr:github:248"
+        "pr:github:243"
       ]
     },
     {
@@ -5028,6 +5340,17 @@
       ]
     },
     {
+      "id": "item:pr:github:241",
+      "title": "Tidier init and clearer target config errors",
+      "summary": "init no longer writes the feature card template file unless you ask for it with the template option. A plan from publish now reports an invalid target beside the valid plans, and the opt-in skip-invalid flag lets a run send the valid ones. A settings key nested inside a target now gets a message saying to move it up a level. A new app description key holds the README paragraph, apart from the audience key.",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:241"
+      ]
+    },
+    {
       "id": "item:pr:github:226",
       "title": "Clearer error when the version is unknown",
       "summary": "The \"Cannot tell the version\" error now names the last tag and prints two commands you can copy: generate with --to set to that tag for the last release, and generate with --version for unreleased work. With no tags, it says so and gives a command that works without them. The exit code is unchanged.",
@@ -5039,7 +5362,7 @@
       ]
     }
   ],
-  "genericLine": "Bug fixes and performance improvements.",
+  "genericLine": null,
   "securityLine": null,
   "outputs": {
     "changelog": {
@@ -5056,15 +5379,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:256"
+        "itemId": "item:pr:github:257"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "ee3a12533c9f909ef03e713e154f2372d74524e91df6458c70e83e780f7a9584",
-    "post.md": "5408302c106121d1891870a95817109461b493e42aa12daf71daef49d8780daa",
-    "images/feature-card-blog.json": "2f110d289a45f7d3bb4e39a37a65b28a5682d0a07fc9e9e523773ae724476cd4",
-    "images/feature-card-blog.png": "10afff42ee787b320e3b26c9743d3c27bb2acd145ba9e37d392d20079f086295"
+    "changelog.md": "398f733ddfd77e7ed47fb4ce5172262e40ec33d78ca9c66d8bb87aec3c3436dc",
+    "post.md": "5262ceb6784fa028820c3d872acac054ea1e76dfe24618c4f4a926eed6ccfdb3",
+    "images/feature-card-blog.json": "e9b132a324f0f63d8516608f8903fa07f05604b2254aa29a4251e0cba151837b",
+    "images/feature-card-blog.png": "0bcccb204ec032e815335982e0d5930bb6ff3db43cbabc8ebb68be8a1e536d34"
   },
   "overrides": [],
   "writtenBy": {
@@ -5073,423 +5396,185 @@
   },
   "fingerprints": {
     "files": {
-      "post.md": "40fec6de3b03e707572424754de284ca0f89ccf653dcfe2d684668b8968b50c1"
+      "post.md": "54bd3286f1e3003a37ef46d27d242b51a0cf7e6168c68467ebc4b2bf0e5cd3af"
     },
     "items": {
-      "item:pr:github:256": "2ed0445b8fe10b859de82f1ae63b6f62b83b200d34512b566093d816c712d59f",
-      "item:pr:github:251": "dd4c28a6c5461b7bcd31e39fde92c45ab4f11945a94e372838051857dfe42c92",
-      "item:pr:github:243": "1c93d326068025d8cd2420973e3e5de1dabaf4a0e88d828882645c2c6e7d995c",
-      "item:pr:github:236": "35ceeabd20ae864bb4a857dab247db1fa79a4604d741768c53f92be062a77597",
-      "item:pr:github:253": "7b2ecc262a58b1a3f73455e2f16b6b48f6669e7a044dae263148c0b8b1b3235c",
-      "item:pr:github:246": "21a36b228193c2bfeea798093391bd8cbef64ffeba494e143a67f5cb5c828564",
-      "item:pr:github:239": "a21127d62b47f7526ff15b145c24deed926e3a5da7e53ead4ec04a7573a97a03",
-      "item:pr:github:247": "0a588871f4d9dc5905cd9a4c524e25b59d0cfbe14308c089be7b949ea2c1102c",
-      "item:pr:github:226": "89adaabe96cb81ebef5c6946308627b48f386f350e74a343c9aa728508bb4a4d",
-      "item:pr:github:254": "331aca856cbc1d3d9ca3b94728807d59057cfeff7339d8d3c6732808bbfb15af",
-      "item:pr:github:255": "f72c7d795075b2479ecf73a042a49a3b4dca3ccf11d84e143fca3118d66eac18",
-      "item:pr:github:252": "a159972e904df0f10da0c892febae8dad1c2ab214e5660788b4d04fce8bd14ce",
+      "item:pr:github:257": "7fa9f451f4c5ca18c41867682bf4fc84e14259b09122a639c831a42d269792b7",
+      "item:pr:github:252": "5bba5a5f18047806090dead24f0f786f2d9aa82afe781c4ccd1deba0066a467c",
+      "item:pr:github:251": "e8372bf3cbd57fd639e0985f7a2ce97d467b969385532f14bc31d378b520a775",
+      "item:pr:github:236": "1bc8d56d8f61b5e44e0677200ae61bc8b0728b8445fa7168ad744a90693c8df2",
+      "item:pr:github:256": "6fde6f383b62872345089b9dbafe8846ab7edc8092c6f36123644f365b2bbd6c",
+      "item:pr:github:254": "9b94edba4580512b8dc811a5f27e737f28fb70b2e490673e95c21bc746c1fb9a",
+      "item:pr:github:255": "29df13ae4e8e3bd174c61468818b2da32ff0ad05fd0f369807bf67d0e67ea26c",
+      "item:pr:github:248": "dddda797df6a0b1eb1372bee34e6b9e223a2894e1c68f7ebbb2330c1e0cc7af7",
+      "item:pr:github:243": "63bd9c4a9852ec1c491337d714b78b6c960ac63d97264f1466ecb15c59b3016c",
+      "item:pr:github:241": "116fcadb38ccee5f1338745b55f19e283781ccbd1f51fe590031c27e1ccabe71",
       "item:pr:github:242": "8f16c6ae2ceb449c1f5858da8c2cabbab3b24bc23d998a559ca83ab5a7c99083",
       "item:pr:github:235": "e3d9b2753a088aa1eddca1299c6286fa88b218a7cc881a0abb03ab18659e1e4a",
       "item:pr:github:228": "19e6a2a3b7f27191c145a9f9322cca4bdbe06dd8feaf5303b30c59ff464b89c4",
+      "item:pr:github:253": "7b2ecc262a58b1a3f73455e2f16b6b48f6669e7a044dae263148c0b8b1b3235c",
+      "item:pr:github:246": "21a36b228193c2bfeea798093391bd8cbef64ffeba494e143a67f5cb5c828564",
       "item:pr:github:245": "f4b0402be0146579f25f23300d71e438067856e52d9cce3f9d8257f000c5f85d",
       "item:pr:github:244": "8e6461c59d30bae52b60407b845c2bf0ef2b0f4ed98793c9fcb584f16afe6047",
+      "item:pr:github:239": "a21127d62b47f7526ff15b145c24deed926e3a5da7e53ead4ec04a7573a97a03",
       "item:pr:github:240": "000ecd5dfcbfd3f1984bf81b281477be8888422e4d3d196cbb3503f9a1322291",
       "item:pr:github:238": "d4e0233b098de5f97bbb244079af95f03c9d46fb6a50e18d3acf6624e4cbb9a8",
       "item:pr:github:232": "92629780d29128380631d9ccdb89929702482c109e0009329f926a98d980c90a",
       "item:pr:github:229": "5a9136c56d22043170baec7e4b756e8212d4e3f4e8f7c0c8b71bafae6b2fbdf8",
       "item:pr:github:250": "5ee84f9ce61ee6011cb5ccc05b862bd81572e6f6ac3d0880231d0ef253127a85",
-      "item:pr:github:248": "391b5249f6a6b45669a62b8790b01fdd9a6a6f3bd0dd262d12e8068bb3a4d231",
+      "item:pr:github:247": "0a588871f4d9dc5905cd9a4c524e25b59d0cfbe14308c089be7b949ea2c1102c",
       "item:pr:github:249": "3d561ef1a00097ff66d2fe97636cbc72b439b0f7f19a89ae5b233f1ab89fbff4",
       "item:pr:github:233": "5a805d7a08953e4079793e6f95ec0d1026a3ea0667251ca65c53814ce60d3b84",
       "item:pr:github:234": "1f41da512aa1f8f0fcbea7e48b88db0a9cba0b947706ffecfdd7153b15d21787",
       "item:pr:github:230": "c29b87ec1dfac7ec0b330b446505877f9fed53c68865796e991a2c74e94c86f2",
-      "item:pr:github:227": "dd7791f9157b3925de6a90dc58e3161ffdf6d2986b00aae39843cfb723de6aa0"
+      "item:pr:github:227": "dd7791f9157b3925de6a90dc58e3161ffdf6d2986b00aae39843cfb723de6aa0",
+      "item:pr:github:226": "89adaabe96cb81ebef5c6946308627b48f386f350e74a343c9aa728508bb4a4d"
     }
   },
   "claims": [
     {
       "file": "changelog.md",
       "start": 69,
-      "end": 137,
+      "end": 114,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:256"
+        "pr:github:257"
       ],
-      "text": "Start releases in the studio, manage changes and images from the CLI",
+      "text": "Alt text, threads, draft links and engagement",
       "by": "model",
-      "basis": "1acc0327d686d24f"
+      "basis": "833337e3a4066491"
     },
     {
       "file": "changelog.md",
-      "start": 141,
-      "end": 282,
+      "start": 118,
+      "end": 184,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:256"
+        "pr:github:257"
       ],
-      "text": "The studio has a New release button that checks the version and range, shows an estimated cost first when a model is set, and shows progress.",
+      "text": "Images now get alt text, written by rules when each image is made.",
       "by": "model",
-      "basis": "85e6bbba27b28f77"
+      "basis": "833337e3a4066491"
     },
     {
       "file": "changelog.md",
-      "start": 283,
-      "end": 398,
+      "start": 185,
+      "end": 274,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:256"
+        "pr:github:257"
       ],
-      "text": "In Settings you can add a source or target, and edit languages, team notes, the review gate and plain video values.",
+      "text": "It is on by default, you can turn it off, and you can edit it in the studio image editor.",
       "by": "model",
-      "basis": "e7fdadf4c945dbb5"
+      "basis": "af3a6b68b9675998"
     },
     {
       "file": "changelog.md",
-      "start": 399,
-      "end": 537,
+      "start": 275,
+      "end": 384,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:256"
+        "pr:github:257"
       ],
-      "text": "The CLI adds a change command (list and move) and an image command (list, design and words), which record the same things the studio does.",
-      "by": "model",
-      "basis": "7158d73c0efd480d"
-    },
-    {
-      "file": "changelog.md",
-      "start": 540,
-      "end": 574,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "Preview works out the next version",
-      "by": "model",
-      "basis": "1e41480ca37cc2c4"
-    },
-    {
-      "file": "changelog.md",
-      "start": 578,
-      "end": 763,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "When you run preview with no version and none detected, it now works out the next version from the conventional commits since the last semver tag, and says so in its output and comment.",
-      "by": "model",
-      "basis": "6aa1c0d4f203a913"
-    },
-    {
-      "file": "changelog.md",
-      "start": 764,
-      "end": 865,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "Turn this off with the --no-infer-version flag or the matching release setting for version inference.",
-      "by": "model",
-      "basis": "43fdfe0f2397bcfa"
-    },
-    {
-      "file": "changelog.md",
-      "start": 866,
-      "end": 1038,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "The comment's table now nests the commits, tickets and issues a pull request covers under it, and the review setting for the change table, set to flat, keeps the old table.",
-      "by": "model",
-      "basis": "7b0e511cec27097e"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1041,
-      "end": 1076,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "Changelog file and fastlane targets",
-      "by": "model",
-      "basis": "d088480104faf8ac"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1080,
-      "end": 1157,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "Two new targets write files into your working tree and make no network calls.",
-      "by": "model",
-      "basis": "67e9e3cf471f5e16"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1158,
-      "end": 1272,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "The changelog-file target keeps a rolling changelog in a docs site and replaces the entry for a version on re-run.",
-      "by": "model",
-      "basis": "f226bf9473cdfaee"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1273,
-      "end": 1380,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "The fastlane target writes store text into fastlane folders and fails if any text is over the store limits.",
-      "by": "model",
-      "basis": "d088480104faf8ac"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1383,
-      "end": 1451,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "Readiness gate, approve from the pull request, clearer command guide",
-      "by": "model",
-      "basis": "00778aada8d3a6a3"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1455,
-      "end": 1621,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "Run ship --check or publish --check, or set the readiness config option to errors or warnings, and a ship with findings now stops before anything is sent and exits 7.",
+      "text": "Social channels can send a post as a thread of 2 to 10 posts, and each scheduler records a link to its draft.",
       "by": "rule",
-      "basis": "5ea6c7bdffb1e85c"
+      "basis": "8825ee758a8b75a0"
     },
     {
       "file": "changelog.md",
-      "start": 1622,
-      "end": 1641,
+      "start": 385,
+      "end": 479,
+      "status": "unsupported",
+      "reason": "Loops is named nowhere in the change texts, which say only two more services.",
+      "changeIds": [],
+      "text": "Typefully has a new opt-in share link setting, off by default, and Loops now reads engagement.",
+      "by": "model",
+      "basis": "833337e3a4066491"
+    },
+    {
+      "file": "changelog.md",
+      "start": 482,
+      "end": 543,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:252"
       ],
-      "text": "The default is off.",
+      "text": "Readiness can block a ship, and approve from the pull request",
       "by": "model",
-      "basis": "b866d1850dd8b8b1"
+      "basis": "eb0bba07019eb94c"
     },
     {
       "file": "changelog.md",
-      "start": 1642,
-      "end": 1741,
+      "start": 547,
+      "end": 629,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:252"
       ],
-      "text": "An approving review, or a /justshipped approve comment, on the pull request can now approve pieces.",
+      "text": "ship and publish now take a check option that stops the run on readiness findings.",
       "by": "model",
-      "basis": "9e0fb91e4fa9ff71"
+      "basis": "7b5f5b0d181526f8"
     },
     {
       "file": "changelog.md",
-      "start": 1742,
-      "end": 1839,
+      "start": 630,
+      "end": 682,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:252"
       ],
-      "text": "Two new review settings turn this on, both are off by default, and the author needs write access.",
+      "text": "You can set it to off (default), errors or warnings.",
       "by": "model",
-      "basis": "b866d1850dd8b8b1"
+      "basis": "b9af92aac07b92e1"
     },
     {
       "file": "changelog.md",
-      "start": 1840,
-      "end": 1886,
+      "start": 683,
+      "end": 792,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:252"
       ],
-      "text": "The README now says which command to use when.",
-      "by": "model",
-      "basis": "b866d1850dd8b8b1"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1889,
-      "end": 1941,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "Keep unchanged pieces and retry only rules fallbacks",
-      "by": "model",
-      "basis": "e6df672350587ed1"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1945,
-      "end": 2016,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "A re-run now keeps the text of any piece whose inputs have not changed.",
-      "by": "model",
-      "basis": "248793859849673b"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2017,
-      "end": 2170,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "The review.unchanged_pieces setting picks keep (the default) or rewrite, and the --unchanged-pieces option on generate overrides that choice for one run.",
-      "by": "model",
-      "basis": "d8743054eead734d"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2171,
-      "end": 2338,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "The --retry-fallbacks option on generate calls the model only for files written by rules, and the new rewrite command redoes one piece, with an optional --instruction.",
-      "by": "model",
-      "basis": "bad5061f98d07403"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2339,
-      "end": 2490,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "Text slightly over a hard limit is now trimmed at a sentence or word boundary, and a setting in the outputs block controls how much overage is allowed.",
-      "by": "model",
-      "basis": "6da46e97373c4f6c"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2491,
-      "end": 2528,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251",
-        "pr:github:232",
-        "pr:github:239"
-      ],
-      "text": "Files you edited are never rewritten.",
+      "text": "A blocked ship sends nothing and exits with code 7, and check can now read the bundle from the bundle branch.",
       "by": "rule",
-      "basis": "cdc791413fd2448e"
+      "basis": "63fbd409a87557ad"
     },
     {
       "file": "changelog.md",
-      "start": 2531,
-      "end": 2580,
+      "start": 793,
+      "end": 914,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:243"
+        "pr:github:252"
       ],
-      "text": "Cost estimate before a run, and a cheaper dry run",
+      "text": "Reviewers can approve pieces from a pull request with an approving review or an approve comment; both are off by default.",
       "by": "model",
-      "basis": "8e7d9a2ee2cdaee1"
+      "basis": "eb0bba07019eb94c"
     },
     {
       "file": "changelog.md",
-      "start": 2584,
-      "end": 2728,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "With a model set, a dry run of generate now stops after the classify and group steps, then prints a token and cost estimate for the write steps.",
+      "start": 915,
+      "end": 1002,
+      "status": "unsupported",
+      "reason": "No change text describes a corrected README command table.",
+      "changeIds": [],
+      "text": "The README command table is corrected, with a short guide on which command to use when.",
       "by": "model",
-      "basis": "7842e90dea80c480"
+      "basis": "b9af92aac07b92e1"
     },
     {
       "file": "changelog.md",
-      "start": 2729,
-      "end": 2761,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "It makes no model call for them.",
-      "by": "model",
-      "basis": "8e7d9a2ee2cdaee1"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2762,
-      "end": 2861,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Pass --dry-run=full, or set the dry run option in the model block to full, to get the old full run.",
-      "by": "model",
-      "basis": "7842e90dea80c480"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2862,
-      "end": 2994,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Cost and model id reported by the Claude and Codex CLIs are now recorded and printed, and shown as \"unknown\" when none was reported.",
-      "by": "model",
-      "basis": "053aa51edb1180e4"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2997,
-      "end": 3039,
+      "start": 1005,
+      "end": 1047,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5497,12 +5582,12 @@
       ],
       "text": "Use the release note from the pull request",
       "by": "model",
-      "basis": "80d400b2da12dd61"
+      "basis": "3161e657bdef6edc"
     },
     {
       "file": "changelog.md",
-      "start": 3043,
-      "end": 3168,
+      "start": 1051,
+      "end": 1176,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5512,12 +5597,12 @@
       ],
       "text": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's note for that change.",
       "by": "rule",
-      "basis": "5f2efc110d683817"
+      "basis": "85ddce32110324cc"
     },
     {
       "file": "changelog.md",
-      "start": 3169,
-      "end": 3258,
+      "start": 1177,
+      "end": 1266,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5529,82 +5614,19 @@
     },
     {
       "file": "changelog.md",
-      "start": 3259,
-      "end": 3370,
+      "start": 1267,
+      "end": 1378,
       "status": "unsupported",
-      "reason": "No change describes an author note block in the rules settings or an init pull request template snippet.",
+      "reason": "No change text mentions an author note block in the rules settings or an init pull request template snippet.",
       "changeIds": [],
       "text": "Tune it in a new author note block in the rules settings; init can also offer a pull request template snippet.}",
       "by": "model",
-      "basis": "80d400b2da12dd61"
+      "basis": "3161e657bdef6edc"
     },
     {
       "file": "changelog.md",
-      "start": 3373,
-      "end": 3420,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "A launch checklist of what still needs a person",
-      "by": "model",
-      "basis": "f355a887e995cf62"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3424,
-      "end": 3572,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "The publish and ship commands now print \"Shared as drafts\" or \"Drafts created\", with one line per target, and save a launch checklist in the bundle.",
-      "by": "rule",
-      "basis": "83e93273dc0f3de7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3573,
-      "end": 3724,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "The --strict option exits 7 when anything is left out, --no-checklist turns the checklist off, and the studio gets an Approve toggle on the video card.",
-      "by": "rule",
-      "basis": "d55cfccb346be554"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3725,
-      "end": 3787,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "If a send partly fails, a re-run creates only what is missing.",
-      "by": "model",
-      "basis": "64f4de7e2826ab54"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3788,
-      "end": 3908,
-      "status": "unsupported",
-      "reason": "No change says the GitHub and Gitea release targets can create a draft Release through an opt-in setting.",
-      "changeIds": [],
-      "text": "The GitHub and Gitea release targets can optionally create a draft Release through a new opt-in setting, off by default.",
-      "by": "model",
-      "basis": "714eb4f2ec479459"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3911,
-      "end": 3975,
+      "start": 1381,
+      "end": 1445,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5616,14 +5638,15 @@
     },
     {
       "file": "changelog.md",
-      "start": 3979,
-      "end": 4126,
+      "start": 1449,
+      "end": 1596,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:255",
         "pr:github:252",
+        "ticket:github:217",
         "pr:github:242",
+        "pr:github:255",
         "pr:github:244",
         "pr:github:247",
         "pr:github:230",
@@ -5631,12 +5654,12 @@
       ],
       "text": "The new outputs.keep setting can save each shipped bundle to a separate orphan branch or to a pull request, and never writes to the default branch.",
       "by": "rule",
-      "basis": "ebdf645a8cb33393"
+      "basis": "70018e7ca88deaa8"
     },
     {
       "file": "changelog.md",
-      "start": 4127,
-      "end": 4300,
+      "start": 1597,
+      "end": 1770,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5648,8 +5671,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4301,
-      "end": 4358,
+      "start": 1771,
+      "end": 1828,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5657,12 +5680,168 @@
       ],
       "text": "The init command can also write a Pages workflow example.",
       "by": "model",
-      "basis": "db9e5542fd0e5e2b"
+      "basis": "88c484b48b829117"
     },
     {
       "file": "changelog.md",
-      "start": 4361,
-      "end": 4400,
+      "start": 1831,
+      "end": 1875,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "Start releases and add targets in the studio",
+      "by": "model",
+      "basis": "e7fdadf4c945dbb5"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1879,
+      "end": 1979,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "The studio can now start a new release, showing the estimated cost first when a model is configured.",
+      "by": "model",
+      "basis": "3b5fe3fc659c64af"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1980,
+      "end": 2118,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "Settings can add a source or target from first-party plugins, and also edit languages, team notes, the review gate and basic video values.",
+      "by": "model",
+      "basis": "e7fdadf4c945dbb5"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2119,
+      "end": 2217,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "On the CLI, the new change and image commands (list, move, design, words) do what the studio does.",
+      "by": "model",
+      "basis": "a017fee088e75369"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2220,
+      "end": 2254,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "Preview works out the next version",
+      "by": "model",
+      "basis": "1e41480ca37cc2c4"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2258,
+      "end": 2378,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "When you run preview with no version, it now works out the next one from conventional commits since the last semver tag.",
+      "by": "model",
+      "basis": "7c404349ba9a7136"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2379,
+      "end": 2457,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "You can turn this off in the release settings or with a no-infer-version flag.",
+      "by": "model",
+      "basis": "43fdfe0f2397bcfa"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2458,
+      "end": 2600,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "The preview comment's table now nests the commits, tickets and issues each pull request covers, and a review setting keeps the old flat table.",
+      "by": "model",
+      "basis": "2c24e0367f21423d"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2603,
+      "end": 2638,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "Changelog file and fastlane targets",
+      "by": "model",
+      "basis": "d088480104faf8ac"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2642,
+      "end": 2719,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "Two new targets write files into your working tree and make no network calls.",
+      "by": "model",
+      "basis": "0118a911e55a39c4"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2720,
+      "end": 2832,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "The changelog-file target keeps a rolling changelog in a docs site, replacing the entry for a version on re-run.",
+      "by": "model",
+      "basis": "f226bf9473cdfaee"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2833,
+      "end": 2934,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "The fastlane target writes store text into fastlane folders and checks store limits before it writes.",
+      "by": "model",
+      "basis": "7f9cf76985d24712"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2937,
+      "end": 2976,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5674,8 +5853,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4404,
-      "end": 4499,
+      "start": 2980,
+      "end": 3075,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5687,8 +5866,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4500,
-      "end": 4546,
+      "start": 3076,
+      "end": 3122,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5700,8 +5879,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4547,
-      "end": 4625,
+      "start": 3123,
+      "end": 3201,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5713,8 +5892,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4628,
-      "end": 4667,
+      "start": 3204,
+      "end": 3243,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5726,8 +5905,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4671,
-      "end": 4779,
+      "start": 3247,
+      "end": 3355,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5735,12 +5914,12 @@
       ],
       "text": "The generate, preview, ship and roundup commands now print one line per stage on standard error as they run.",
       "by": "model",
-      "basis": "c8a2a986a282fe11"
+      "basis": "08e7ac3e566a8935"
     },
     {
       "file": "changelog.md",
-      "start": 4780,
-      "end": 4880,
+      "start": 3356,
+      "end": 3456,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5752,8 +5931,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4881,
-      "end": 4977,
+      "start": 3457,
+      "end": 3553,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5765,8 +5944,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 4978,
-      "end": 5014,
+      "start": 3554,
+      "end": 3590,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5778,8 +5957,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 5017,
-      "end": 5069,
+      "start": 3593,
+      "end": 3645,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5787,12 +5966,12 @@
       ],
       "text": "Request changes from the CLI and approve a whole kit",
       "by": "model",
-      "basis": "340fddf9ba7a5bd5"
+      "basis": "7a44c3e9e07e4ce4"
     },
     {
       "file": "changelog.md",
-      "start": 5073,
-      "end": 5172,
+      "start": 3649,
+      "end": 3748,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5800,12 +5979,12 @@
       ],
       "text": "The new justshipped review request-changes command lets you request changes on pieces from the CLI.",
       "by": "model",
-      "basis": "86a42f0ad8d739c4"
+      "basis": "a9bfc4aa762702f1"
     },
     {
       "file": "changelog.md",
-      "start": 5173,
-      "end": 5274,
+      "start": 3749,
+      "end": 3850,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5817,12 +5996,12 @@
       ],
       "text": "The studio kit can approve every piece with no open findings in one click, and MCP gets review tools.",
       "by": "rule",
-      "basis": "b6507787c54b3ea2"
+      "basis": "5af87c51b51e076b"
     },
     {
       "file": "changelog.md",
-      "start": 5275,
-      "end": 5389,
+      "start": 3851,
+      "end": 3965,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5834,8 +6013,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 5392,
-      "end": 5425,
+      "start": 3968,
+      "end": 4001,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5847,30 +6026,32 @@
     },
     {
       "file": "changelog.md",
-      "start": 5429,
-      "end": 5770,
+      "start": 4005,
+      "end": 4346,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:244",
-        "pr:github:254",
-        "pr:github:255",
+        "pr:github:257",
         "pr:github:252",
         "pr:github:235",
+        "pr:github:254",
+        "pr:github:255",
         "pr:github:246",
         "pr:github:238",
-        "pr:github:247",
         "pr:github:248",
-        "pr:github:249"
+        "pr:github:247",
+        "pr:github:249",
+        "pr:github:241"
       ],
       "text": "preview --local writes the comment to a file without pushing or needing a token, and ship --plan shows what every target would do without sending anything. justshipped pull <version> fetches a bundle branch, justshipped studio --from-branch <version> fetches it and opens the studio, and a failed git remote call now gives one plain message.",
       "by": "rule",
-      "basis": "a44678b1bcb7dd4f"
+      "basis": "4f9996055f8570c9"
     },
     {
       "file": "changelog.md",
-      "start": 5773,
-      "end": 5818,
+      "start": 4349,
+      "end": 4394,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5882,8 +6063,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 5822,
-      "end": 5970,
+      "start": 4398,
+      "end": 4546,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5893,12 +6074,12 @@
       ],
       "text": "Rename an item with the item edit command (options --title, --summary and --clear), or with Rename in the studio, and every piece uses the new name.",
       "by": "rule",
-      "basis": "0b6326e9bce2bc16"
+      "basis": "b6547f66e32a0ef4"
     },
     {
       "file": "changelog.md",
-      "start": 5971,
-      "end": 6009,
+      "start": 4547,
+      "end": 4585,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5910,8 +6091,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6010,
-      "end": 6133,
+      "start": 4586,
+      "end": 4709,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5923,8 +6104,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6136,
-      "end": 6171,
+      "start": 4712,
+      "end": 4747,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5936,8 +6117,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6175,
-      "end": 6284,
+      "start": 4751,
+      "end": 4860,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5949,8 +6130,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6285,
-      "end": 6443,
+      "start": 4861,
+      "end": 5019,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5962,8 +6143,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6444,
-      "end": 6541,
+      "start": 5020,
+      "end": 5117,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5971,12 +6152,12 @@
       ],
       "text": "The doctor and check commands warn when a target needs an image address and nothing provides one.",
       "by": "model",
-      "basis": "44b8d35ebb14a90c"
+      "basis": "9f235127d8af7800"
     },
     {
       "file": "changelog.md",
-      "start": 6544,
-      "end": 6584,
+      "start": 5120,
+      "end": 5160,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5988,8 +6169,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6588,
-      "end": 6726,
+      "start": 5164,
+      "end": 5302,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6001,22 +6182,23 @@
     },
     {
       "file": "changelog.md",
-      "start": 6727,
-      "end": 6794,
+      "start": 5303,
+      "end": 5370,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238",
-        "pr:github:252"
+        "pr:github:252",
+        "ticket:github:217"
       ],
       "text": "The check command adds an unsure-entries warning that never blocks.",
       "by": "rule",
-      "basis": "93f74825a69f9782"
+      "basis": "53a6c7ed4bf57c65"
     },
     {
       "file": "changelog.md",
-      "start": 6797,
-      "end": 6840,
+      "start": 5373,
+      "end": 5416,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6028,8 +6210,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 6844,
-      "end": 6960,
+      "start": 5420,
+      "end": 5536,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6037,12 +6219,12 @@
       ],
       "text": "The check command now warns with edited-file-missing-items when a file you edited doesn't mention items added later.",
       "by": "model",
-      "basis": "d807f745183f2327"
+      "basis": "c7e4c40d40a2f658"
     },
     {
       "file": "changelog.md",
-      "start": 6961,
-      "end": 7090,
+      "start": 5537,
+      "end": 5666,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6054,8 +6236,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7093,
-      "end": 7129,
+      "start": 5669,
+      "end": 5705,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6067,8 +6249,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7133,
-      "end": 7292,
+      "start": 5709,
+      "end": 5868,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6080,8 +6262,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7293,
-      "end": 7337,
+      "start": 5869,
+      "end": 5913,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6089,12 +6271,12 @@
       ],
       "text": "Add --write to put the ids into your config.",
       "by": "model",
-      "basis": "da1294f17eb7ad12"
+      "basis": "0e4e09bd37a9b51e"
     },
     {
       "file": "changelog.md",
-      "start": 7338,
-      "end": 7414,
+      "start": 5914,
+      "end": 5990,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6106,8 +6288,229 @@
     },
     {
       "file": "changelog.md",
-      "start": 7431,
-      "end": 7482,
+      "start": 6007,
+      "end": 6064,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "Keep unchanged pieces, retry fallbacks, rewrite one piece",
+      "by": "model",
+      "basis": "36f36eeb3fd71a08"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6068,
+      "end": 6134,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "A re-run now keeps the text of pieces whose inputs did not change.",
+      "by": "model",
+      "basis": "248793859849673b"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6135,
+      "end": 6250,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "A review setting or a generate option can switch this to rewriting, and the fresh option still rewrites everything.",
+      "by": "rule",
+      "basis": "6da46e97373c4f6c"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6251,
+      "end": 6348,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "The retry-fallbacks option of generate calls the model only for files that were written by rules.",
+      "by": "model",
+      "basis": "745c2451838c30d0"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6349,
+      "end": 6427,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "The new rewrite command rewrites a single piece, with an optional instruction.",
+      "by": "model",
+      "basis": "5234495b51648407"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6428,
+      "end": 6488,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "Text only slightly over a hard limit is now trimmed by rule.",
+      "by": "model",
+      "basis": "6da46e97373c4f6c"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6491,
+      "end": 6534,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "A launch checklist after drafts are created",
+      "by": "model",
+      "basis": "f355a887e995cf62"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6538,
+      "end": 6683,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "publish and ship now print \"Shared as drafts\" or \"Drafts created\" with one line per target, then a launch checklist of what still needs a person.",
+      "by": "rule",
+      "basis": "cb42893632e0e0df"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6684,
+      "end": 6813,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "The checklist is stored in the bundle, posted by ship as a comment on the merged pull request, and can be turned off for one run.",
+      "by": "model",
+      "basis": "5f9b61ac7abf2a19"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6814,
+      "end": 6874,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "A strict option exits with code 7 when anything is left out.",
+      "by": "rule",
+      "basis": "f355a887e995cf62"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6875,
+      "end": 6988,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "Typefully, Buffer, Mixpost, Postiz and Publer now record partial sends, so a re-run creates only what is missing.",
+      "by": "model",
+      "basis": "f355a887e995cf62"
+    },
+    {
+      "file": "changelog.md",
+      "start": 6989,
+      "end": 7074,
+      "status": "unsupported",
+      "reason": "No change text describes an opt-in draft release setting for the GitHub and Gitea release targets.",
+      "changeIds": [],
+      "text": "The GitHub and Gitea release targets get an opt-in setting to create a draft release.",
+      "by": "model",
+      "basis": "e9c8570170b07c7a"
+    },
+    {
+      "file": "changelog.md",
+      "start": 7077,
+      "end": 7126,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "Studio reads config changes and previews rewrites",
+      "by": "model",
+      "basis": "3c454ed233cf78bd"
+    },
+    {
+      "file": "changelog.md",
+      "start": 7130,
+      "end": 7245,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248",
+        "pr:github:246",
+        "pr:github:244"
+      ],
+      "text": "The studio now reads your config from disk on every request, and an open page shows a notice when the file changed.",
+      "by": "rule",
+      "basis": "bb28972ac7ce2f9b"
+    },
+    {
+      "file": "changelog.md",
+      "start": 7246,
+      "end": 7344,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "Each card shows one state, and the kit offers a \"Write it now\" prompt for platforms with no piece.",
+      "by": "rule",
+      "basis": "36f36eeb3fd71a08"
+    },
+    {
+      "file": "changelog.md",
+      "start": 7345,
+      "end": 7458,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "A rewrite appears as a proposal with old and new text side by side, and nothing is written until you choose Keep.",
+      "by": "model",
+      "basis": "504fa90ea8ef335c"
+    },
+    {
+      "file": "changelog.md",
+      "start": 7459,
+      "end": 7531,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "A studio setting lets you switch between proposing and writing directly.",
+      "by": "model",
+      "basis": "55a3425b69f7d37e"
+    },
+    {
+      "file": "changelog.md",
+      "start": 7534,
+      "end": 7585,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6119,8 +6522,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7486,
-      "end": 7687,
+      "start": 7589,
+      "end": 7790,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6132,8 +6535,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7688,
-      "end": 7732,
+      "start": 7791,
+      "end": 7835,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6145,8 +6548,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7733,
-      "end": 7861,
+      "start": 7836,
+      "end": 7964,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6158,8 +6561,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7862,
-      "end": 7934,
+      "start": 7965,
+      "end": 8037,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6171,8 +6574,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7937,
-      "end": 7961,
+      "start": 8040,
+      "end": 8064,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6184,8 +6587,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 7965,
-      "end": 8065,
+      "start": 8068,
+      "end": 8168,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6197,8 +6600,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8066,
-      "end": 8124,
+      "start": 8169,
+      "end": 8227,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6210,8 +6613,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8125,
-      "end": 8264,
+      "start": 8228,
+      "end": 8367,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6223,8 +6626,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8265,
-      "end": 8347,
+      "start": 8368,
+      "end": 8450,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6236,8 +6639,73 @@
     },
     {
       "file": "changelog.md",
-      "start": 8361,
-      "end": 8401,
+      "start": 8453,
+      "end": 8489,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:243"
+      ],
+      "text": "Cost estimates and a cheaper dry run",
+      "by": "model",
+      "basis": "8e7d9a2ee2cdaee1"
+    },
+    {
+      "file": "changelog.md",
+      "start": 8493,
+      "end": 8644,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:243"
+      ],
+      "text": "With a model, a dry run of generate now stops after classify and group and prints a cost estimate for the write stages, instead of spending a full run.",
+      "by": "model",
+      "basis": "7842e90dea80c480"
+    },
+    {
+      "file": "changelog.md",
+      "start": 8645,
+      "end": 8729,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:243"
+      ],
+      "text": "Ask for the full dry run with the dry-run=full option or the matching model setting.",
+      "by": "model",
+      "basis": "7842e90dea80c480"
+    },
+    {
+      "file": "changelog.md",
+      "start": 8730,
+      "end": 8803,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:243"
+      ],
+      "text": "An optional setting can refuse a run whose estimate is over a set amount.",
+      "by": "model",
+      "basis": "8e7d9a2ee2cdaee1"
+    },
+    {
+      "file": "changelog.md",
+      "start": 8804,
+      "end": 8933,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:243"
+      ],
+      "text": "Cost and model reported by the Claude and Codex CLIs are now recorded and printed, and shown as \"unknown\" when none was reported.",
+      "by": "model",
+      "basis": "053aa51edb1180e4"
+    },
+    {
+      "file": "changelog.md",
+      "start": 8947,
+      "end": 8987,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6249,8 +6717,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8405,
-      "end": 8525,
+      "start": 8991,
+      "end": 9111,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6262,8 +6730,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8526,
-      "end": 8584,
+      "start": 9112,
+      "end": 9170,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6275,8 +6743,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8585,
-      "end": 8681,
+      "start": 9171,
+      "end": 9267,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6288,60 +6756,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 8684,
-      "end": 8733,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:248"
-      ],
-      "text": "Studio keeps up with config and previews rewrites",
-      "by": "model",
-      "basis": "8a838316931dd551"
-    },
-    {
-      "file": "changelog.md",
-      "start": 8737,
-      "end": 8865,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:248"
-      ],
-      "text": "The studio now reads your config fresh on each plan and publish, and shows a notice when the file changed after the page loaded.",
-      "by": "model",
-      "basis": "92a781c4d25558f6"
-    },
-    {
-      "file": "changelog.md",
-      "start": 8866,
-      "end": 8963,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:248"
-      ],
-      "text": "Each card shows one state, and Settings changes offer a \"Write it now\" prompt for missing pieces.",
-      "by": "rule",
-      "basis": "36f36eeb3fd71a08"
-    },
-    {
-      "file": "changelog.md",
-      "start": 8964,
-      "end": 9073,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:248"
-      ],
-      "text": "A rewrite is now a proposal with old and new text side by side, and nothing is written until you choose Keep.",
-      "by": "model",
-      "basis": "504fa90ea8ef335c"
-    },
-    {
-      "file": "changelog.md",
-      "start": 9076,
-      "end": 9130,
+      "start": 9270,
+      "end": 9324,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6353,8 +6769,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9134,
-      "end": 9185,
+      "start": 9328,
+      "end": 9379,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6366,8 +6782,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9186,
-      "end": 9276,
+      "start": 9380,
+      "end": 9470,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6379,8 +6795,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9277,
-      "end": 9383,
+      "start": 9471,
+      "end": 9577,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6392,19 +6808,19 @@
     },
     {
       "file": "changelog.md",
-      "start": 9384,
-      "end": 9518,
+      "start": 9578,
+      "end": 9712,
       "status": "unsupported",
-      "reason": "Nothing backs that the workflow init writes binds the key variable your config names; only the spaced voice learn suggestion is backed.",
+      "reason": "No change text says the workflow init writes binds the key variable your config names.",
       "changeIds": [],
       "text": "Typing \"voice learn\" as one word now suggests the spaced form, and the workflow init writes binds the key variable your config names.}",
       "by": "model",
-      "basis": "9437fe1cadfd9c91"
+      "basis": "a841cc052958b430"
     },
     {
       "file": "changelog.md",
-      "start": 9521,
-      "end": 9560,
+      "start": 9715,
+      "end": 9754,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6416,8 +6832,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9564,
-      "end": 9679,
+      "start": 9758,
+      "end": 9873,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6429,8 +6845,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9680,
-      "end": 9781,
+      "start": 9874,
+      "end": 9975,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6438,12 +6854,12 @@
       ],
       "text": "Accept a sentence with the review approve command or the studio's \"remember this for later releases\".",
       "by": "rule",
-      "basis": "98c47c2e814896fe"
+      "basis": "880474185d84603b"
     },
     {
       "file": "changelog.md",
-      "start": 9782,
-      "end": 9845,
+      "start": 9976,
+      "end": 10039,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6455,8 +6871,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9848,
-      "end": 9915,
+      "start": 10042,
+      "end": 10109,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6468,8 +6884,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 9919,
-      "end": 10057,
+      "start": 10113,
+      "end": 10251,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6477,12 +6893,12 @@
       ],
       "text": "The doctor and check commands now flag the case where the require approval setting is on, the share on branch setting is off and CI ships.",
       "by": "model",
-      "basis": "53091fdb4f6a6bdf"
+      "basis": "5a9a1ad1b13bbb45"
     },
     {
       "file": "changelog.md",
-      "start": 10058,
-      "end": 10144,
+      "start": 10252,
+      "end": 10338,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6490,12 +6906,12 @@
       ],
       "text": "Workflows that init writes now include a manual run trigger so you can re-run by hand.",
       "by": "model",
-      "basis": "3187d1473b030541"
+      "basis": "6ad44d6f8a6d52f3"
     },
     {
       "file": "changelog.md",
-      "start": 10145,
-      "end": 10230,
+      "start": 10339,
+      "end": 10424,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6503,12 +6919,12 @@
       ],
       "text": "The doctor command also checks that your agent CLI model is installed and signed in.}",
       "by": "model",
-      "basis": "0f51275e2a01cf14"
+      "basis": "1c5599835bf2759c"
     },
     {
       "file": "changelog.md",
-      "start": 10233,
-      "end": 10257,
+      "start": 10427,
+      "end": 10451,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6520,8 +6936,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 10261,
-      "end": 10339,
+      "start": 10455,
+      "end": 10533,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6529,12 +6945,12 @@
       ],
       "text": "Rules-only notes no longer end items with the pull request number in brackets.",
       "by": "model",
-      "basis": "80d400b2da12dd61"
+      "basis": "3161e657bdef6edc"
     },
     {
       "file": "changelog.md",
-      "start": 10340,
-      "end": 10425,
+      "start": 10534,
+      "end": 10619,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6546,8 +6962,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 10426,
-      "end": 10504,
+      "start": 10620,
+      "end": 10698,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6559,8 +6975,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 10507,
-      "end": 10551,
+      "start": 10701,
+      "end": 10745,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6572,42 +6988,44 @@
     },
     {
       "file": "changelog.md",
-      "start": 10555,
-      "end": 10721,
+      "start": 10749,
+      "end": 10915,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:227",
-        "pr:github:256",
         "pr:github:252",
+        "ticket:github:217",
         "pr:github:242",
+        "pr:github:256",
         "pr:github:244",
         "pr:github:230"
       ],
       "text": "The doctor command now warns when a release tool opens its pull request with the default token GitHub Actions provides, so your preview or ship workflow never starts.",
       "by": "rule",
-      "basis": "888099330e6c3d79"
+      "basis": "745be12be67fa885"
     },
     {
       "file": "changelog.md",
-      "start": 10722,
-      "end": 10806,
+      "start": 10916,
+      "end": 11000,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:227",
         "pr:github:252",
+        "ticket:github:217",
         "pr:github:242",
         "pr:github:230"
       ],
       "text": "The example workflows cancel only superseded pull request runs, never a release run.",
       "by": "rule",
-      "basis": "6f63e39aa60558d3"
+      "basis": "db1b93e20e2215e6"
     },
     {
       "file": "changelog.md",
-      "start": 10807,
-      "end": 10899,
+      "start": 11001,
+      "end": 11093,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6615,12 +7033,77 @@
       ],
       "text": "The doctor and publish --plan commands now check targets the same way, with plain messages.}",
       "by": "model",
-      "basis": "d9147470f4a939c2"
+      "basis": "ca3d7761620f0089"
     },
     {
       "file": "changelog.md",
-      "start": 10902,
-      "end": 10943,
+      "start": 11096,
+      "end": 11140,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:241"
+      ],
+      "text": "Tidier init and clearer target config errors",
+      "by": "model",
+      "basis": "a494ada2ae77eb3f"
+    },
+    {
+      "file": "changelog.md",
+      "start": 11144,
+      "end": 11244,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:241"
+      ],
+      "text": "init no longer writes the feature card template file unless you ask for it with the template option.",
+      "by": "model",
+      "basis": "41db5d092437f831"
+    },
+    {
+      "file": "changelog.md",
+      "start": 11245,
+      "end": 11383,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:241"
+      ],
+      "text": "A plan from publish now reports an invalid target beside the valid plans, and the opt-in skip-invalid flag lets a run send the valid ones.",
+      "by": "model",
+      "basis": "5fe256f41e8e62fd"
+    },
+    {
+      "file": "changelog.md",
+      "start": 11384,
+      "end": 11470,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:241"
+      ],
+      "text": "A settings key nested inside a target now gets a message saying to move it up a level.",
+      "by": "model",
+      "basis": "9ec7808b171a3576"
+    },
+    {
+      "file": "changelog.md",
+      "start": 11471,
+      "end": 11553,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:241"
+      ],
+      "text": "A new app description key holds the README paragraph, apart from the audience key.",
+      "by": "model",
+      "basis": "8d8295a8a2ad90a7"
+    },
+    {
+      "file": "changelog.md",
+      "start": 11556,
+      "end": 11597,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6628,12 +7111,12 @@
       ],
       "text": "Clearer error when the version is unknown",
       "by": "model",
-      "basis": "4c0d1cfc8806efe7"
+      "basis": "a494ada2ae77eb3f"
     },
     {
       "file": "changelog.md",
-      "start": 10947,
-      "end": 11149,
+      "start": 11601,
+      "end": 11803,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6645,8 +7128,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 11150,
-      "end": 11219,
+      "start": 11804,
+      "end": 11873,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6654,12 +7137,12 @@
       ],
       "text": "With no tags, it says so and gives a command that works without them.",
       "by": "model",
-      "basis": "f900fcabecc02621"
+      "basis": "885745659de27a76"
     },
     {
       "file": "changelog.md",
-      "start": 11220,
-      "end": 11247,
+      "start": 11874,
+      "end": 11901,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6672,50 +7155,64 @@
     {
       "file": "post.md",
       "start": 22,
-      "end": 148,
+      "end": 98,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252",
+        "pr:github:236",
+        "pr:github:228"
+      ],
+      "text": "This release gives you more control over when a run stops and what it sends.",
+      "by": "model",
+      "basis": "365041c4d26dd610"
+    },
+    {
+      "file": "post.md",
+      "start": 99,
+      "end": 216,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228",
         "pr:github:252",
-        "pr:github:243",
-        "pr:github:255"
+        "pr:github:235"
       ],
-      "text": "This release changes what happens when a model fails, adds a readiness gate, makes dry runs cheaper, and adds two new targets.",
+      "text": "A failed model call now fails the run, readiness findings can block a ship, and shipped bundles can live on a branch.",
       "by": "model",
-      "basis": "431e25d2abb54099"
+      "basis": "0d845f06bda5039f"
     },
     {
       "file": "post.md",
-      "start": 149,
-      "end": 215,
+      "start": 217,
+      "end": 279,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:243",
-        "pr:github:228"
+        "pr:github:249",
+        "pr:github:241"
       ],
-      "text": "Some defaults changed, so read the first items before you upgrade.",
+      "text": "There are also many smaller changes to the CLI and the studio.",
       "by": "model",
-      "basis": "802d773d77a3efd9"
+      "basis": "670bbbf980a89279"
     },
     {
       "file": "post.md",
-      "start": 262,
-      "end": 359,
+      "start": 326,
+      "end": 425,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228"
       ],
-      "text": "If a configured model produces nothing usable, the run now exits 5 and prints the redacted cause.",
+      "text": "When a configured model produces nothing usable, the run now exits 5 and prints the redacted cause.",
       "by": "rule",
       "basis": "3e52c27efdc30f60"
     },
     {
       "file": "post.md",
-      "start": 360,
-      "end": 380,
+      "start": 426,
+      "end": 446,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6723,12 +7220,12 @@
       ],
       "text": "Before, it exited 0.",
       "by": "model",
-      "basis": "365c9ae22b3fa0f7"
+      "basis": "ca04c67b32177a5a"
     },
     {
       "file": "post.md",
-      "start": 381,
-      "end": 439,
+      "start": 447,
+      "end": 505,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6736,505 +7233,114 @@
       ],
       "text": "Nothing is written, so an existing bundle stays as it was.",
       "by": "model",
-      "basis": "365c9ae22b3fa0f7"
+      "basis": "ca04c67b32177a5a"
     },
     {
       "file": "post.md",
-      "start": 440,
-      "end": 560,
+      "start": 507,
+      "end": 609,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228"
       ],
-      "text": "If you want the old fallback to rules, pass --allow-rules-fallback or turn on the matching option in the model settings.",
+      "text": "To fall back to rules instead, pass --allow-rules-fallback or turn on the matching option under model.",
       "by": "model",
       "basis": "8891af01f49f48fc"
     },
     {
       "file": "post.md",
-      "start": 617,
-      "end": 711,
+      "start": 642,
+      "end": 737,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:252"
       ],
-      "text": "Run ship --check or publish --check, or set the readiness config option to errors or warnings.",
+      "text": "The ship and publish commands now take a check option that stops the run on readiness findings.",
       "by": "model",
-      "basis": "f900fcabecc02621"
+      "basis": "f7c5bbfdd7018b62"
     },
     {
       "file": "post.md",
-      "start": 712,
-      "end": 780,
+      "start": 738,
+      "end": 786,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252"
+      ],
+      "text": "Set it to off (the default), errors or warnings.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 787,
+      "end": 838,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252"
+      ],
+      "text": "A blocked ship sends nothing and exits with code 7.",
+      "by": "rule",
+      "basis": "b9af92aac07b92e1"
+    },
+    {
+      "file": "post.md",
+      "start": 839,
+      "end": 904,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252"
+      ],
+      "text": "The check command can now read the bundle from the bundle branch.",
+      "by": "model",
+      "basis": "b62cd2fe79f2a318"
+    },
+    {
+      "file": "post.md",
+      "start": 906,
+      "end": 1008,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252"
+      ],
+      "text": "Reviewers can also approve pieces from a pull request, with an approving review or an approve comment.",
+      "by": "model",
+      "basis": "eb0bba07019eb94c"
+    },
+    {
+      "file": "post.md",
+      "start": 1009,
+      "end": 1033,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252"
+      ],
+      "text": "Both are off by default.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 1034,
+      "end": 1122,
       "status": "unsupported",
-      "reason": "\"7\" is not found in the changes of the item it describes.",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "A ship with findings then stops before anything is sent and exits 7.",
-      "by": "rule"
-    },
-    {
-      "file": "post.md",
-      "start": 781,
-      "end": 800,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "The default is off.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 802,
-      "end": 852,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "You can also approve pieces from the pull request.",
-      "by": "model",
-      "basis": "9e0fb91e4fa9ff71"
-    },
-    {
-      "file": "post.md",
-      "start": 853,
-      "end": 921,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252",
-        "pr:github:234"
-      ],
-      "text": "An approving review, or a \"/justshipped approve\" comment, now works.",
-      "by": "rule",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 922,
-      "end": 959,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "Two new review settings turn this on.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 960,
-      "end": 1019,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "Both are off by default, and the author needs write access.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 1021,
-      "end": 1072,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252"
-      ],
-      "text": "The README now also says which command to use when.",
-      "by": "model",
-      "basis": "b866d1850dd8b8b1"
-    },
-    {
-      "file": "post.md",
-      "start": 1128,
-      "end": 1225,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "With a model set, a dry run of the generate command now stops after the classify and group steps.",
-      "by": "model",
-      "basis": "34f3d93cf2e4f486"
-    },
-    {
-      "file": "post.md",
-      "start": 1226,
-      "end": 1315,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "It prints a token and cost estimate for the write steps and makes no model call for them.",
-      "by": "model",
-      "basis": "a54ba87361453333"
-    },
-    {
-      "file": "post.md",
-      "start": 1316,
-      "end": 1421,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "To get the old full dry run, pass --dry-run=full or set the dry run option in the model settings to full.",
-      "by": "model",
-      "basis": "7842e90dea80c480"
-    },
-    {
-      "file": "post.md",
-      "start": 1423,
-      "end": 1508,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Cost and model id reported by the Claude and Codex CLIs are now recorded and printed.",
-      "by": "model",
-      "basis": "053aa51edb1180e4"
-    },
-    {
-      "file": "post.md",
-      "start": 1509,
-      "end": 1555,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "They show as \"unknown\" when none was reported.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 1597,
-      "end": 1668,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "A re-run now keeps the text of any piece whose inputs have not changed.",
-      "by": "model",
-      "basis": "248793859849673b"
-    },
-    {
-      "file": "post.md",
-      "start": 1669,
-      "end": 1745,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "The review setting for unchanged pieces picks keep (the default) or rewrite.",
-      "by": "model",
-      "basis": "36f36eeb3fd71a08"
-    },
-    {
-      "file": "post.md",
-      "start": 1746,
-      "end": 1813,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "The --unchanged-pieces option on generate overrides it for one run.",
-      "by": "model",
-      "basis": "b6512bb73b9b797c"
-    },
-    {
-      "file": "post.md",
-      "start": 1819,
-      "end": 1895,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "retry-fallbacks on generate calls the model only for files written by rules.",
-      "by": "model",
-      "basis": "745c2451838c30d0"
-    },
-    {
-      "file": "post.md",
-      "start": 1898,
-      "end": 1971,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "The new rewrite command redoes one piece, with an optional --instruction.",
-      "by": "model",
-      "basis": "283d095b87c4e006"
-    },
-    {
-      "file": "post.md",
-      "start": 1974,
-      "end": 2052,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "Text slightly over a hard limit is now trimmed at a sentence or word boundary.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 2053,
-      "end": 2121,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:251"
-      ],
-      "text": "A setting in the outputs block controls how much overage is allowed.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 2124,
-      "end": 2161,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232",
-        "pr:github:239"
-      ],
-      "text": "Files you edited are never rewritten.",
-      "by": "rule",
-      "basis": "ae84a0512a922a50"
-    },
-    {
-      "file": "post.md",
-      "start": 2202,
-      "end": 2260,
-      "status": "supported",
-      "reason": "",
+      "reason": "No change text describes a corrected README command table.",
       "changeIds": [],
-      "text": "Run the preview command with no version and none detected.",
+      "text": "The README command table is corrected, and a short guide says which command to use when.",
       "by": "model",
-      "basis": "f1e80b44ebc62e49"
+      "basis": "b9af92aac07b92e1"
     },
     {
       "file": "post.md",
-      "start": 2261,
-      "end": 2351,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "It now works out the next version from the conventional commits since the last semver tag.",
-      "by": "model",
-      "basis": "f1e80b44ebc62e49"
-    },
-    {
-      "file": "post.md",
-      "start": 2352,
-      "end": 2389,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "It says so in its output and comment.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 2390,
-      "end": 2460,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "Turn this off with --no-infer-version or the matching release setting.",
-      "by": "model",
-      "basis": "43fdfe0f2397bcfa"
-    },
-    {
-      "file": "post.md",
-      "start": 2462,
-      "end": 2555,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "The comment's table now nests the commits, tickets and issues a pull request covers under it.",
-      "by": "model",
-      "basis": "7b0e511cec27097e"
-    },
-    {
-      "file": "post.md",
-      "start": 2556,
-      "end": 2630,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:254"
-      ],
-      "text": "Set the review setting for the change table to flat to keep the old table.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 2705,
-      "end": 2741,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:256"
-      ],
-      "text": "The studio has a New release button.",
-      "by": "model",
-      "basis": "e7fdadf4c945dbb5"
-    },
-    {
-      "file": "post.md",
-      "start": 2742,
-      "end": 2845,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:256"
-      ],
-      "text": "It checks the version and range, shows an estimated cost first when a model is set, and shows progress.",
-      "by": "model",
-      "basis": "483601096fbf8687"
-    },
-    {
-      "file": "post.md",
-      "start": 2846,
-      "end": 2961,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:256"
-      ],
-      "text": "In Settings you can add a source or target, and edit languages, team notes, the review gate and plain video values.",
-      "by": "model",
-      "basis": "e7fdadf4c945dbb5"
-    },
-    {
-      "file": "post.md",
-      "start": 2963,
-      "end": 3055,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:256"
-      ],
-      "text": "The CLI adds a change command (list and move) and an image command (list, design and words).",
-      "by": "model",
-      "basis": "1f61502716f6b673"
-    },
-    {
-      "file": "post.md",
-      "start": 3056,
-      "end": 3100,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:256"
-      ],
-      "text": "They record the same things the studio does.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 3142,
-      "end": 3219,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "Two new targets write files into your working tree and make no network calls.",
-      "by": "model",
-      "basis": "67e9e3cf471f5e16"
-    },
-    {
-      "file": "post.md",
-      "start": 3223,
-      "end": 3290,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "The changelog-file target keeps a rolling changelog in a docs site.",
-      "by": "model",
-      "basis": "c9a3d1c9dbfa93bf"
-    },
-    {
-      "file": "post.md",
-      "start": 3291,
-      "end": 3337,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "It replaces the entry for a version on re-run.",
-      "by": "model",
-      "basis": "0f9304ad9f316c66"
-    },
-    {
-      "file": "post.md",
-      "start": 3340,
-      "end": 3400,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "The fastlane target writes store text into fastlane folders.",
-      "by": "model",
-      "basis": "d088480104faf8ac"
-    },
-    {
-      "file": "post.md",
-      "start": 3401,
-      "end": 3447,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:255"
-      ],
-      "text": "It fails if any text is over the store limits.",
-      "by": "model",
-      "basis": "d088480104faf8ac"
-    },
-    {
-      "file": "post.md",
-      "start": 3496,
-      "end": 3621,
+      "start": 1171,
+      "end": 1296,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -7244,166 +7350,72 @@
       ],
       "text": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's note for that change.",
       "by": "rule",
-      "basis": "5f2efc110d683817"
+      "basis": "85ddce32110324cc"
     },
     {
       "file": "post.md",
-      "start": 3622,
-      "end": 3711,
+      "start": 1297,
+      "end": 1387,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:242"
       ],
-      "text": "A note that is only none, internal, n/a or skip keeps the change out of the public notes.",
+      "text": "If the note is only none, internal, n/a or skip, the change stays out of the public notes.",
       "by": "model",
-      "basis": "a51b0a7d1335f6b7"
+      "basis": "ca04c67b32177a5a"
     },
     {
       "file": "post.md",
-      "start": 3712,
-      "end": 3771,
+      "start": 1389,
+      "end": 1450,
       "status": "unsupported",
-      "reason": "No change says the author note is tuned in a new author note block in the rules settings.",
+      "reason": "No change text describes an author note block in the rules settings.",
       "changeIds": [],
-      "text": "Tune it in the new author note block in the rules settings.",
+      "text": "Tune this in the new author note block in the rules settings.",
       "by": "model",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "post.md",
-      "start": 3772,
-      "end": 3836,
+      "start": 1451,
+      "end": 1515,
       "status": "unsupported",
-      "reason": "No change says init can offer a pull request template snippet.",
+      "reason": "No change text says init can offer a pull request template snippet.",
       "changeIds": [],
       "text": "The init command can also offer a pull request template snippet.",
       "by": "model",
-      "basis": "80d400b2da12dd61"
+      "basis": "3161e657bdef6edc"
     },
     {
       "file": "post.md",
-      "start": 3890,
-      "end": 3995,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "The publish and ship commands now print \"Shared as drafts\" or \"Drafts created\", with one line per target.",
-      "by": "rule",
-      "basis": "fe71116ab73c3bc6"
-    },
-    {
-      "file": "post.md",
-      "start": 3996,
-      "end": 4044,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "They also save a launch checklist in the bundle.",
-      "by": "model",
-      "basis": "f355a887e995cf62"
-    },
-    {
-      "file": "post.md",
-      "start": 4050,
-      "end": 4091,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252",
-        "pr:github:236",
-        "pr:github:228",
-        "pr:github:238",
-        "pr:github:229",
-        "pr:github:227"
-      ],
-      "text": "strict exits 7 when anything is left out.",
-      "by": "rule",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 4096,
-      "end": 4133,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "no-checklist turns the checklist off.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 4136,
-      "end": 4188,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "The studio gets an Approve toggle on the video card.",
-      "by": "model",
-      "basis": "d55cfccb346be554"
-    },
-    {
-      "file": "post.md",
-      "start": 4191,
-      "end": 4253,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "If a send partly fails, a re-run creates only what is missing.",
-      "by": "model",
-      "basis": "64f4de7e2826ab54"
-    },
-    {
-      "file": "post.md",
-      "start": 4256,
-      "end": 4365,
-      "status": "unsupported",
-      "reason": "No change says the GitHub and Gitea release targets can create a draft Release through an opt-in setting.",
-      "changeIds": [],
-      "text": "The GitHub and Gitea release targets can create a draft Release through a new opt-in setting, off by default.",
-      "by": "model",
-      "basis": "714eb4f2ec479459"
-    },
-    {
-      "file": "post.md",
-      "start": 4437,
-      "end": 4544,
+      "start": 1587,
+      "end": 1691,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:235"
       ],
-      "text": "The new outputs.keep setting can save each shipped bundle to a separate orphan branch or to a pull request.",
+      "text": "The new outputs.keep setting saves each shipped bundle to a separate orphan branch or to a pull request.",
       "by": "model",
-      "basis": "b9bac62f847de85c"
+      "basis": "01937d84179d4f45"
     },
     {
       "file": "post.md",
-      "start": 4545,
-      "end": 4583,
+      "start": 1692,
+      "end": 1730,
       "status": "supported",
       "reason": "",
       "changeIds": [
+        "pr:github:252",
+        "ticket:github:217",
+        "pr:github:242",
+        "pr:github:251",
+        "pr:github:236",
+        "pr:github:228",
         "pr:github:256",
         "pr:github:254",
         "pr:github:255",
-        "pr:github:252",
-        "pr:github:251",
-        "pr:github:243",
-        "pr:github:242",
-        "pr:github:236",
-        "pr:github:228",
         "pr:github:246",
         "pr:github:245",
         "pr:github:244",
@@ -7411,25 +7423,27 @@
         "pr:github:238",
         "pr:github:232",
         "pr:github:229",
+        "pr:github:248",
         "pr:github:250",
         "pr:github:247",
-        "pr:github:248",
+        "pr:github:243",
         "pr:github:249",
         "pr:github:233",
         "pr:github:234",
         "pr:github:230",
         "pr:github:227",
+        "pr:github:241",
         "pr:github:226",
         "pr:github:235"
       ],
       "text": "It never writes to the default branch.",
       "by": "rule",
-      "basis": "365c9ae22b3fa0f7"
+      "basis": "ca04c67b32177a5a"
     },
     {
       "file": "post.md",
-      "start": 4585,
-      "end": 4664,
+      "start": 1732,
+      "end": 1811,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -7441,21 +7455,21 @@
     },
     {
       "file": "post.md",
-      "start": 4665,
-      "end": 4755,
+      "start": 1812,
+      "end": 1900,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:235"
       ],
-      "text": "It now fails with a plain message when it finds no bundles, unless you pass --allow-empty.",
+      "text": "If it finds no bundles, it now fails with a plain message unless you pass --allow-empty.",
       "by": "model",
-      "basis": "365c9ae22b3fa0f7"
+      "basis": "ca04c67b32177a5a"
     },
     {
       "file": "post.md",
-      "start": 4756,
-      "end": 4813,
+      "start": 1901,
+      "end": 1958,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -7463,25 +7477,765 @@
       ],
       "text": "The init command can also write a Pages workflow example.",
       "by": "model",
-      "basis": "db9e5542fd0e5e2b"
+      "basis": "88c484b48b829117"
     },
     {
       "file": "post.md",
-      "start": 4844,
-      "end": 4949,
+      "start": 2024,
+      "end": 2090,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "A re-run now keeps the text of pieces whose inputs did not change.",
+      "by": "model",
+      "basis": "248793859849673b"
+    },
+    {
+      "file": "post.md",
+      "start": 2091,
+      "end": 2158,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "A review setting or a generate option can switch this to rewriting.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2159,
+      "end": 2202,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257",
+        "pr:github:252",
+        "pr:github:242",
+        "pr:github:235",
+        "pr:github:251",
+        "pr:github:236",
+        "pr:github:228",
+        "pr:github:254",
+        "pr:github:255",
+        "pr:github:253",
+        "pr:github:246",
+        "pr:github:245",
+        "pr:github:244",
+        "pr:github:239",
+        "pr:github:240",
+        "pr:github:238",
+        "pr:github:232",
+        "pr:github:229",
+        "pr:github:248",
+        "pr:github:250",
+        "pr:github:247",
+        "pr:github:243",
+        "pr:github:249",
+        "pr:github:233",
+        "pr:github:234",
+        "pr:github:230",
+        "pr:github:227",
+        "pr:github:241",
+        "pr:github:226"
+      ],
+      "text": "The fresh option still rewrites everything.",
+      "by": "rule",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2205,
+      "end": 2302,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "The retry-fallbacks option of generate calls the model only for files that were written by rules.",
+      "by": "model",
+      "basis": "745c2451838c30d0"
+    },
+    {
+      "file": "post.md",
+      "start": 2305,
+      "end": 2383,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "The new rewrite command rewrites a single piece, with an optional instruction.",
+      "by": "model",
+      "basis": "5234495b51648407"
+    },
+    {
+      "file": "post.md",
+      "start": 2386,
+      "end": 2446,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:251"
+      ],
+      "text": "Text only slightly over a hard limit is now trimmed by rule.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2496,
+      "end": 2600,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "The publish and ship commands now print \"Shared as drafts\" or \"Drafts created\" with one line per target.",
+      "by": "rule",
+      "basis": "6da8ea4a3ae14b5c"
+    },
+    {
+      "file": "post.md",
+      "start": 2601,
+      "end": 2665,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "Then they print a launch checklist of what still needs a person.",
+      "by": "model",
+      "basis": "f355a887e995cf62"
+    },
+    {
+      "file": "post.md",
+      "start": 2669,
+      "end": 2707,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "The checklist is stored in the bundle.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2710,
+      "end": 2776,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "The ship command posts it as a comment on the merged pull request.",
+      "by": "model",
+      "basis": "2944cb94f6d1e406"
+    },
+    {
+      "file": "post.md",
+      "start": 2777,
+      "end": 2811,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "You can turn that off for one run.",
+      "by": "model",
+      "basis": "96a348981afcca02"
+    },
+    {
+      "file": "post.md",
+      "start": 2814,
+      "end": 2874,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252",
+        "pr:github:236",
+        "pr:github:228",
+        "pr:github:238",
+        "pr:github:229",
+        "pr:github:227"
+      ],
+      "text": "A strict option exits with code 7 when anything is left out.",
+      "by": "rule",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2877,
+      "end": 2948,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "Typefully, Buffer, Mixpost, Postiz and Publer now record partial sends.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2949,
+      "end": 2987,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:236"
+      ],
+      "text": "A re-run creates only what is missing.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 2990,
+      "end": 3075,
+      "status": "unsupported",
+      "reason": "No change text describes an opt-in draft release setting for the GitHub and Gitea release targets.",
+      "changeIds": [],
+      "text": "The GitHub and Gitea release targets get an opt-in setting to create a draft release.",
+      "by": "model",
+      "basis": "e9c8570170b07c7a"
+    },
+    {
+      "file": "post.md",
+      "start": 3129,
+      "end": 3195,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257"
+      ],
+      "text": "Images now get alt text, written by rules when each image is made.",
+      "by": "model",
+      "basis": "833337e3a4066491"
+    },
+    {
+      "file": "post.md",
+      "start": 3196,
+      "end": 3240,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257"
+      ],
+      "text": "It is on by default and you can turn it off.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 3241,
+      "end": 3284,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257"
+      ],
+      "text": "You can edit it in the studio image editor.",
+      "by": "model",
+      "basis": "af3a6b68b9675998"
+    },
+    {
+      "file": "post.md",
+      "start": 3287,
+      "end": 3348,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257",
+        "pr:github:251",
+        "pr:github:228",
+        "pr:github:227",
+        "pr:github:241",
+        "pr:github:226"
+      ],
+      "text": "Social channels can send a post as a thread of 2 to 10 posts.",
+      "by": "rule",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 3351,
+      "end": 3394,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257"
+      ],
+      "text": "Each scheduler records a link to its draft.",
+      "by": "model",
+      "basis": "833337e3a4066491"
+    },
+    {
+      "file": "post.md",
+      "start": 3397,
+      "end": 3459,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257"
+      ],
+      "text": "Typefully has a new opt-in share link setting, off by default.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 3462,
+      "end": 3489,
+      "status": "unsupported",
+      "reason": "Loops is named nowhere in the change texts, which say only two more services.",
+      "changeIds": [],
+      "text": "Loops now reads engagement.",
+      "by": "model",
+      "basis": "833337e3a4066491"
+    },
+    {
+      "file": "post.md",
+      "start": 3512,
+      "end": 3547,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "The studio can start a new release.",
+      "by": "model",
+      "basis": "e7fdadf4c945dbb5"
+    },
+    {
+      "file": "post.md",
+      "start": 3548,
+      "end": 3610,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "When a model is configured, it shows the estimated cost first.",
+      "by": "model",
+      "basis": "5f13798d8861225f"
+    },
+    {
+      "file": "post.md",
+      "start": 3613,
+      "end": 3681,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "In Settings you can add a source or target from first-party plugins.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 3682,
+      "end": 3762,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "You can also edit languages, team notes, the review gate and basic video values.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 3765,
+      "end": 3863,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:256"
+      ],
+      "text": "On the CLI, the new change and image commands (list, move, design, words) do what the studio does.",
+      "by": "model",
+      "basis": "a017fee088e75369"
+    },
+    {
+      "file": "post.md",
+      "start": 3866,
+      "end": 3926,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "The studio now reads your config from disk on every request.",
+      "by": "rule",
+      "basis": "3b51483b14058cd0"
+    },
+    {
+      "file": "post.md",
+      "start": 3927,
+      "end": 3977,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "An open page shows a notice when the file changed.",
+      "by": "model",
+      "basis": "92a781c4d25558f6"
+    },
+    {
+      "file": "post.md",
+      "start": 3980,
+      "end": 4006,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "Each card shows one state.",
+      "by": "model",
+      "basis": "3b51483b14058cd0"
+    },
+    {
+      "file": "post.md",
+      "start": 4007,
+      "end": 4074,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "The kit offers a \"Write it now\" prompt for platforms with no piece.",
+      "by": "rule",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 4077,
+      "end": 4144,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "A rewrite appears as a proposal with old and new text side by side.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 4145,
+      "end": 4186,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "Nothing is written until you choose Keep.",
+      "by": "model",
+      "basis": "062e641b3ad175fa"
+    },
+    {
+      "file": "post.md",
+      "start": 4187,
+      "end": 4252,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:248"
+      ],
+      "text": "A studio setting switches between proposing and writing directly.",
+      "by": "model",
+      "basis": "55a3425b69f7d37e"
+    },
+    {
+      "file": "post.md",
+      "start": 4296,
+      "end": 4406,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "Run preview with no version and it works out the next one from conventional commits since the last semver tag.",
+      "by": "model",
+      "basis": "7c404349ba9a7136"
+    },
+    {
+      "file": "post.md",
+      "start": 4407,
+      "end": 4472,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "Turn this off in the release settings or with --no-infer-version.",
+      "by": "model",
+      "basis": "43fdfe0f2397bcfa"
+    },
+    {
+      "file": "post.md",
+      "start": 4475,
+      "end": 4570,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "The preview comment's table now nests the commits, tickets and issues each pull request covers.",
+      "by": "model",
+      "basis": "2c24e0367f21423d"
+    },
+    {
+      "file": "post.md",
+      "start": 4571,
+      "end": 4613,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:254"
+      ],
+      "text": "A review setting keeps the old flat table.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 4616,
+      "end": 4688,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:244"
+      ],
+      "text": "preview --local writes the comment to a file, with no push and no token.",
+      "by": "model",
+      "basis": "9328ffa2edd1ac83"
+    },
+    {
+      "file": "post.md",
+      "start": 4691,
+      "end": 4761,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:257",
+        "pr:github:252",
+        "pr:github:242",
+        "pr:github:235",
+        "pr:github:251",
+        "pr:github:236",
+        "pr:github:228",
+        "pr:github:254",
+        "pr:github:255",
+        "pr:github:253",
+        "pr:github:246",
+        "pr:github:245",
+        "pr:github:244",
+        "pr:github:239",
+        "pr:github:240",
+        "pr:github:238",
+        "pr:github:232",
+        "pr:github:229",
+        "pr:github:248",
+        "pr:github:250",
+        "pr:github:247",
+        "pr:github:243",
+        "pr:github:249",
+        "pr:github:233",
+        "pr:github:234",
+        "pr:github:230",
+        "pr:github:227",
+        "pr:github:241",
+        "pr:github:226"
+      ],
+      "text": "ship --plan shows what every target would do without sending anything.",
+      "by": "rule",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 4764,
+      "end": 4895,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:244"
+      ],
+      "text": "`justshipped pull <version>` fetches a bundle branch. `justshipped studio --from-branch <version>` fetches it and opens the studio.",
+      "by": "model",
+      "basis": "d6b7968c6858cc5a"
+    },
+    {
+      "file": "post.md",
+      "start": 4898,
+      "end": 4951,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:244"
+      ],
+      "text": "A failed git remote call now gives one plain message.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 4954,
+      "end": 5100,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:238"
+      ],
+      "text": "The preview comment, the studio review screen and the bundle now list changes that were left out, with a reason, and entries that are close calls.",
+      "by": "model",
+      "basis": "b9f60dea35f97156"
+    },
+    {
+      "file": "post.md",
+      "start": 5101,
+      "end": 5168,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:252",
+        "ticket:github:217",
+        "pr:github:238"
+      ],
+      "text": "The check command adds an unsure-entries warning that never blocks.",
+      "by": "rule",
+      "basis": "53a6c7ed4bf57c65"
+    },
+    {
+      "file": "post.md",
+      "start": 5171,
+      "end": 5288,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:232"
+      ],
+      "text": "The check command also warns with edited-file-missing-items when a file you edited doesn't mention items added later.",
+      "by": "model",
+      "basis": "c7e4c40d40a2f658"
+    },
+    {
+      "file": "post.md",
+      "start": 5289,
+      "end": 5363,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:232"
+      ],
+      "text": "A new review setting for edited files can be keep (the default) or append.",
+      "by": "model",
+      "basis": "cb767d5ea76e731e"
+    },
+    {
+      "file": "post.md",
+      "start": 5364,
+      "end": 5418,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:232"
+      ],
+      "text": "Append adds the new items without rewording your text.",
+      "by": "model",
+      "basis": "ca04c67b32177a5a"
+    },
+    {
+      "file": "post.md",
+      "start": 5471,
+      "end": 5542,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "The new changelog-file target keeps a rolling changelog in a docs site.",
+      "by": "model",
+      "basis": "c9a3d1c9dbfa93bf"
+    },
+    {
+      "file": "post.md",
+      "start": 5543,
+      "end": 5589,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "It replaces the entry for a version on re-run.",
+      "by": "model",
+      "basis": "0f9304ad9f316c66"
+    },
+    {
+      "file": "post.md",
+      "start": 5592,
+      "end": 5656,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "The new fastlane target writes store text into fastlane folders.",
+      "by": "model",
+      "basis": "7f9cf76985d24712"
+    },
+    {
+      "file": "post.md",
+      "start": 5657,
+      "end": 5697,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "It checks store limits before it writes.",
+      "by": "model",
+      "basis": "d088480104faf8ac"
+    },
+    {
+      "file": "post.md",
+      "start": 5700,
+      "end": 5774,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:255"
+      ],
+      "text": "Both targets write files into your working tree and make no network calls.",
+      "by": "model",
+      "basis": "0118a911e55a39c4"
+    },
+    {
+      "file": "post.md",
+      "start": 5777,
+      "end": 5872,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:253"
       ],
-      "text": "Site search:** the changelog site's index pages get a search box and filters for area, version and month.",
+      "text": "The changelog site's index pages now have a search box and filters for area, version and month.",
       "by": "model",
       "basis": "7c3b4768fde2bf3c"
     },
     {
       "file": "post.md",
-      "start": 4950,
-      "end": 4973,
+      "start": 5873,
+      "end": 5896,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -7489,77 +8243,65 @@
       ],
       "text": "They are on by default.",
       "by": "model",
-      "basis": "365c9ae22b3fa0f7"
+      "basis": "ca04c67b32177a5a"
     },
     {
       "file": "post.md",
-      "start": 4974,
-      "end": 5041,
+      "start": 5897,
+      "end": 5975,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:253"
       ],
-      "text": "Turn them off with the outputs.site.search settings or --no-search.",
+      "text": "Turn them off with the outputs.site.search settings or the --no-search option.",
       "by": "model",
       "basis": "7658da242995d12e"
     },
     {
       "file": "post.md",
-      "start": 5046,
-      "end": 5146,
+      "start": 6573,
+      "end": 6609,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:246"
+        "pr:github:257",
+        "pr:github:252",
+        "pr:github:242",
+        "pr:github:235",
+        "pr:github:251",
+        "pr:github:236",
+        "pr:github:228",
+        "pr:github:254",
+        "pr:github:255",
+        "pr:github:253",
+        "pr:github:246",
+        "pr:github:245",
+        "pr:github:244",
+        "pr:github:239",
+        "pr:github:240",
+        "pr:github:238",
+        "pr:github:232",
+        "pr:github:229",
+        "pr:github:248",
+        "pr:github:250",
+        "pr:github:247",
+        "pr:github:243",
+        "pr:github:249",
+        "pr:github:233",
+        "pr:github:234",
+        "pr:github:230",
+        "pr:github:227",
+        "pr:github:241",
+        "pr:github:226"
       ],
-      "text": "Progress and logs:** generate, preview, ship and roundup print one line per stage on standard error.",
-      "by": "model",
-      "basis": "bb28972ac7ce2f9b"
+      "text": "Secrets are redacted from all of it.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 5147,
-      "end": 5333,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:246"
-      ],
-      "text": "New global options are --verbose, --quiet, --no-progress, --log with a file name, and --log-prompts. --show-prompts on generate prints what would be sent to the model without calling it.",
-      "by": "model",
-      "basis": "8df63e80d5099df1"
-    },
-    {
-      "file": "post.md",
-      "start": 5334,
-      "end": 5355,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:246"
-      ],
-      "text": "Secrets are redacted.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 5360,
-      "end": 5461,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:245"
-      ],
-      "text": "Review from the CLI:** the new justshipped review request-changes command requests changes on pieces.",
-      "by": "model",
-      "basis": "86a42f0ad8d739c4"
-    },
-    {
-      "file": "post.md",
-      "start": 5462,
-      "end": 5536,
+      "start": 7234,
+      "end": 7308,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -7570,328 +8312,148 @@
         "pr:github:248"
       ],
       "text": "The studio kit can approve every piece with no open findings in one click.",
-      "by": "rule",
-      "basis": "b6507787c54b3ea2"
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 5537,
-      "end": 5559,
+      "start": 7435,
+      "end": 7567,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:245"
+        "pr:github:239",
+        "pr:github:248"
       ],
-      "text": "MCP gets review tools.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
+      "text": "item edit (with --title, --summary and --clear), or Rename in the studio, renames an item in every piece. item list shows the items.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 5564,
-      "end": 5863,
+      "start": 8633,
+      "end": 8749,
       "status": "supported",
       "reason": "",
       "changeIds": [
+        "pr:github:257",
+        "pr:github:252",
+        "pr:github:242",
+        "pr:github:235",
+        "pr:github:251",
+        "pr:github:236",
+        "pr:github:228",
         "pr:github:254",
         "pr:github:255",
-        "pr:github:252",
-        "pr:github:235",
+        "pr:github:253",
         "pr:github:246",
+        "pr:github:245",
         "pr:github:244",
-        "pr:github:238",
-        "pr:github:247",
-        "pr:github:248",
-        "pr:github:249"
-      ],
-      "text": "Local rehearsal:** preview --local writes the comment to a file with no push and no token. ship --plan shows what every target would do without sending anything. justshipped pull with a version fetches a bundle branch. justshipped studio --from-branch with a version fetches it and opens the studio.",
-      "by": "rule",
-      "basis": "a44678b1bcb7dd4f"
-    },
-    {
-      "file": "post.md",
-      "start": 5868,
-      "end": 6014,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252",
         "pr:github:239",
+        "pr:github:240",
+        "pr:github:238",
+        "pr:github:232",
+        "pr:github:229",
         "pr:github:248",
+        "pr:github:250",
+        "pr:github:247",
+        "pr:github:243",
+        "pr:github:249",
+        "pr:github:233",
+        "pr:github:234",
+        "pr:github:230",
+        "pr:github:227",
+        "pr:github:241",
         "pr:github:226"
       ],
-      "text": "Rename once:** item edit (with --title, --summary and --clear) or Rename in the studio changes the name in every piece. item list shows the items.",
-      "by": "rule",
-      "basis": "e86a85e73e7c388a"
+      "text": "With outputs.credits on skip (the default), the credits line is dropped when every author is an owner or maintainer.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 6019,
-      "end": 6146,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:240"
-      ],
-      "text": "Release images:** the new outputs.images.public setting (none, release or site) says where release images get a public address.",
-      "by": "model",
-      "basis": "94affe6c19fee6a7"
-    },
-    {
-      "file": "post.md",
-      "start": 6147,
-      "end": 6230,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:240"
-      ],
-      "text": "The doctor and check commands warn when a target needs one and nothing provides it.",
-      "by": "model",
-      "basis": "935db10983224295"
-    },
-    {
-      "file": "post.md",
-      "start": 6235,
-      "end": 6379,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:238"
-      ],
-      "text": "Left out and unsure:** the preview comment, studio review screen and bundle now list changes that were left out, with a reason, and close calls.",
-      "by": "model",
-      "basis": "b9f60dea35f97156"
-    },
-    {
-      "file": "post.md",
-      "start": 6380,
-      "end": 6447,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:252",
-        "pr:github:238"
-      ],
-      "text": "The check command adds an unsure-entries warning that never blocks.",
-      "by": "rule",
-      "basis": "93f74825a69f9782"
-    },
-    {
-      "file": "post.md",
-      "start": 6452,
-      "end": 6559,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "Edited files:** check warns with edited-file-missing-items when a file you edited misses items added later.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "post.md",
-      "start": 6560,
-      "end": 6617,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "A new review setting can be keep (the default) or append.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 6622,
-      "end": 6806,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "Scheduler channels:** justshipped channels with a target name lists the channels or accounts your scheduler key can see and prints YAML to paste. --write puts the ids into your config.",
-      "by": "model",
-      "basis": "8b4cd9ade8381ff5"
-    },
-    {
-      "file": "post.md",
-      "start": 6807,
-      "end": 6883,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "It works with Buffer, Mixpost, Postiz, Publer and Typefully, and only reads.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 6888,
-      "end": 7096,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:250"
-      ],
-      "text": "Release bodies and uploads:** the GitHub, Gitea and GitLab Release targets have a new layout choice for the merged body: append (the default), collapse the release tool's notes, or put the public notes first.",
-      "by": "model",
-      "basis": "f45b2d3a928eeec2"
-    },
-    {
-      "file": "post.md",
-      "start": 7097,
-      "end": 7165,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:250"
-      ],
-      "text": "The GitHub target keeps the old asset until its replacement uploads.",
-      "by": "model",
-      "basis": "3e09cfd635634022"
-    },
-    {
-      "file": "post.md",
-      "start": 7170,
-      "end": 7290,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:247"
-      ],
-      "text": "init:** it now asks about platforms, scheduler, model and whether to keep bundles in the repo. --yes takes the defaults.",
-      "by": "model",
-      "basis": "db9e5542fd0e5e2b"
-    },
-    {
-      "file": "post.md",
-      "start": 7295,
-      "end": 7357,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:248"
-      ],
-      "text": "Studio:** it reads your config fresh on each plan and publish.",
-      "by": "model",
-      "basis": "3b51483b14058cd0"
-    },
-    {
-      "file": "post.md",
-      "start": 7358,
-      "end": 7467,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:248"
-      ],
-      "text": "A rewrite is now a proposal with old and new text side by side, and nothing is written until you choose Keep.",
-      "by": "model",
-      "basis": "504fa90ea8ef335c"
-    },
-    {
-      "file": "post.md",
-      "start": 7472,
-      "end": 7589,
+      "start": 8958,
+      "end": 9059,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:233"
       ],
-      "text": "Claim check:** it no longer flags questions, greetings or calls to action, and it gives the same verdict across runs.",
-      "by": "model",
-      "basis": "da96137de9c51063"
+      "text": "Accept a sentence with the review approve command or the studio's \"remember this for later releases\".",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 7594,
-      "end": 7747,
+      "start": 9292,
+      "end": 9369,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:230"
       ],
-      "text": "Rules-only notes:** they no longer end items with the pull request number, junk commits like wip are folded away, and a commit and its revert cancel out.",
-      "by": "model",
-      "basis": "80d400b2da12dd61"
+      "text": "The generate command prints a \"Rules-only draft\" note when no model was used.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 7752,
-      "end": 7883,
+      "start": 9391,
+      "end": 9553,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:256",
         "pr:github:252",
+        "ticket:github:217",
         "pr:github:242",
-        "pr:github:230",
-        "pr:github:227"
+        "pr:github:256",
+        "pr:github:244",
+        "pr:github:230"
       ],
-      "text": "doctor:** it warns when a release tool opens its pull request with the default GitHub Actions token, so your workflow never starts.",
-      "by": "rule",
-      "basis": "fb13276c5d8e9951"
+      "text": "The doctor command warns when a release tool opens its pull request with the default token GitHub Actions provides, so your preview or ship workflow never starts.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 7884,
-      "end": 7992,
+      "start": 9847,
+      "end": 9931,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:234"
+        "pr:github:252",
+        "ticket:github:217",
+        "pr:github:242",
+        "pr:github:230"
       ],
-      "text": "It also flags approvals that can't reach CI and checks that your agent CLI model is installed and signed in.",
-      "by": "model",
-      "basis": "7d2bc83a2483442f"
+      "text": "The example workflows cancel only superseded pull request runs, never a release run.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 7997,
-      "end": 8111,
+      "start": 10291,
+      "end": 10353,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:235",
+        "pr:github:247",
+        "pr:github:249"
+      ],
+      "text": "Typing \"voice learn\" as one word now suggests the spaced form.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 10874,
+      "end": 10952,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:226"
       ],
-      "text": "Version errors:** the \"Cannot tell the version\" error now names the last tag and prints two commands you can copy.",
-      "by": "rule",
-      "basis": "4c0d1cfc8806efe7"
-    },
-    {
-      "file": "post.md",
-      "start": 8112,
-      "end": 8139,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "The exit code is unchanged.",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
-    },
-    {
-      "file": "post.md",
-      "start": 8141,
-      "end": 8193,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [],
-      "text": "Full project: https://github.com/cwaits6/justshipped",
-      "by": "model",
-      "basis": "365c9ae22b3fa0f7"
+      "text": "Unknown version:** The \"Cannot tell the version\" error now names the last tag.",
+      "by": "rule"
     }
   ],
   "claimsLevel": "standard",
   "leftOut": [
     {
-      "changeId": "commit:1eb598039bb8b266334532aaa167088fc1a21a5f",
+      "changeId": "commit:8509af9a80ee7ec405e8f8874faa55fe45373d39",
       "kind": "internal",
       "reason": "Its commit type is configured as internal."
     },
@@ -7904,23 +8466,33 @@
       "changeId": "commit:32dcc51d77bb4aef61348bfb952e212056fdb66c",
       "kind": "internal",
       "reason": "Its commit type is configured as internal."
-    },
-    {
-      "changeId": "pr:github:241",
-      "kind": "internal",
-      "reason": "classification failed"
-    },
-    {
-      "changeId": "ticket:github:217",
-      "kind": "internal",
-      "reason": "This is an open ticket describing a planned gate for check and ship, with no finished change."
     }
   ],
   "unsure": [
     {
+      "changeId": "pr:github:257",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:248",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:249",
+      "reason": "importance",
+      "by": "model"
+    },
+    {
       "changeId": "pr:github:241",
-      "reason": "model-gave-no-answer",
+      "reason": "importance-at-threshold",
       "by": "rule"
+    },
+    {
+      "changeId": "pr:github:227",
+      "reason": "importance",
+      "by": "model"
     },
     {
       "changeId": "pr:github:226",

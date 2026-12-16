@@ -6,33 +6,27 @@ date: 2026-12-16
 
 ## New
 
-- Start releases in the studio, manage changes and images from the CLI
+- Alt text, threads, draft links and engagement
 
-  The studio has a New release button that checks the version and range, shows an estimated cost first when a model is set, and shows progress. In Settings you can add a source or target, and edit languages, team notes, the review gate and plain video values. The CLI adds a change command (list and move) and an image command (list, design and words), which record the same things the studio does.
-- Preview works out the next version
+  Images now get alt text, written by rules when each image is made. It is on by default, you can turn it off, and you can edit it in the studio image editor. Social channels can send a post as a thread of 2 to 10 posts, and each scheduler records a link to its draft. Typefully has a new opt-in share link setting, off by default, and Loops now reads engagement.
+- Readiness can block a ship, and approve from the pull request
 
-  When you run preview with no version and none detected, it now works out the next version from the conventional commits since the last semver tag, and says so in its output and comment. Turn this off with the --no-infer-version flag or the matching release setting for version inference. The comment's table now nests the commits, tickets and issues a pull request covers under it, and the review setting for the change table, set to flat, keeps the old table.
-- Changelog file and fastlane targets
-
-  Two new targets write files into your working tree and make no network calls. The changelog-file target keeps a rolling changelog in a docs site and replaces the entry for a version on re-run. The fastlane target writes store text into fastlane folders and fails if any text is over the store limits.
-- Readiness gate, approve from the pull request, clearer command guide
-
-  Run ship --check or publish --check, or set the readiness config option to errors or warnings, and a ship with findings now stops before anything is sent and exits 7. The default is off. An approving review, or a /justshipped approve comment, on the pull request can now approve pieces. Two new review settings turn this on, both are off by default, and the author needs write access. The README now says which command to use when.
-- Keep unchanged pieces and retry only rules fallbacks
-
-  A re-run now keeps the text of any piece whose inputs have not changed. The review.unchanged_pieces setting picks keep (the default) or rewrite, and the --unchanged-pieces option on generate overrides that choice for one run. The --retry-fallbacks option on generate calls the model only for files written by rules, and the new rewrite command redoes one piece, with an optional --instruction. Text slightly over a hard limit is now trimmed at a sentence or word boundary, and a setting in the outputs block controls how much overage is allowed. Files you edited are never rewritten.
-- Cost estimate before a run, and a cheaper dry run
-
-  With a model set, a dry run of generate now stops after the classify and group steps, then prints a token and cost estimate for the write steps. It makes no model call for them. Pass --dry-run=full, or set the dry run option in the model block to full, to get the old full run. Cost and model id reported by the Claude and Codex CLIs are now recorded and printed, and shown as "unknown" when none was reported.
+  ship and publish now take a check option that stops the run on readiness findings. You can set it to off (default), errors or warnings. A blocked ship sends nothing and exits with code 7, and check can now read the bundle from the bundle branch. Reviewers can approve pieces from a pull request with an approving review or an approve comment; both are off by default. The README command table is corrected, with a short guide on which command to use when.
 - Use the release note from the pull request
 
   A "Release note" or "Release notes" section in a pull or merge request body is now used as the author's note for that change. A note that is only none, internal, n/a or skip keeps the change out of the public notes. Tune it in a new author note block in the rules settings; init can also offer a pull request template snippet.}
-- A launch checklist of what still needs a person
-
-  The publish and ship commands now print "Shared as drafts" or "Drafts created", with one line per target, and save a launch checklist in the bundle. The --strict option exits 7 when anything is left out, --no-checklist turns the checklist off, and the studio gets an Approve toggle on the video card. If a send partly fails, a re-run creates only what is missing. The GitHub and Gitea release targets can optionally create a draft Release through a new opt-in setting, off by default.
 - Keep shipped bundles on a branch or build the site from releases
 
   The new outputs.keep setting can save each shipped bundle to a separate orphan branch or to a pull request, and never writes to the default branch. The site command accepts --from-releases to build from bundle zips on Releases, and it now fails with a plain message when it finds no bundles unless you pass --allow-empty. The init command can also write a Pages workflow example.
+- Start releases and add targets in the studio
+
+  The studio can now start a new release, showing the estimated cost first when a model is configured. Settings can add a source or target from first-party plugins, and also edit languages, team notes, the review gate and basic video values. On the CLI, the new change and image commands (list, move, design, words) do what the studio does.
+- Preview works out the next version
+
+  When you run preview with no version, it now works out the next one from conventional commits since the last semver tag. You can turn this off in the release settings or with a no-infer-version flag. The preview comment's table now nests the commits, tickets and issues each pull request covers, and a review setting keeps the old flat table.
+- Changelog file and fastlane targets
+
+  Two new targets write files into your working tree and make no network calls. The changelog-file target keeps a rolling changelog in a docs site, replacing the entry for a version on re-run. The fastlane target writes store text into fastlane folders and checks store limits before it writes.
 - Search and filter on the changelog site
 
   The changelog site's index pages now have a search box and filters for area, version and month. They run in the browser and are on by default. Turn them off with the outputs.site.search settings or the --no-search option.
@@ -63,21 +57,30 @@ date: 2026-12-16
 
 ## Improved
 
+- Keep unchanged pieces, retry fallbacks, rewrite one piece
+
+  A re-run now keeps the text of pieces whose inputs did not change. A review setting or a generate option can switch this to rewriting, and the fresh option still rewrites everything. The retry-fallbacks option of generate calls the model only for files that were written by rules. The new rewrite command rewrites a single piece, with an optional instruction. Text only slightly over a hard limit is now trimmed by rule.
+- A launch checklist after drafts are created
+
+  publish and ship now print "Shared as drafts" or "Drafts created" with one line per target, then a launch checklist of what still needs a person. The checklist is stored in the bundle, posted by ship as a comment on the merged pull request, and can be turned off for one run. A strict option exits with code 7 when anything is left out. Typefully, Buffer, Mixpost, Postiz and Publer now record partial sends, so a re-run creates only what is missing. The GitHub and Gitea release targets get an opt-in setting to create a draft release.
+- Studio reads config changes and previews rewrites
+
+  The studio now reads your config from disk on every request, and an open page shows a notice when the file changed. Each card shows one state, and the kit offers a "Write it now" prompt for platforms with no piece. A rewrite appears as a proposal with old and new text side by side, and nothing is written until you choose Keep. A studio setting lets you switch between proposing and writing directly.
 - Cleaner merged Release body and safer asset uploads
 
   The GitHub, Gitea and GitLab Release targets have a new layout choice for the merged body: append (the default), collapse the release tool's notes into a collapsed block, or put the public notes first. So the release is no longer described twice. With the outputs.credits setting on skip (the default), the credits line is dropped when every author is an owner or maintainer. The GitHub target now keeps the old asset until its replacement uploads.
 - init asks what to set up
 
   The init command now asks about platforms, scheduler, model and whether to keep bundles in the repo. Each question has an option, and --yes takes the defaults. It adds a forge source for GitHub, GitLab and Gitea or Forgejo remotes, and looks for the Claude and Codex command line tools on your PATH. Without a terminal and without --yes it stops and tells you which options to pass.
+- Cost estimates and a cheaper dry run
+
+  With a model, a dry run of generate now stops after classify and group and prints a cost estimate for the write stages, instead of spending a full run. Ask for the full dry run with the dry-run=full option or the matching model setting. An optional setting can refuse a run whose estimate is over a set amount. Cost and model reported by the Claude and Codex CLIs are now recorded and printed, and shown as "unknown" when none was reported.
 
 ## Fixed
 
 - A silent model failure now fails the run
 
   When a configured model produces nothing usable, the run now exits 5 and prints the redacted cause instead of exiting 0. Nothing is written, so an existing bundle stays as it was. Pass --allow-rules-fallback, or turn on the matching option under model, to fall back to rules.}
-- Studio keeps up with config and previews rewrites
-
-  The studio now reads your config fresh on each plan and publish, and shows a notice when the file changed after the page loaded. Each card shows one state, and Settings changes offer a "Write it now" prompt for missing pieces. A rewrite is now a proposal with old and new text side by side, and nothing is written until you choose Keep.
 - Real plugin versions and smaller setup and voice fixes
 
   The plugins command now shows real plugin versions. The roundup command places releases by tag date, and --place-by bundle keeps the old rule. The voice learn command waits for enough edits (five by default, set with --min-edits or a voice setting). Typing "voice learn" as one word now suggests the spaced form, and the workflow init writes binds the key variable your config names.}
@@ -93,7 +96,9 @@ date: 2026-12-16
 - doctor catches silent CI and target problems
 
   The doctor command now warns when a release tool opens its pull request with the default token GitHub Actions provides, so your preview or ship workflow never starts. The example workflows cancel only superseded pull request runs, never a release run. The doctor and publish --plan commands now check targets the same way, with plain messages.}
+- Tidier init and clearer target config errors
+
+  init no longer writes the feature card template file unless you ask for it with the template option. A plan from publish now reports an invalid target beside the valid plans, and the opt-in skip-invalid flag lets a run send the valid ones. A settings key nested inside a target now gets a message saying to move it up a level. A new app description key holds the README paragraph, apart from the audience key.
 - Clearer error when the version is unknown
 
   The "Cannot tell the version" error now names the last tag and prints two commands you can copy: generate with --to set to that tag for the last release, and generate with --version for unreleased work. With no tags, it says so and gives a command that works without them. The exit code is unchanged.
-- Bug fixes and performance improvements.

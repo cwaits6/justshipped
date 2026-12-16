@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Start releases in the studio",
-    "summary": "A New release button checks the version and shows an estimated cost first when a model is set.",
+    "title": "Alt text, threads and draft links",
+    "summary": "Images get alt text automatically, social posts can go out as threads, and Loops now reads engagement.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Start releases in the studio, manage changes and images from the CLI",
-    "item2": "Preview works out the next version",
-    "item3": "Changelog file and fastlane targets",
+    "item1": "Alt text, threads, draft links and engagement",
+    "item2": "Readiness can block a ship, and approve from the pull request",
+    "item3": "Use the release note from the pull request",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,41 +19,42 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Start releases in the studio",
-        "summary": "A New release button checks the version and shows an estimated cost first when a model is set.",
+        "title": "Alt text, threads and draft links",
+        "summary": "Images get alt text automatically, social posts can go out as threads, and Loops now reads engagement.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Start releases in the studio, manage changes and images from the CLI",
-        "item2": "Preview works out the next version",
-        "item3": "Changelog file and fastlane targets",
+        "item1": "Alt text, threads, draft links and engagement",
+        "item2": "Readiness can block a ship, and approve from the pull request",
+        "item3": "Use the release note from the pull request",
         "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:256"
+      "itemId": "item:pr:github:257"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "See the cost before a run",
-        "summary": "A dry run now stops early and prints a token and cost estimate, with no model call for the write steps.",
+        "title": "A launch checklist after your drafts",
+        "summary": "See what still needs a person once drafts are created, with one line per target.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:243"
+      "itemId": "item:pr:github:236"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "A readiness gate stops a ship with findings",
-        "summary": "It stops before anything is sent. The default is off.",
+        "title": "A silent model failure now fails the run",
+        "summary": "You get a clear error instead of a quiet success, and your existing bundle stays as it was.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:252"
+      "itemId": "item:pr:github:228"
     }
-  ]
+  ],
+  "alt": "Just Shipped 0.4.0: Alt text, threads and draft links. Images get alt text automatically, social posts can go out as threads, and Loops now reads engagement."
 }
