@@ -17,6 +17,7 @@ import {
   type UpsertCommentResult,
   upsertComment,
 } from "../flow";
+import { assertPlainVersion } from "../range/infer";
 import { checkReadiness } from "../readiness/readiness";
 import { reviewPieces } from "../review/reviews";
 import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
@@ -73,6 +74,11 @@ export interface PreviewOptions extends FlowOptions {
    * default, `preview-comment-<version>.md` beside the bundle folder.
    */
   local?: { commentFile?: string | undefined } | undefined;
+  /**
+   * False turns off working the version out from the commits for this run
+   * (`--no-infer-version`), whatever `release.infer_version.enabled` says.
+   */
+  inferVersion?: boolean;
 }
 
 export type PreviewResult =
@@ -118,6 +124,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     config,
     git,
     ...(options.version === undefined ? {} : { version: options.version }),
+    inferVersion: options.inferVersion !== false && config.release.infer_version.enabled,
   });
   if (detection.mode !== "preview" || detection.version === undefined) {
     const reason =
@@ -126,7 +133,10 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
         : "This event ships a release; run `justshipped ship` for it.";
     return { ran: false, detection, reason };
   }
-  const { version, prNumber } = detection;
+  const { prNumber } = detection;
+  // A version from the commits names a branch and a folder: it must be a plain version.
+  const version =
+    detection.inferred === undefined ? detection.version : assertPlainVersion(detection.version);
   if (prNumber === undefined) throw new Error("The event names no pull request to comment on.");
   const local = options.local;
   const token = local === undefined ? options.env(TOKEN_ENV) : undefined;
@@ -216,6 +226,8 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           },
     branch,
     repo,
+    ...(detection.inferred === undefined ? {} : { inferred: detection.inferred }),
+    changeTable: config.review.change_table,
     // The commit the comment shows: an approval written after the comment named it is for it.
     ...(push !== undefined && /^[0-9a-f]{40,64}$/.test(push.commit)
       ? { revision: push.commit }

@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildSite, ExitCode, type SiteResult, WIDGET_PATH } from "@justshipped/core";
-import { WIDGET_ELEMENT, WIDGET_SCRIPT } from "@justshipped/widget";
+import { SITE_SEARCH_SCRIPT, WIDGET_ELEMENT, WIDGET_SCRIPT } from "@justshipped/widget";
 import {
   type CommandResult,
   exitCodeOf,
@@ -19,6 +19,8 @@ const OPTIONS = {
   "base-path": { type: "string" },
   "from-releases": { type: "boolean" },
   "no-from-releases": { type: "boolean" },
+  search: { type: "boolean" },
+  "no-search": { type: "boolean" },
   "allow-empty": { type: "boolean" },
   config: { type: "string" },
   json: { type: "boolean" },
@@ -31,8 +33,10 @@ Build a static changelog site from every release bundle under bundle_dir: an
 index, a page per release from its changelog.md, feed.xml, whats-new.json and
 the "What's new" widget, in each language of outputs.languages. Your brand's
 colors, fonts and logo are used. Links are relative, the pages need no
-JavaScript, and nothing loads from another host. Host the folder anywhere
-static, such as GitHub Pages.
+JavaScript, and nothing loads from another host. Each index has a search box
+and filters (area, version, month), run in the reader's browser by the site's
+own script; nothing is fetched or sent. Host the folder anywhere static, such
+as GitHub Pages.
 
 Bundles kept on a branch (outputs.keep.mode: branch) are read too, once that
 branch is fetched. With no release to show, nothing is written and the command
@@ -49,6 +53,9 @@ Options:
                         a repository that keeps no bundle
                         (default: outputs.site.from_releases)
   --no-from-releases    Do not read the Releases, whatever the config says
+  --search              Add the search box and filters to each index
+                        (default: outputs.site.search.enabled, on)
+  --no-search           Leave them out, whatever the config says
   --allow-empty         Build a site with no release in it, for a first deploy
   --config <path>       Config file (default: justshipped.config.yaml if present)
   --json                Print one JSON object on stdout
@@ -77,6 +84,9 @@ export async function siteCommand(
   if (values["from-releases"] && values["no-from-releases"]) {
     return fail(ExitCode.Unexpected, "--from-releases and --no-from-releases cannot both be given");
   }
+  if (values.search && values["no-search"]) {
+    return fail(ExitCode.Unexpected, "--search and --no-search cannot both be given");
+  }
 
   let stderr = "";
   const warn = (message: string) => {
@@ -91,6 +101,8 @@ export async function siteCommand(
       url: values.url,
       basePath: values["base-path"],
       widget: WIDGET_SCRIPT,
+      search: SITE_SEARCH_SCRIPT,
+      searchEnabled: values.search ? true : values["no-search"] ? false : undefined,
       fromReleases: values["from-releases"] ? true : values["no-from-releases"] ? false : undefined,
       allowEmpty: values["allow-empty"] === true,
       fetch: env.fetch,

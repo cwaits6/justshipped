@@ -435,6 +435,13 @@ export interface TargetResult {
    * and takes them from a first-party Release target only.
    */
   images?: UploadedImages | undefined;
+  /**
+   * Set when the target ran without error but made and sent nothing: why, as one fixed
+   * sentence in the plugin's own words (never collected text, never a secret). The host
+   * reports the target as not sent, does not count its pieces as sent, and records only ids
+   * that are new or changed, such as a branch head the target moved before it stopped.
+   */
+  skipped?: string | undefined;
 }
 
 /**

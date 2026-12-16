@@ -37,13 +37,17 @@ The lists are safe to show on a public pull request:
 - **Titles and reasons are collected text**, shown as plain words: no markup, no link, no mention, and nothing that could pass for a line of the checklist. A title is cut at 80 characters.
 - **Each list is capped.** It shows at most `max_rows` rows (10 by default), then "And N more. See `release.json`.", and never more than about 6,000 characters. The bundle's record always has every one.
 
+**The Classification table** lists every change with its audience, importance and who decided. By default each commit, ticket or issue that a pull or merge request in the bundle covers is listed under that request, marked `↳`, rather than as a row of its own further down; one linked to two requests sits under the first. The headline counts every change once and says how many requests carry theirs: "**40** changes (5 pull requests with their commits and tickets) became **13** items: …". The table shows at most 100 rows, nested ones included, then "And N more changes."; it is plain Markdown table syntax, which GitHub, GitLab and Gitea render alike, and its cells are escaped as before. [`review.change_table: flat`](config.md#review) keeps every change a row of its own and the headline without the count. Either way it is layout only: the bundle keeps every change.
+
+**A worked-out version.** When the version was [worked out from the commits](#ranges-and-versions), a line under the heading says so and from what: "Version worked out from 12 commits since v1.2.0 (2 features, 3 fixes, 0 breaking changes): a minor release. Pass `--version` to name it."
+
 Both lists come from the record in `release.json` (`leftOut` and `unsure`), so a comment for a bundle written before they were recorded shows neither. [`review.left_out`](config.md#review) and [`review.unsure`](config.md#review) turn each list off in the comment and set its row limit; with both off, the comment is laid out as it was before the lists existed. The lists are sections of their own, apart from the Classification table. Re-runs update the comment in place, and the tick boxes are read back as before.
 
 **After ship: the launch checklist.** Ship creates drafts; posting them is yours. So `ship` (and `publish`) ends by saying what each target made and listing what still needs a person: each draft with its link, each piece to paste by hand (Slack, Discord, Product Hunt, Hacker News, Reddit, the clips), the store submission, the pieces held back because they are not approved, and the open warnings. The list is kept in the bundle (`launch-checklist.md`), shown with tick boxes in the studio, and posted as a comment on the release's merged pull request. See [The launch checklist](targets.md#the-launch-checklist); [`publish.checklist`](config.md#publish) chooses its sections or turns it off.
 
 **When the tag has no release** (a local `publish`, or a tag pushed with no release made), the Release target says so and names the command that creates one; with `create_draft_release: true` it makes a draft release itself. See [Forge releases](targets.md#forge-releases).
 
-**Exit codes.** `ship` exits 0 when every target ran, also when approvals held pieces back (its output then says "Partly sent" and names them); 7 with `--strict` or [`publish.strict`](config.md#publish) when a piece was held back or a target skipped; 6 when a target failed; 2 when the config is not valid, which includes a target entry that is not valid: nothing is sent then, unless [`publish.skip_invalid`](config.md#publish) lets the valid targets run (still exit 2, with each target not sent named). See [What a run prints](targets.md#what-a-run-prints).
+**Exit codes.** `ship` exits 0 when every target ran, also when approvals held pieces back (its output then says "Partly sent" and names them); 7 with `--strict` or [`publish.strict`](config.md#publish) when a piece was held back or a target skipped or sent nothing; 6 when a target failed; 2 when the config is not valid, which includes a target entry that is not valid: nothing is sent then, unless [`publish.skip_invalid`](config.md#publish) lets the valid targets run (still exit 2, with each target not sent named). See [What a run prints](targets.md#what-a-run-prints).
 
 `ship` checks every target's settings, the Release target it adds itself included, before it generates anything or pushes the bundle branch: a target that is not valid stops the run with exit 2 and nothing made.
 
@@ -248,8 +252,8 @@ The same report names a kept file that still uses the old title of an item [a pe
 | --- | --- | --- |
 | release-please | its release PR | [`release-please.yml`](../examples/workflows/release-please.yml) |
 | Changesets | the "Version Packages" PR | [`changesets.yml`](../examples/workflows/changesets.yml) |
-| semantic-release | pull requests to the default branch, with the version from a dry run | [`semantic-release.yml`](../examples/workflows/semantic-release.yml) |
-| none | any pull request labeled `release:preview` | |
+| semantic-release | pull requests to the default branch, with the version from a dry run, or [worked out from the commits](#ranges-and-versions) when none is passed | [`semantic-release.yml`](../examples/workflows/semantic-release.yml) |
+| none | any pull request labeled `release:preview`, with `--version` or the version [worked out from the commits](#ranges-and-versions) | |
 
 The tool is inferred from the repository, or set with [`release.tool`](config.md#release).
 
@@ -276,6 +280,26 @@ justshipped generate --version 2.0.0      # name the version yourself
 - A stable release starts at the previous stable tag; a pre-release at the previous tag of any kind. A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.
 - In a monorepo, set `release.tag_pattern` (`web@*`) and `release.paths` (`[apps/web]`) so only that app's tags and changes count.
 - Squash-merge and merge-commit histories both work. When a pull request and its commits are both collected, the pull request is what is listed.
+
+### A preview's version from its commits
+
+A `release:preview` label or a semantic-release pull request carries no version. When none is passed with `--version`, `preview` works it out from the conventional commits in the range it is about to collect: from the last stable release tag reachable from `HEAD` (a pre-release tag is skipped, as the range skips it) to `HEAD`, merge commits left out, and with [`release.paths`](config.md#release) only the commits that touch them. Each commit's subject is read by a fixed grammar, `type(scope)!: text`, and its body for a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer. The text is only read: never run, and never part of a path or a command. The result must be a plain version such as `1.3.0` before it names the bundle branch or folder.
+
+| Situation | Result |
+| --- | --- |
+| `--version` given | That version; nothing is worked out. |
+| A breaking change (`feat!:`, or the footer), from 1.0.0 up | The next major: `1.4.2` → `2.0.0` |
+| A breaking change below 1.0.0 | The next minor: `0.4.2` → `0.5.0` |
+| A `feat`, and no breaking change | The next minor |
+| A `fix`, and no `feat` or breaking change | The next patch |
+| Commits, but no `feat`, `fix` or breaking change | The next patch; with `release.infer_version.without_feat_or_fix: stop`, no preview, and the reason says so |
+| No commits since the tag | No preview: there is nothing to list |
+| No release tag reachable, including when every tag is not a version (`nightly`, `v1.2`) or does not match `release.tag_pattern` | A first release: `release.infer_version.first`, `1.0.0` by default |
+| A shallow checkout | No preview: a missing tag would give a wrong version, so fetch the full history and tags (`fetch-depth: 0`) or pass `--version` |
+| `release.version_source` is `build_number` or `date` | No preview: those are not semver versions, so pass `--version` |
+| `release.infer_version.enabled: false`, or `--no-infer-version` | No preview, with the same reason as before this existed |
+
+A version worked out this way is the preview's only: it names the bundle branch, the bundle folder and the comment. Nothing is tagged, no version file, `CHANGELOG` or marker is written, and `ship`, `publish` and `generate` never work a version out. Your release tool still decides the version that ships, so pass `--version` when its rules differ from these. Approving on a label-started pull request (`/justshipped approve`, an approving review) still needs `--version`, since those events run on another checkout.
 
 ## Untagged releases
 

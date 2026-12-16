@@ -28,6 +28,32 @@ describe("Config", () => {
     expect(config.outputs.site.support).toBe(false);
   });
 
+  it("turns the site's search on with every filter by default, and takes each setting", () => {
+    expect(Config.parse({}).outputs.site.search).toEqual({
+      enabled: true,
+      filters: ["area", "version", "month"],
+    });
+    expect(
+      Config.parse({ outputs: { site: { search: { enabled: false } } } }).outputs.site.search
+        .enabled,
+    ).toBe(false);
+    for (const filters of [[], ["area"], ["version"], ["month"], ["month", "area"]]) {
+      expect(
+        Config.parse({ outputs: { site: { search: { filters } } } }).outputs.site.search.filters,
+      ).toEqual(filters);
+    }
+    for (const filters of [["label"], ["area", "area"], "area"]) {
+      const result = Config.safeParse({ outputs: { site: { search: { filters } } } });
+      expect(result.success, JSON.stringify(filters)).toBe(false);
+      expect(result.error?.issues[0]?.path.slice(0, 4)).toEqual([
+        "outputs",
+        "site",
+        "search",
+        "filters",
+      ]);
+    }
+  });
+
   it("keeps an edited file as it is by default, and takes append as the other choice", () => {
     expect(Config.parse({}).review.edited_files).toBe("keep");
     expect(Config.parse({ review: { edited_files: "keep" } }).review.edited_files).toBe("keep");

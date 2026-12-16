@@ -49,6 +49,7 @@ export * from "./plugins";
 export {
   type AdvanceMarkerOptions,
   advanceMarker,
+  type InferredVersion,
   markerRef,
   type ReleaseMode,
   ReleaseRangeError,

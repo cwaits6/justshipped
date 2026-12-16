@@ -2,6 +2,7 @@
 import { type ReleaseBundle, UNSURE_SENTENCES } from "@justshipped/sdk";
 import { isInternalPath } from "../bundle/internal";
 import { shellOption } from "../range/hint";
+import type { InferredVersion } from "../range/infer";
 import type { Finding } from "../readiness/readiness";
 import { mayBeNamed, openLeftOut, openUnsure } from "../review/lists";
 
@@ -122,6 +123,16 @@ export interface PreviewCommentOptions {
    * after the marker, and as `rev=<short>` in the approve command. Left out in a rehearsal.
    */
   revision?: string | undefined;
+  /**
+   * Set when `preview` worked the version out from the commits: a line under the heading says
+   * so and from what.
+   */
+  inferred?: InferredVersion | undefined;
+  /**
+   * `review.change_table`. `nested` (the default) lists the commits and tickets a pull or merge
+   * request covers under it; `flat` lists every change as a row of its own.
+   */
+  changeTable?: "nested" | "flat" | undefined;
 }
 
 export interface PreviewGates {
@@ -149,6 +160,45 @@ const RUN_COMMAND = /^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$/;
 const CONFIG_PATH = /^[A-Za-z0-9@._/][A-Za-z0-9@._/-]*$/;
 
 type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
+type Change = ReleaseBundle["changes"][number];
+
+/** A forge pull request (`pr:github:12`) or GitLab merge request (`mr:gitlab:12`). */
+const REQUEST_ID = /^(?:pr|mr):/;
+/** What a request can cover: its commits, and the tickets and issues they or it reference. */
+const COVERABLE_ID = /^(?:commit|ticket|issue):/;
+
+/**
+ * The changes in bundle order, each commit, ticket or issue linked to a pull or merge request
+ * in the bundle moved under the first such request in bundle order. Every change appears once.
+ */
+export function nestCovered(changes: readonly Change[]): { change: Change; children: Change[] }[] {
+  const requests = new Map<string, { change: Change; children: Change[]; position: number }>();
+  for (const [position, change] of changes.entries()) {
+    if (REQUEST_ID.test(change.id) && !requests.has(change.id)) {
+      requests.set(change.id, { change, children: [], position });
+    }
+  }
+  const groups: { change: Change; children: Change[] }[] = [];
+  for (const change of changes) {
+    const request = REQUEST_ID.test(change.id) ? requests.get(change.id) : undefined;
+    if (request?.change === change) {
+      groups.push({ change: request.change, children: request.children });
+      continue;
+    }
+    let parent: { change: Change; children: Change[]; position: number } | undefined;
+    if (COVERABLE_ID.test(change.id)) {
+      for (const id of change.linked) {
+        const found = requests.get(id);
+        if (found !== undefined && (parent === undefined || found.position < parent.position)) {
+          parent = found;
+        }
+      }
+    }
+    if (parent === undefined) groups.push({ change, children: [] });
+    else parent.children.push(change);
+  }
+  return groups;
+}
 
 /**
  * The one count a change falls in, so the counts add up to the number of changes. An excluded
@@ -178,6 +228,11 @@ export function renderPreviewComment(
     changes.filter(test).length;
   const fileText = (path: string | undefined) =>
     path === undefined ? undefined : options.files?.[path];
+  const groups =
+    options.changeTable === "flat"
+      ? changes.map((change) => ({ change, children: [] as Change[] }))
+      : nestCovered(changes);
+  const carriers = groups.filter((group) => group.children.length > 0).length;
 
   const head = [
     PREVIEW_MARKER,
@@ -189,8 +244,9 @@ export function renderPreviewComment(
           `> **Written by rules only: the model call failed** (${plain(options.rulesOnly.cause.replace(/\.$/, ""))}). Run again once the model works to have this text written by it.`,
         ]),
     `## Release preview: ${inline(bundle.app)} ${inline(bundle.version)}${bundle.prerelease ? " (pre-release)" : ""}`,
+    ...(options.inferred === undefined ? [] : [inferredLine(options.inferred)]),
     [
-      `**${changes.length}** changes became **${bundle.items.length}** items:`,
+      `**${changes.length}** changes${carriers > 0 ? ` (${carriers} ${carriers === 1 ? "pull request with its" : "pull requests with their"} commits and tickets)` : ""} became **${bundle.items.length}** items:`,
       `${count((c) => bucket(c) === "public")} public,`,
       `${count((c) => bucket(c) === "internal")} internal,`,
       `${count((c) => bucket(c) === "folded")} folded,`,
@@ -247,10 +303,18 @@ export function renderPreviewComment(
     );
   }
   if (changes.length > 0) {
-    const rows = changes.slice(0, TABLE_ROWS_MAX).map((change) => {
+    const row = (change: Change, nested: boolean) => {
       const { audience, importance, decidedBy } = change.classification;
-      return `| ${inline(audience)} | ${importance} | ${decidedBy} | ${inline(change.title)} |`;
-    });
+      return `| ${inline(audience)} | ${importance} | ${decidedBy} | ${nested ? "↳ " : ""}${inline(change.title)} |`;
+    };
+    // The row cap counts rendered rows, nested ones too; the note counts changes not shown.
+    const rows: string[] = [];
+    for (const group of groups) {
+      for (const [index, change] of [group.change, ...group.children].entries()) {
+        if (rows.length >= TABLE_ROWS_MAX) break;
+        rows.push(row(change, index > 0));
+      }
+    }
     const more =
       changes.length > rows.length ? `\n\nAnd ${changes.length - rows.length} more changes.` : "";
     sections.push(
@@ -329,6 +393,20 @@ export function renderPreviewComment(
     sections[last] = OMITTED;
   }
   return `${body()}\n`;
+}
+
+/** The line saying the version was worked out from the commits, and from what. */
+function inferredLine(inferred: InferredVersion): string {
+  const commits = `${inferred.commits} ${inferred.commits === 1 ? "commit" : "commits"}`;
+  if (inferred.from === null) {
+    return `Version worked out from ${commits}: no release tag yet, so this is the first release (\`release.infer_version.first\`). Pass \`--version\` to name it.`;
+  }
+  const counts = [
+    `${inferred.features} ${inferred.features === 1 ? "feature" : "features"}`,
+    `${inferred.fixes} ${inferred.fixes === 1 ? "fix" : "fixes"}`,
+    `${inferred.breaking} breaking ${inferred.breaking === 1 ? "change" : "changes"}`,
+  ].join(", ");
+  return `Version worked out from ${commits} since ${inline(inferred.from)} (${counts}): a ${inferred.bump} release. Pass \`--version\` to name it.`;
 }
 
 /**

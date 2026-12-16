@@ -291,4 +291,57 @@ describe("launch checklist", () => {
     const published = JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"));
     expect(published.targets.drafts.ids).toEqual({ bluesky: "draft-bluesky" });
   });
+
+  it("does not show as shared a place that sent nothing, and keeps what it recorded", async () => {
+    const reason = "No pull request was opened or updated: the branch moved.";
+    let answer: { links: { label: string; url: string }[]; ids: Record<string, string> } & {
+      skipped?: string;
+    } = {
+      links: [{ label: "Draft pull request", url: "https://pebble.example.com/pull/12" }],
+      ids: { branch: "justshipped/1.4.0", head: "h1", pull_request: "12" },
+    };
+    const plugin = defineTargetPlugin({
+      id: "pebble-pr",
+      kind: "target",
+      version: "0.0.0",
+      settings: z.object({ existing: z.record(z.string(), z.string()).default({}) }),
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      async plan() {
+        return { summary: "Open a draft pull request", actions: [] };
+      },
+      async publish(ctx) {
+        if (answer.skipped !== undefined) ctx.logger.warn("The branch moved; it was left alone.");
+        return answer;
+      },
+    });
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: { targets: [{ plugin: "pebble-pr", id: "pr" }] },
+    });
+    const share = () => studio.app.request(`${base}/targets/pr/publish`, { method: "POST" });
+    expect((await share()).status).toBe(200);
+    const record = () => readFile(join(studio.dir, "published.json"), "utf8");
+    const first = await record();
+
+    answer = { links: [], ids: { branch: "justshipped/1.4.0", head: "h1" }, skipped: reason };
+    const refused = await share();
+    expect(refused.status).toBe(409);
+    const said = JSON.stringify(await refused.json());
+    expect(said).toContain(reason);
+    expect(said).toContain("The branch moved; it was left alone.");
+    expect(await record()).toBe(first);
+
+    // A head the target moved before it stopped is added; the pull request stays on record.
+    answer = { links: [], ids: { branch: "justshipped/1.4.0", head: "h2" }, skipped: reason };
+    expect((await share()).status).toBe(409);
+    const after = JSON.parse(await record());
+    expect(after.targets.pr.ids).toEqual({
+      branch: "justshipped/1.4.0",
+      head: "h2",
+      pull_request: "12",
+    });
+    expect(after.targets.pr.links).toEqual([
+      { label: "Draft pull request", url: "https://pebble.example.com/pull/12" },
+    ]);
+  });
 });

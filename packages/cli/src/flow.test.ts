@@ -1901,6 +1901,74 @@ describe("rehearsing preview and ship", () => {
     }
   });
 
+  /** A pull request labeled release:preview, which carries no version. */
+  async function labeledEvent(w: World): Promise<string[]> {
+    const payload = JSON.parse(
+      await readFile(join(EVENTS, "pull_request.labeled-preview.json"), "utf8"),
+    );
+    const file = join(w.root, "pull_request.labeled.json");
+    await writeFile(file, JSON.stringify(payload));
+    return ["preview", "--event", file, "--event-name", "pull_request", "--no-ai", "--local"];
+  }
+
+  it("preview works the version out from the commits for a labeled pull request", async () => {
+    const w = await world();
+    await gitOnly(w);
+    const refs = await originRefs(w);
+    const tags = await w.git(["tag", "--list"]);
+    const args = await labeledEvent(w);
+
+    const text = await w.cli(args);
+    expect(text.stderr).not.toContain("justshipped preview:");
+    expect(text.code).toBe(0);
+    expect(text.stdout).toContain(
+      "Worked out the version 1.2.0 from 3 commits since v1.1.0 (1 feat, 1 fix, 0 breaking). Pass --version to name it.",
+    );
+    const body = await readFile(join(w.work, "releases", "preview-comment-1.2.0.md"), "utf8");
+    expect(body).toContain("Version worked out from 3 commits since v1.1.0");
+
+    const json = JSON.parse((await w.cli([...args, "--json"])).stdout);
+    expect(json).toMatchObject({
+      ran: true,
+      version: "1.2.0",
+      inferred: { version: "1.2.0", from: "v1.1.0", bump: "minor", commits: 3 },
+    });
+    // Nothing tagged, bumped or pushed.
+    expect(await w.git(["tag", "--list"])).toBe(tags);
+    expect(await originRefs(w)).toBe(refs);
+  });
+
+  it("preview --no-infer-version stops as before, and release.infer_version turns it off", async () => {
+    const w = await world();
+    await gitOnly(w);
+    const args = await labeledEvent(w);
+    const off = await w.cli([...args, "--no-infer-version"]);
+    expect(off.code).toBe(0);
+    expect(off.stdout).toBe(
+      "Nothing to do: Looks like a pull request labeled release:preview, but no version was passed in (--version).\n",
+    );
+
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      GIT_ONLY.replace(
+        "  tool: release-please\n",
+        "  tool: release-please\n  infer_version: { enabled: false }\n",
+      ),
+    );
+    const disabled = await w.cli(args);
+    expect(disabled.stdout).toBe(off.stdout);
+
+    const given = await w.cli([...args, "--version", "2.0.0", "--json"]);
+    expect(JSON.parse(given.stdout)).toMatchObject({ version: "2.0.0", inferred: null });
+  });
+
+  it("ship refuses --no-infer-version", async () => {
+    const w = await world();
+    const result = await w.cli([...shipArgs(w), "--no-infer-version"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Unknown option "--no-infer-version"');
+  });
+
   it("refuses a rehearsal flag on the command it does not belong to", async () => {
     const w = await world();
     const refs = await originRefs(w);

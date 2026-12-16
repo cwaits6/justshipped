@@ -167,6 +167,8 @@ export async function keepCommand(
       lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
     } else if (outcome.skipped !== undefined) {
       lines.push(`Skipped: ${printable(outcome.skipped)}`);
+    } else if (outcome.notSent !== undefined) {
+      lines.push(`Not sent: ${printable(outcome.notSent)}`);
     }
     if (outcome.leftOut !== undefined) lines.push(`  ${printable(outcome.leftOut)}`);
     for (const link of outcome.links ?? []) {
