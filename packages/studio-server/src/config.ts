@@ -359,9 +359,13 @@ async function replaceFile(file: string, text: string): Promise<void> {
   );
   const temp = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
   try {
-    await writeFile(temp, text, { flag: "wx" });
-    // Set after the write, as the umask would narrow a mode given when the file is made. A
-    // config not written yet takes the usual mode.
+    // Made with the config's own mode, so a private config is never readable meanwhile, and set
+    // again after, as the umask narrows the mode a file is made with. A config not written yet
+    // takes the usual mode.
+    await writeFile(temp, text, {
+      flag: "wx",
+      ...(existing === undefined ? {} : { mode: existing }),
+    });
     if (existing !== undefined) await chmod(temp, existing);
     await rename(temp, target);
   } catch (error) {
