@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The changelog site's pages and stylesheet. Every text is escaped here, every link is relative
 // (except in 404.html, which a host serves at any path), and a page loads nothing but the site's
-// own stylesheet, fonts and pictures: no script, no other host.
+// own stylesheet, fonts and pictures, and on an index the site's own search script: no other
+// host, no inline script or style.
 import { escapeHtml } from "./html";
 
 /** One shown item: words a person reviewed, still escaped when written. */
@@ -9,7 +10,7 @@ export interface PageItem {
   title: string;
   summary: string;
   kind: "new" | "improved" | "fixed";
-  /** The `app.areas` ids it touches, for `whats-new.json` only: no page shows them. */
+  /** The `app.areas` ids it touches, for `whats-new.json` and the index's search filters. */
   areas?: string[] | undefined;
 }
 
@@ -44,6 +45,16 @@ export interface PageContext {
   languages: readonly PageLanguage[];
   /** Whether `assets/logo.<ext>` was copied, and its file name. */
   logo: string | undefined;
+  /** The search box and filters on the index, when on (`outputs.site.search`). */
+  search?: PageSearch | undefined;
+}
+
+/** What the index's search script needs, written as data the page does not show. */
+export interface PageSearch {
+  /** The filters to offer, in order. */
+  filters: readonly ("area" | "version" | "month")[];
+  /** Each `app.areas` id and the name a person reads, in the config's order. */
+  areas: readonly { id: string; name: string }[];
 }
 
 /** Brand values the stylesheet reads, checked before they get here. */
@@ -59,6 +70,12 @@ export interface SiteBrand {
 // Only the site's own files: the stylesheet, its fonts and the pictures beside the pages.
 const CSP =
   "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'";
+// An index with search also runs the site's own script file, and nothing that parses text as
+// HTML: still no inline script, no eval and no connection to anywhere.
+const SEARCH_CSP = `${CSP}; script-src 'self'; require-trusted-types-for 'script'`;
+
+/** Where the search script lands in the site. */
+export const SEARCH_PATH = "assets/search.js";
 
 /** `../` repeated to climb from a page `depth` folders below the site's root. */
 function up(depth: number): string {
@@ -96,6 +113,8 @@ interface ShellOptions {
   /** Language links: from this page to the same page (or the index) in each language. */
   languageLinks: { tag: string; href: string; current: boolean }[];
   main: string;
+  /** Load the site's search script. */
+  search?: boolean | undefined;
 }
 
 function shell(ctx: PageContext, options: ShellOptions): string {
@@ -119,12 +138,12 @@ function shell(ctx: PageContext, options: ShellOptions): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta http-equiv="Content-Security-Policy" content="${options.search ? SEARCH_CSP : CSP}">
 <meta name="referrer" content="no-referrer">
 <title>${escapeHtml(options.title)}</title>
 <link rel="stylesheet" href="${escapeHtml(`${root}assets/site.css`)}">
 <link rel="alternate" type="application/atom+xml" title="${escapeHtml(ctx.app)}" href="${escapeHtml(`${home}feed.xml`)}">
-</head>
+${options.search ? `<script src="${escapeHtml(`${root}${SEARCH_PATH}`)}" defer></script>\n` : ""}</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
@@ -143,13 +162,19 @@ ${options.main}
 `;
 }
 
-function itemList(items: readonly PageItem[]): string {
+/** ` data-areas="..."` for the search script, when the index has search. */
+function areasAttribute(item: PageItem, search: boolean): string {
+  if (!search || item.areas === undefined || item.areas.length === 0) return "";
+  return ` data-areas="${escapeHtml(item.areas.join(" "))}"`;
+}
+
+function itemList(items: readonly PageItem[], search = false): string {
   if (items.length === 0) return "";
   return `<ul class="items">\n${items
     .map((item) =>
       item.summary.trim() === ""
-        ? `<li><strong>${escapeHtml(item.title)}</strong></li>`
-        : `<li><strong>${escapeHtml(item.title)}</strong><span class="summary">${escapeHtml(item.summary)}</span></li>`,
+        ? `<li${areasAttribute(item, search)}><strong>${escapeHtml(item.title)}</strong></li>`
+        : `<li${areasAttribute(item, search)}><strong>${escapeHtml(item.title)}</strong><span class="summary">${escapeHtml(item.summary)}</span></li>`,
     )
     .join("\n")}\n</ul>`;
 }
@@ -167,20 +192,23 @@ function releaseTitle(release: PageRelease): string {
 export function indexPage(ctx: PageContext, releases: readonly PageRelease[]): string {
   const depth = ctx.lang.prefix === "" ? 0 : 1;
   const root = up(depth);
+  const search = ctx.search !== undefined && releases.length > 0;
   const list =
     releases.length === 0
       ? `<p>No release notes yet.</p>`
-      : `<ol class="releases">\n${releases
+      : `<ol class="releases"${search ? ` data-search data-filters="${escapeHtml((ctx.search?.filters ?? []).join(" "))}"` : ""}>\n${releases
           .map(
-            (release) => `<li>
+            (
+              release,
+            ) => `<li${search ? ` data-version="${escapeHtml(release.version)}" data-month="${escapeHtml(release.date.slice(0, 7))}"` : ""}>
 <article>
 <h2><a href="releases/${escapeHtml(encodeURIComponent(release.folder))}/index.html">${escapeHtml(releaseTitle(release))}</a></h2>
 ${meta(release, ctx.lang.tag)}
-${itemList(release.items)}
+${itemList(release.items, search)}
 </article>
 </li>`,
           )
-          .join("\n")}\n</ol>`;
+          .join("\n")}\n</ol>${search ? searchAreas(ctx.search?.areas ?? []) : ""}`;
   return shell(ctx, {
     title: `${ctx.app} release notes`,
     root,
@@ -191,7 +219,16 @@ ${itemList(release.items)}
       current: lang.tag === ctx.lang.tag,
     })),
     main: `<h1>${escapeHtml(ctx.app)} release notes</h1>\n${list}`,
+    search,
   });
+}
+
+/** The areas' names for the area filter, in an inert template no page shows. */
+function searchAreas(areas: PageSearch["areas"]): string {
+  if (areas.length === 0) return "";
+  return `\n<template class="search-areas">${areas
+    .map((area) => `<span data-area="${escapeHtml(area.id)}">${escapeHtml(area.name)}</span>`)
+    .join("")}</template>`;
 }
 
 /** One release's page: its notes as a person left them, or its items. */
@@ -307,6 +344,14 @@ a:focus-visible, .skip:focus { outline: 3px solid var(--accent); outline-offset:
 .notes th, .notes td { padding: 0.3rem 0.6rem; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
 .align-center { text-align: center; }
 .align-right { text-align: right; }
+.search { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin: 1.25rem 0 0.5rem; }
+.search-field { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.95rem; }
+.search-field input { min-width: 14rem; }
+.search input, .search select, .search button { font: inherit; color: inherit; background: var(--background); padding: 0.35rem 0.5rem; border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); border-radius: 0.4rem; }
+.search button { cursor: pointer; }
+.search input:focus-visible, .search select:focus-visible, .search button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.search-status { margin: 0 0 0.5rem; font-size: 0.95rem; opacity: 0.8; }
+[hidden] { display: none !important; }
 .site-footer { display: flex; gap: 1.25rem; margin-top: 3rem; padding-top: 1rem; border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent); font-size: 0.9rem; }
 `;
 }

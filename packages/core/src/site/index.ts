@@ -14,6 +14,7 @@ export {
   SUPPORT_CHANGELOG,
 } from "./changelog";
 export { escapeHtml, markdownToHtml } from "./html";
+export { SEARCH_PATH } from "./pages";
 export {
   buildSite,
   type ChangelogFeed,
