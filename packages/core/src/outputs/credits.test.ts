@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Change } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
-import { collectCredits, renderCredits } from "./credits";
+import { collectCredits, onlyMaintainers, renderCredits } from "./credits";
 
 function change(
   id: string,
@@ -144,5 +144,49 @@ describe("renderCredits", () => {
     expect(renderCredits(["@robin\n[x](https://pebble.example.com) *bold*"])).toBe(
       "Thanks to \\@robin \\[x\\](https://pebble.example.com) \\*bold\\*.",
     );
+  });
+});
+
+describe("onlyMaintainers", () => {
+  const as = (role: "maintainer" | "outside" | undefined, base: Change): Change =>
+    role === undefined ? base : { ...base, authorRole: role };
+
+  it("is true when every author thanked is a known maintainer", () => {
+    expect(
+      onlyMaintainers([
+        as("maintainer", change("1", "river")),
+        as("maintainer", change("2", "river")),
+        change("3", "renovate[bot]"),
+      ]),
+    ).toBe(true);
+  });
+
+  it("is false with an outside contributor among them", () => {
+    expect(
+      onlyMaintainers([as("maintainer", change("1", "river")), as("outside", change("2", "sam"))]),
+    ).toBe(false);
+  });
+
+  it("is false when an author's role is unknown", () => {
+    expect(onlyMaintainers([as("maintainer", change("1", "river")), change("2", "sam")])).toBe(
+      false,
+    );
+  });
+
+  it("is false when there is no one to thank", () => {
+    expect(onlyMaintainers([change("1", "renovate[bot]")])).toBe(false);
+  });
+
+  it("leaves out the authors credits leave out: internal, hidden and bots", () => {
+    expect(
+      onlyMaintainers(
+        [
+          as("maintainer", change("1", "river")),
+          as("outside", change("2", "Pebble Release Team")),
+          as("outside", change("3", "quinn", { security: true })),
+        ],
+        { internalAuthors: ["pebble release team"] },
+      ),
+    ).toBe(true);
   });
 });

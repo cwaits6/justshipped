@@ -59,16 +59,34 @@ function commitsCoveredByRequest(
  */
 export function collectCredits(
   changes: readonly Pick<Change, "id" | "author" | "linked" | "classification">[],
-  { internalAuthors = [] }: CreditsOptions = {},
+  options: CreditsOptions = {},
 ): string[] {
+  return [...new Set(creditedChanges(changes, options).map((c) => oneLine(c.author ?? "")))];
+}
+
+/** The changes whose authors `collectCredits` thanks, in order. */
+function creditedChanges<T extends Pick<Change, "id" | "author" | "linked" | "classification">>(
+  changes: readonly T[],
+  { internalAuthors = [] }: CreditsOptions,
+): T[] {
   const internal = new Set(internalAuthors.map((name) => oneLine(name).toLowerCase()));
   const viaRequest = commitsCoveredByRequest(changes, internal);
-  const authors = new Set<string>();
-  for (const change of changes) {
-    if (notThanked(change, internal) !== null || viaRequest.has(change.id)) continue;
-    authors.add(oneLine(change.author ?? ""));
-  }
-  return [...authors];
+  return changes.filter(
+    (change) => notThanked(change, internal) === null && !viaRequest.has(change.id),
+  );
+}
+
+/**
+ * True when there is someone to thank and every change credited is by a known owner or
+ * maintainer of the repository (`authorRole: maintainer`, as the source said). An author
+ * whose role the source did not say counts as outside, so they are still thanked.
+ */
+export function onlyMaintainers(
+  changes: readonly Pick<Change, "id" | "author" | "authorRole" | "linked" | "classification">[],
+  options: CreditsOptions = {},
+): boolean {
+  const credited = creditedChanges(changes, options);
+  return credited.length > 0 && credited.every((change) => change.authorRole === "maintainer");
 }
 
 // Names are collected text. `@` is escaped too: a mention would notify someone.

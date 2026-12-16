@@ -507,6 +507,7 @@ export function githubReleaseDefaults(
     ...(apiUrl ? { api_url: apiUrl } : {}),
     credits: config.outputs.credits.release_body,
     internal_authors: config.rules.internal_authors,
+    credits_maintainers_only: config.outputs.credits.maintainers_only,
   };
 }
 
