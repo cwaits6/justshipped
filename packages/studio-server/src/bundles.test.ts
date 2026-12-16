@@ -316,6 +316,7 @@ describe("plugins", () => {
       {
         id: "pebble-tickets",
         kind: "source",
+        addable: true,
         settingsSchema: expect.objectContaining({
           type: "object",
           properties: { project: { type: "string" }, token_env: { type: "string" } },

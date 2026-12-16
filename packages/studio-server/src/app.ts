@@ -21,6 +21,7 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { AddPluginRequest, addPlugin, isAddable } from "./add-plugin";
 import { BackdropRequest, backdropStatus, makeBackdrop } from "./backdrop";
 import { findBrand } from "./brand";
 import {
@@ -37,7 +38,6 @@ import {
 import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
 import { configFile, configStamp, freshConfig, patchConfig, readConfig } from "./config";
-
 import {
   bundleBranch,
   createGitRunner,
@@ -795,6 +795,12 @@ export function createStudioApp(options: StudioOptions): Hono {
     return c.json(await patchConfig(studio, patch));
   });
 
+  // Adds a first-party source or target with its settings; nothing that runs a command.
+  app.post("/api/config/plugins", async (c) => {
+    const request = AddPluginRequest.parse(await jsonBody(c));
+    return c.json(await addPlugin(studio, request));
+  });
+
   // The app's own logo, colors and fonts found in the repository. Read only: nothing is saved.
   app.get("/api/brand/detect", async (c) => c.json(await findBrand(studio)));
 
@@ -810,6 +816,8 @@ export function createStudioApp(options: StudioOptions): Hono {
         return {
           id: plugin.id,
           kind: plugin.kind,
+          // Offered by Settings' add lists: a first-party source or target that runs no command.
+          addable: isAddable(studio, plugin),
           ...(settingsSchema === undefined ? {} : { settingsSchema }),
         };
       }),

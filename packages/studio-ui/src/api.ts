@@ -76,7 +76,17 @@ export interface PushResult {
 export interface PluginInfo {
   id: string;
   kind: string;
+  /** Offered by Settings' add lists: a first-party source or target that runs no command. */
+  addable?: boolean;
   settingsSchema?: unknown;
+}
+
+export interface AddPluginRequest {
+  kind: "source" | "target";
+  plugin: string;
+  /** A name of its own, needed only when the list already has this plugin. */
+  id?: string;
+  settings: Record<string, unknown>;
 }
 
 /** One problem with one setting: `path` is the setting's dot path in the config. */
@@ -616,6 +626,11 @@ export function getPlugins(): Promise<PluginInfo[]> {
 /** Merges `patch` into the config file; `null` removes a key. Answers with the config as it then is. */
 export function patchConfig(patch: Record<string, unknown>): Promise<Config> {
   return json("api/config", send("PATCH", patch));
+}
+
+/** Adds a first-party source or target to the config. Answers with the config as it then is. */
+export function addPlugin(request: AddPluginRequest): Promise<Config> {
+  return json("api/config/plugins", send("POST", request));
 }
 
 /** Whether each environment variable the config names is set. Never a value. */

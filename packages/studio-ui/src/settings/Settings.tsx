@@ -12,6 +12,7 @@ import {
 } from "../api.js";
 import { savedHere } from "../shell/ConfigNotice.js";
 import { type Announce, errorMessage } from "../util.js";
+import { AddPlugin } from "./AddPlugin.js";
 import { BrandFinder } from "./BrandFinder.js";
 import { brandWarnings } from "./contrast.js";
 import { SchemaForm } from "./SchemaForm.js";
@@ -240,8 +241,8 @@ function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
 
 const SECTIONS = ["app", "voice", "brand", "model", "rules", "review"] as const;
 const LISTS = [
-  { key: "sources", kind: "source", title: "Where changes come from" },
-  { key: "targets", kind: "target", title: "Places to share" },
+  { key: "sources", kind: "source", title: "Where changes come from", add: "Add a source" },
+  { key: "targets", kind: "target", title: "Places to share", add: "Add a place to share" },
 ] as const;
 const GLOSSARY = "voice.glossary";
 
@@ -577,7 +578,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
         {section("model", modelForm)}
       </section>
 
-      {LISTS.map(({ key, kind, title }) => {
+      {LISTS.map(({ key, kind, title, add }) => {
         const list = entries(draft[key]);
         return (
           <section key={key} aria-labelledby={`settings-${key}`}>
@@ -619,6 +620,22 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
                 </fieldset>
               );
             })}
+            <AddPlugin
+              kind={kind}
+              label={add}
+              plugins={plugins}
+              envStatus={loaded.env}
+              announce={announce}
+              onAdded={(config) => {
+                // Written at once: this list is taken as saved, unsaved edits in other sections stay.
+                setLoaded((current) => (current ? { ...current, config } : current));
+                setDraft((current) => ({ ...current, [key]: draftOf(config)[key] }));
+                onSaved?.(config);
+                void getEnvStatus()
+                  .then((env) => setLoaded((current) => (current ? { ...current, env } : current)))
+                  .catch(() => {});
+              }}
+            />
           </section>
         );
       })}

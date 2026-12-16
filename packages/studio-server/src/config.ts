@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { ConfigError, loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
-import { type Document, parseDocument } from "yaml";
+import { type Document, isSeq, parseDocument } from "yaml";
 import { holdsSecret } from "./bundles";
 import { addedCodeSettings, type FirstParty } from "./config-code";
 import { HttpError } from "./errors";
@@ -220,6 +220,52 @@ async function patchConfigNow(studio: Studio, patch: unknown): Promise<Config> {
       "The config change holds text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
     );
   }
+  return writeConfigChange(studio, {
+    json: (base) => mergePlain(base, patch),
+    yaml: (doc) => mergeInto(doc, [], patch),
+  });
+}
+
+/**
+ * Adds one entry at the end of the config's `sources` or `targets`, through the same checks as
+ * a settings save. YAML is edited through its document, so the list's comments stay. A list
+ * the file does not hold yet starts from its default (`sources` is `git` by default).
+ */
+export async function appendConfigEntry(
+  studio: Studio,
+  list: "sources" | "targets",
+  entry: Plain,
+): Promise<Config> {
+  if (holdsSecret(JSON.stringify(entry))) {
+    throw new HttpError(
+      400,
+      "The settings hold text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
+    );
+  }
+  return studio.configExclusive(async () => {
+    const defaults = (await readConfig(studio, "nothing was added"))[list] as unknown[];
+    return writeConfigChange(studio, {
+      json: (base) => {
+        const listed = Object.hasOwn(base, list) ? base[list] : undefined;
+        return { ...base, [list]: [...(Array.isArray(listed) ? listed : defaults), entry] };
+      },
+      yaml: (doc) => {
+        const listed = doc.getIn([list], true);
+        if (isSeq(listed)) listed.add(doc.createNode(entry));
+        else doc.setIn([list], doc.createNode([...defaults, entry]));
+      },
+    });
+  });
+}
+
+/**
+ * Applies a change to the config file's text, checks the result against the config schema and
+ * against settings that run code, and only then writes it.
+ */
+async function writeConfigChange(
+  studio: Studio,
+  change: { json: (base: Plain) => unknown; yaml: (doc: Document) => void },
+): Promise<Config> {
   const { file, text } = await configFile(studio);
   const json = file.toLowerCase().endsWith(".json");
 
@@ -234,14 +280,14 @@ async function patchConfigNow(studio: Studio, patch: unknown): Promise<Config> {
       throw new HttpError(400, "The config file is not valid JSON.");
     }
     current = base;
-    next = mergePlain(isPlain(base) ? base : {}, patch);
+    next = change.json(isPlain(base) ? base : {});
     output = `${JSON.stringify(next, null, 2)}\n`;
   } else {
     const doc = parseDocument(text, { prettyErrors: false, logLevel: "error" });
     if (doc.errors.length > 0) throw new HttpError(400, "The config file is not valid YAML.");
     current = doc.toJS();
     try {
-      mergeInto(doc, [], patch);
+      change.yaml(doc);
     } catch {
       throw new HttpError(400, "That change does not fit the config file's structure.");
     }
