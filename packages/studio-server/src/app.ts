@@ -36,7 +36,7 @@ import {
 } from "./bundles";
 import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
-import { configFile, configStamp, freshConfig, patchConfig } from "./config";
+import { configFile, configStamp, freshConfig, patchConfig, readConfig } from "./config";
 
 import {
   bundleBranch,
@@ -772,7 +772,9 @@ export function createStudioApp(options: StudioOptions): Hono {
   // The config holds env var names only (`*_env`); no value is ever read into it. One with
   // a credential pasted in by hand (a target's settings take any key) is not shown.
   app.get("/api/config", async (c) => {
-    const config = await studio.exclusive(() => freshConfig(studio, "the settings are not shown"));
+    // Read outside the writer queue, and not made the studio's own: a page opened during a
+    // long rewrite or publish still gets its settings, and that run keeps the config it has.
+    const config = await readConfig(studio, "the settings are not shown");
     if (holdsSecret(JSON.stringify(config))) {
       throw new HttpError(
         409,

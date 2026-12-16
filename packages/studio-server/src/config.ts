@@ -54,6 +54,27 @@ export async function configFile(studio: Studio): Promise<{ file: string; text: 
  * `generate` has them), unless a file was read earlier and is now gone.
  */
 export async function freshConfig(studio: Studio, doing: string): Promise<Config> {
+  const read = await readConfigFile(studio, doing);
+  if (read.file !== undefined) {
+    studio.config = read.config;
+    studio.configSeen = read.file;
+  }
+  return read.config;
+}
+
+/**
+ * The config as the file says it now, without making it the studio's own: for a route that
+ * only shows it, so it need not wait behind a rewrite or a publish that holds the writer
+ * queue. With no file (and none seen before), the studio's own config and no `file`.
+ */
+export async function readConfig(studio: Studio, doing: string): Promise<Config> {
+  return (await readConfigFile(studio, doing)).config;
+}
+
+async function readConfigFile(
+  studio: Studio,
+  doing: string,
+): Promise<{ config: Config; file?: string }> {
   let file: string | undefined;
   try {
     const found = await findConfig(studio);
@@ -65,11 +86,10 @@ export async function freshConfig(studio: Studio, doing: string): Promise<Config
           `The config file is gone, so ${doing}. Put it back, or restart the studio to use the defaults.`,
         );
       }
-      return studio.config;
+      return { config: studio.config };
     }
-    studio.config = (await loadConfig({ cwd: studio.cwd, path: found.file })).config;
-    studio.configSeen = found.file;
-    return studio.config;
+    const { config } = await loadConfig({ cwd: studio.cwd, path: found.file });
+    return { config, file: found.file };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     // The problems name keys and lines, never the file's text, which may hold a pasted secret.

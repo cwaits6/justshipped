@@ -146,6 +146,50 @@ describe("the config a running studio acts on", () => {
     expect(config.targets.map((target) => target.id)).toEqual(["folder"]);
     expect(config.studio.rewrite).toBe("write");
   });
+
+  it("shows the settings while a publish is still running, and leaves that run its config", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = () => {};
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const slow = defineTargetPlugin({
+      id: "pebble-copy",
+      kind: "target",
+      version: "0.0.0",
+      settings: z.object({}),
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      async plan() {
+        return { summary: "Copy", actions: [] };
+      },
+      async publish() {
+        started();
+        await held;
+        return { links: [], ids: {} };
+      },
+    });
+    studio = await testStudio({ plugins: [slow] });
+    await writeConfig(CONFIG);
+    const sending = publish();
+    await running;
+    try {
+      // The file changes mid-run: the page sees it at once, without waiting for the publish.
+      await writeConfig(`${CONFIG}studio:\n  rewrite: write\n`);
+      const answered = await Promise.race([
+        studio.app.request("/api/config"),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2000)),
+      ]);
+      expect(answered?.status).toBe(200);
+      const config = (await answered?.json()) as { studio: { rewrite: string } };
+      expect(config.studio.rewrite).toBe("write");
+    } finally {
+      release();
+    }
+    expect((await sending).status).toBe(200);
+  });
 });
 
 describe("the config file the studio reads", () => {
