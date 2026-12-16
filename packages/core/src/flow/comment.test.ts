@@ -769,3 +769,140 @@ describe("the bundle revision a preview comment announces", () => {
     expect(rehearsal).toContain("has to name the bundle revision");
   });
 });
+
+describe("the Classification table", () => {
+  const linked = (
+    id: string,
+    title: string,
+    links: string[],
+    extra: Record<string, unknown> = {},
+  ) => ({
+    ...change(id, title, extra),
+    linked: links,
+  });
+  const grouped = bundleWith([
+    linked("pr:github:12", "Streak reminders", ["commit:a", "ticket:linear:PEB-1"]),
+    linked("commit:a", "feat: streak reminders", ["pr:github:12", "ticket:linear:PEB-1"], {
+      excluded: true,
+    }),
+    change("commit:b", "chore: bump the linter", { audience: "internal" }),
+    linked("ticket:linear:PEB-1", "Remind before a streak ends", ["pr:github:12", "pr:github:13"]),
+    linked("pr:github:13", "Fix sync", ["commit:c"]),
+    linked("commit:c", "fix: sync", ["pr:github:13"], { excluded: true }),
+    linked("commit:d", "fix: orphan", ["pr:github:99"]),
+  ]);
+  const table = (body: string) =>
+    body.slice(body.indexOf("| Audience |"), body.indexOf("\n\n", body.indexOf("| Audience |")));
+
+  it("nests each covered commit and ticket under its pull request, once", () => {
+    const body = renderPreviewComment(grouped, options);
+    expect(table(body).split("\n").slice(2)).toEqual([
+      "| public | 3 | rule | Streak reminders |",
+      "| public | 3 | rule | ↳ feat: streak reminders |",
+      "| public | 3 | rule | ↳ Remind before a streak ends |",
+      "| internal | 3 | rule | chore: bump the linter |",
+      "| public | 3 | rule | Fix sync |",
+      "| public | 3 | rule | ↳ fix: sync |",
+      "| public | 3 | rule | fix: orphan |",
+    ]);
+  });
+
+  it("says in the headline how many pull requests carry their commits and tickets", () => {
+    expect(renderPreviewComment(grouped, options)).toContain(
+      "**7** changes (2 pull requests with their commits and tickets) became **1** items:",
+    );
+    const one = bundleWith([
+      linked("pr:github:12", "Streak reminders", ["commit:a"]),
+      linked("commit:a", "feat: streak reminders", ["pr:github:12"]),
+    ]);
+    expect(renderPreviewComment(one, options)).toContain(
+      "**2** changes (1 pull request with its commits and tickets) became",
+    );
+    expect(renderPreviewComment(bundle, options)).toContain("**5** changes became");
+  });
+
+  it("keeps the flat table and headline with change_table flat", () => {
+    const body = renderPreviewComment(grouped, { ...options, changeTable: "flat" });
+    expect(body).toContain("**7** changes became **1** items:");
+    expect(body).not.toContain("↳");
+    expect(table(body).split("\n").slice(2)).toEqual(
+      grouped.changes.map((c) => `| ${c.classification.audience} | 3 | rule | ${c.title} |`),
+    );
+    expect(renderPreviewComment(bundle, { ...options, changeTable: "flat" })).toBe(
+      renderPreviewComment(bundle, options),
+    );
+  });
+
+  it("escapes a nested title as any other cell", () => {
+    const hostile = bundleWith([
+      linked("pr:github:12", "Streaks", ["commit:a"]),
+      linked("commit:a", "fix: a | b <details> `x` @team\nline -->", ["pr:github:12"]),
+    ]);
+    const rows = table(renderPreviewComment(hostile, options)).split("\n");
+    expect(rows.at(-1)).toBe(
+      "| public | 3 | rule | ↳ fix: a \\| b &lt;details&gt; 'x' @\u200Bteam line --&gt; |",
+    );
+  });
+
+  it("stays a plain table under the size limit for hundreds of changes", () => {
+    const many = bundleWith(
+      Array.from({ length: 20 }, (_, p) => [
+        linked(`pr:github:${p + 1}`, `Pull request ${p} | ${"x".repeat(80)}`, [
+          ...Array.from({ length: 19 }, (_, c) => `commit:${p}-${c}`),
+        ]),
+        ...Array.from({ length: 19 }, (_, c) =>
+          linked(`commit:${p}-${c}`, `fix: commit ${c} | ${"y".repeat(80)}`, [
+            `pr:github:${p + 1}`,
+          ]),
+        ),
+      ]).flat(),
+    );
+    const body = renderPreviewComment(many, options);
+    expect(body.length).toBeLessThan(65_536);
+    const rows = table(body).split("\n");
+    expect(rows).toHaveLength(102);
+    for (const line of rows) {
+      expect(line.replace(/\\\|/g, "").match(/\|/g)).toHaveLength(5);
+    }
+    expect(body).toContain("And 300 more changes.");
+    expect(body).toContain("**400** changes (20 pull requests with their commits and tickets)");
+  });
+});
+
+describe("the inferred version line", () => {
+  const inferred = {
+    version: "1.3.0",
+    from: "v1.2.0",
+    bump: "minor",
+    commits: 12,
+    breaking: 0,
+    features: 2,
+    fixes: 3,
+  } as const;
+
+  it("says the version was worked out and from what", () => {
+    const body = renderPreviewComment(bundle, { ...options, inferred });
+    expect(body).toContain(
+      "## Release preview: Pebble 1.2.0\n\nVersion worked out from 12 commits since v1.2.0 (2 features, 3 fixes, 0 breaking changes): a minor release. Pass `--version` to name it.",
+    );
+    expect(renderPreviewComment(bundle, options)).not.toContain("Version worked out");
+  });
+
+  it("names the first-release setting when there was no tag", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      inferred: { ...inferred, version: "1.0.0", from: null, bump: "first", commits: 1 },
+    });
+    expect(body).toContain(
+      "Version worked out from 1 commit: no release tag yet, so this is the first release (`release.infer_version.first`).",
+    );
+  });
+
+  it("escapes the tag name", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      inferred: { ...inferred, from: "web@<b>|`1`" },
+    });
+    expect(body).toContain("since web@&lt;b&gt;\\|'1' (");
+  });
+});

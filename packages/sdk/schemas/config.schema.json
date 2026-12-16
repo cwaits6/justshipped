@@ -425,6 +425,28 @@
               "type": "string"
             }
           }
+        },
+        "infer_version": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
+            "first": {
+              "default": "1.0.0",
+              "type": "string"
+            },
+            "without_feat_or_fix": {
+              "default": "patch",
+              "type": "string",
+              "enum": [
+                "patch",
+                "stop"
+              ]
+            }
+          }
         }
       }
     },
@@ -1437,6 +1459,14 @@
               "type": "boolean"
             }
           }
+        },
+        "change_table": {
+          "default": "nested",
+          "type": "string",
+          "enum": [
+            "nested",
+            "flat"
+          ]
         }
       }
     },

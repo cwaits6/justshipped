@@ -220,6 +220,34 @@ export const ReleaseConfig = z.object({
     }),
     {},
   ),
+  /**
+   * How `preview` works out the version of a release pull request that does not carry one (a
+   * `release:preview` label, or semantic-release) when no `--version` is given: from the
+   * conventional commits since the last stable release tag. A breaking change raises the major
+   * (the minor below 1.0.0), a `feat` the minor, a `fix` the patch. It only names the preview's
+   * bundle branch, folder and comment: nothing is tagged, bumped or written outside the bundle,
+   * and `ship`, `publish` and `generate` never infer. `--no-infer-version` turns it off for one
+   * run.
+   */
+  infer_version: z.prefault(
+    z.object({
+      /** Off: a preview with no version stops and asks for `--version`, as before. */
+      enabled: z.boolean().default(true),
+      /** The version of a first release, when no release tag is reachable. A plain semver. */
+      first: z
+        .string()
+        .refine((value) => /^\d+\.\d+\.\d+$/.test(value), {
+          message: "release.infer_version.first must be a plain version such as 1.0.0",
+        })
+        .default("1.0.0"),
+      /**
+       * A range with commits but no `feat`, `fix` or breaking change: `patch` takes the next
+       * patch version; `stop` makes no preview and asks for `--version`.
+       */
+      without_feat_or_fix: z.enum(["patch", "stop"]).default("patch"),
+    }),
+    {},
+  ),
 });
 
 /**
@@ -828,6 +856,13 @@ export const ReviewConfig = z.object({
   studio_command: z.prefault(StudioCommandConfig, {}),
   status: z.prefault(ReviewStatusConfig, {}),
   pull_request: z.prefault(PullRequestApprovalConfig, {}),
+  /**
+   * The preview comment's Classification table. `nested`: the commits and tickets a pull or
+   * merge request covers are listed under it, and the headline says how many requests carry
+   * them. `flat`: every change is a row of its own, as before. Layout only: the bundle keeps
+   * every change either way.
+   */
+  change_table: z.enum(["nested", "flat"]).default("nested"),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */

@@ -12,6 +12,7 @@ import {
   findReleasePullRequest,
   GitRemoteError,
   type GitRunner,
+  type InferredVersion,
   isApprovalEvent,
   LAUNCH_CHECKLIST_MD,
   LAUNCH_MARKER,
@@ -82,6 +83,7 @@ const OPTIONS = {
   strict: { type: "boolean" },
   local: { type: "boolean" },
   "comment-file": { type: "string" },
+  "no-infer-version": { type: "boolean" },
   plan: { type: "boolean" },
   check: { type: "string" },
   verbose: { type: "boolean" },
@@ -135,6 +137,10 @@ ${SHARED_HELP}
   --comment-file <path>
                        With --local, where the comment is written (default:
                        preview-comment-<version>.md beside the bundle folder)
+  --no-infer-version   For a release:preview label or semantic-release with no
+                       --version, stop instead of working the version out from
+                       the conventional commits since the last release tag
+                       (release.infer_version)
   --verbose            When git fails, also print what git itself said
   --json               Print one JSON object on stdout
   -h, --help           Show this help
@@ -352,6 +358,15 @@ function foreign(values: Values, names: readonly (keyof Values)[]): Error | unde
   return name === undefined ? undefined : new Error(`Unknown option "--${name}"`);
 }
 
+/** The line saying the version was worked out from the commits, and from what. */
+function inferredText(inferred: InferredVersion): string {
+  const counts = `${inferred.features} feat, ${inferred.fixes} fix, ${inferred.breaking} breaking`;
+  const commits = `${inferred.commits} ${inferred.commits === 1 ? "commit" : "commits"}`;
+  return inferred.from === null
+    ? `Worked out the version ${printable(inferred.version)} from ${commits}: no release tag yet, so it is release.infer_version.first. Pass --version to name it.`
+    : `Worked out the version ${printable(inferred.version)} from ${commits} since ${printable(inferred.from)} (${counts}). Pass --version to name it.`;
+}
+
 function nothingToDo(json: boolean | undefined, mode: string, reason: string): string {
   return json
     ? `${JSON.stringify({ ran: false, mode, reason })}\n`
@@ -372,6 +387,13 @@ async function runPreview(
   const { values, flow, warnings, warningList } = prepared;
   const unknown = foreign(values, ["strict", "plan", "check"]);
   if (unknown !== undefined) return failed("preview", unknown, warnings());
+  if (isApprovalEvent(flow.event.name) && values["no-infer-version"] !== undefined) {
+    return failed(
+      "preview",
+      new Error("--no-infer-version is for a preview; a review or comment event never infers"),
+      warnings(),
+    );
+  }
   if (isApprovalEvent(flow.event.name)) {
     if (values.local === true) {
       return failed(
@@ -392,6 +414,7 @@ async function runPreview(
       bot: values.bot ?? DEFAULT_BOT,
       targets: TARGETS,
       ...(values.local === true ? { local: { commentFile: values["comment-file"] } } : {}),
+      ...(values["no-infer-version"] === true ? { inferVersion: false } : {}),
     });
   } catch (error) {
     return failed(
@@ -415,6 +438,7 @@ async function runPreview(
       ran: true,
       mode: result.detection.mode,
       version,
+      inferred: result.detection.inferred ?? null,
       branch,
       commit: push?.commit ?? null,
       branchCreated: push?.created ?? false,
@@ -456,6 +480,7 @@ async function runPreview(
         ];
   const lines = [
     `${prompt} ${printable(generated.bundle.app)} ${printable(version)}: ${printable(result.detection.reason)}`,
+    ...(result.detection.inferred === undefined ? [] : [inferredText(result.detection.inferred)]),
     ...done,
     ...keptLines(generated, (file) => file, check),
     ...renameLines(generated.itemRenames),
@@ -484,7 +509,7 @@ async function runShip(
   const prepared = await prepare("ship", SHIP_HELP, args, env, held);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
-  const unknown = foreign(values, ["bot", "local", "comment-file"]);
+  const unknown = foreign(values, ["bot", "local", "comment-file", "no-infer-version"]);
   if (unknown !== undefined) return failed("ship", unknown, warnings());
   const plan = values.plan === true;
   let level: ReturnType<typeof checkLevel> | undefined;
