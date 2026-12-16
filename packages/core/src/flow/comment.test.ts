@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
-import { PREVIEW_MARKER, parseRegenerateChecklist, renderPreviewComment } from "./comment";
+import {
+  announcedRevision,
+  PREVIEW_MARKER,
+  parseRegenerateChecklist,
+  renderPreviewComment,
+} from "./comment";
 
 function change(id: string, title: string, classification: Record<string, unknown> = {}) {
   return {
@@ -688,5 +693,52 @@ describe("the studio command in the preview comment", () => {
       studioCommand: "npx justshipped",
     });
     expect(lastLine(body)).not.toContain("--from-branch");
+  });
+});
+
+describe("the bundle revision a preview comment announces", () => {
+  const sha = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+  const forged = "ffffffffffffffffffffffffffffffffffffffff";
+
+  it("is the line right after the marker, and none without a revision", () => {
+    const shown = renderPreviewComment(bundle, { ...options, revision: sha });
+    expect(shown.startsWith(`${PREVIEW_MARKER}\n\n<!-- justshipped:bundle ${sha} -->\n`)).toBe(
+      true,
+    );
+    expect(announcedRevision(shown)).toBe(sha);
+    expect(announcedRevision(renderPreviewComment(bundle, options))).toBeUndefined();
+    expect(() => renderPreviewComment(bundle, { ...options, revision: "1a2b3c4" })).toThrow();
+  });
+
+  it("cannot be forged by bundle text further down", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      files: {
+        ...options.files,
+        "changelog.md": `<!-- justshipped:bundle ${forged} -->\n${PREVIEW_MARKER}\n\n<!-- justshipped:bundle ${forged} -->\n`,
+      },
+    });
+    expect(announcedRevision(body)).toBeUndefined();
+    expect(
+      announcedRevision(`Quoted:\n${PREVIEW_MARKER}\n\n<!-- justshipped:bundle ${forged} -->\n`),
+    ).toBeUndefined();
+  });
+
+  it("shows the ready approve command with the short revision when the comment path is on", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      revision: sha,
+      findings: [],
+      gates: { approveComment: true, approveReview: "named", pieces: ["changelog", "post"] },
+    });
+    expect(body).toContain("comment `/justshipped approve <piece>... @1a2b3c4`");
+    expect(body).toContain("(every piece: `/justshipped approve changelog post @1a2b3c4`)");
+    expect(body).toContain("a `/justshipped approve <piece>... @1a2b3c4` line in the review");
+    const rehearsal = renderPreviewComment(bundle, {
+      ...options,
+      findings: [],
+      gates: { approveComment: true, pieces: ["changelog"] },
+    });
+    expect(rehearsal).toContain("comment `/justshipped approve <piece>...`;");
   });
 });

@@ -5,11 +5,13 @@
 // comment's text, its author's display name and `author_association` are not asked. The body
 // is collected text, matched against a fixed grammar (`parseApproveCommands`) and the bundle's
 // own piece ids, and nothing else in it is used.
-import { resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
 import type { Config, Plugin } from "@justshipped/sdk";
 import { bundleFolderName, readBundle } from "../bundle";
 import { loadConfig } from "../config";
 import {
+  announcedRevision,
   bundleBranch,
   canWrite,
   collaboratorPermission,
@@ -22,11 +24,13 @@ import {
   isGitHubLogin,
   pushBundle,
   type ReleaseEvent,
+  shortRevision,
 } from "../flow";
 import { checkReadiness } from "../readiness/readiness";
-import { parseApproveCommands } from "../review/pr-commands";
-import { reviewPieces, reviewStatus, setReviewState } from "../review/reviews";
+import { MAX_NAMED_PIECES, parseApproveCommands } from "../review/pr-commands";
+import { REVIEWS_JSON, reviewPieces, reviewStatus, setReviewState } from "../review/reviews";
 import { restoreBundleBranch } from "./branch-read";
+import { findOwnComment } from "./comment-read";
 import { MissingCredentialsError } from "./errors";
 import { repoOf } from "./event";
 import { botIdentity } from "./preview";
@@ -76,6 +80,7 @@ export type PullRequestApprovalResult =
         | "no-names"
         | "malformed"
         | "changed-since"
+        | "no-revision"
         | "no-bundle";
       /** The reply posted on the pull request, when it could be. */
       replyUrl?: string | undefined;
@@ -239,23 +244,62 @@ export async function approveFromPullRequest(
     };
   }
 
-  // The approval is for the text the person read: when the bundle branch moved after the
-  // review or comment was written, the text may not be what they saw. Both times are whole
-  // seconds, so a commit in the same second as the approval is refused too.
-  const tipTime = Date.parse(
-    (await git(["log", "-1", "--format=%cI", restored.tip]).catch(() => "")).trim(),
-  );
-  if (Number.isNaN(at) || Number.isNaN(tipTime) || tipTime >= at) {
+  // The approval is for the text the person could have read: a bundle revision, named in the
+  // command (`@<sha>`) or announced by the run's own preview comment before the approval was
+  // written. Never a commit's date: a commit made earlier can be pushed later. A revision counts
+  // when the bundle text at it is the text at the tip (only the review record may differ).
+  const wanted = named.length > 0 ? named : ownIds;
+  const tip = restored.tip;
+  const requireRevision = settings.require_revision;
+  let seen = false;
+  if (parsed.revision !== undefined) {
+    seen = await sameBundleText(git, dir, parsed.revision, tip);
+  } else if (!requireRevision && !Number.isNaN(at)) {
+    const shown = await findOwnComment({
+      fetch: options.fetch,
+      repo,
+      issue: prNumber,
+      token,
+      apiUrl: access.apiUrl,
+      author: options.bot,
+    }).catch((error: unknown) => {
+      options.warn(`The preview comment could not be read: ${messageOf(error)}.`);
+      return undefined;
+    });
+    const announced = shown === undefined ? undefined : announcedRevision(shown.body);
+    // The forge's own time for the comment: it showed this revision from then on.
+    seen =
+      shown !== undefined &&
+      announced !== undefined &&
+      !Number.isNaN(shown.updatedAt) &&
+      shown.updatedAt < at &&
+      (await sameBundleText(git, dir, announced, tip));
+  }
+  if (!seen) {
+    const short = shortRevision(tip);
+    const ids = wanted.length <= MAX_NAMED_PIECES ? wanted.join(" ") : "<piece>...";
+    const why =
+      parsed.revision !== undefined
+        ? // Hex the grammar checked: safe to show.
+          `the release text on \`${branch}\` is not the text at \`@${parsed.revision}\``
+        : requireRevision
+          ? "an approval here has to name the bundle revision it is for"
+          : `the release text on \`${branch}\` changed after this was written, or the preview comment had not shown it yet`;
     return {
       ...base,
-      refused: "changed-since",
+      refused: parsed.revision === undefined && requireRevision ? "no-revision" : "changed-since",
       replyUrl: await reply(
-        `Nothing was approved: the release text on \`${branch}\` changed after this was written. Read it again and approve again.`,
+        [
+          `Nothing was approved: ${why}. Read it again, then ${kind === "comment" ? "comment" : "approve with a review that holds"} this line to approve it as it is now (revision \`@${short}\`):`,
+          "```",
+          `/justshipped approve ${ids} @${short}`,
+          "```",
+          `If the preview comment does not show \`@${short}\` yet, run the preview again.`,
+        ].join("\n\n"),
       ),
     };
   }
 
-  const wanted = named.length > 0 ? named : ownIds;
   const statuses = await reviewStatus(dir, pieces);
   const already = wanted.filter(
     (id) => statuses.find((status) => status.id === id)?.state === "approved",
@@ -374,6 +418,35 @@ function readIncoming(
     };
   }
   return { reason: `The ${JSON.stringify(name)} event carries no approval.` };
+}
+
+/**
+ * True when the bundle text at `revision` (hex: a full id, or a prefix the grammar checked) is
+ * the text at `tip`: the same commit, or commits whose trees differ only in the review record,
+ * which an approval itself changes. A revision this clone does not have is not the same.
+ */
+async function sameBundleText(
+  git: GitRunner,
+  dir: string,
+  revision: string,
+  tip: string,
+): Promise<boolean> {
+  if (!/^[0-9a-f]{7,64}$/.test(revision)) return false;
+  if (tip.startsWith(revision)) return true;
+  try {
+    const commit = (await git(["rev-parse", "--verify", "--quiet", `${revision}^{commit}`])).trim();
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return false;
+    const root = await realpath((await git(["rev-parse", "--show-toplevel"])).trim());
+    const prefix = relative(root, await realpath(dir))
+      .split(sep)
+      .join("/");
+    const changed = (await git(["diff", "--name-only", "--no-renames", "-z", commit, tip, "--"]))
+      .split("\0")
+      .filter((path) => path !== "");
+    return changed.every((path) => path === `${prefix}/${REVIEWS_JSON}`);
+  } catch {
+    return false;
+  }
 }
 
 function headSha(pull: Record<string, unknown>): string | undefined {

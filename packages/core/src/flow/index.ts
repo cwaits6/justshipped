@@ -8,12 +8,15 @@ export {
   pushBundle,
 } from "./branch";
 export {
+  announcedRevision,
   PREVIEW_MARKER,
   type PreviewCommentOptions,
   type PreviewCost,
   type PreviewGates,
   parseRegenerateChecklist,
   renderPreviewComment,
+  revisionMarker,
+  shortRevision,
 } from "./comment";
 export {
   changesetsVersion,

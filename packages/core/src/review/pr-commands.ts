@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The one command a pull request comment or review may hold: `/justshipped approve <piece>...`.
+// The one command a pull request comment or review may hold:
+// `/justshipped approve <piece>... [@<revision>]`.
 // The body is collected text written by anyone who can comment, so it is matched line by line
 // against this fixed grammar and nothing else in it is read. The names it yields are only ever
 // compared with the bundle's own piece ids: never run, never part of a path, a ref or a prompt.
@@ -11,6 +12,8 @@ export const MAX_COMMAND_BODY = 64 * 1024;
 export const MAX_NAMED_PIECES = 32;
 
 const PIECE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The bundle revision a command may end with: 7 to 40 lower-case hex digits of a commit. */
+const REVISION = /^@([0-9a-f]{7,40})$/;
 const COMMAND_LINE = /^\/justshipped(?:\s+(.*))?$/i;
 const FENCE = /^(`{3,}|~{3,})(.*)$/;
 
@@ -23,12 +26,18 @@ export interface ParsedApproval {
   malformed: number;
   /** The body was too long to read; nothing in it counts. */
   tooLong: boolean;
+  /**
+   * The bundle revision the command names (`@<sha>` at the end of the line): lower-case hex,
+   * 7 to 40 digits, so it is safe to echo and to pass to git. Absent when no line names one.
+   */
+  revision?: string;
 }
 
 /**
- * Reads `/justshipped approve <piece>...` lines from a comment or review body. A line counts
- * only when, trimmed, it is exactly the command followed by 1 to 32 names of lower-case
- * letters, digits and dashes. Quoted lines (`>`), the lines that run on from a quote until a
+ * Reads `/justshipped approve <piece>... [@<revision>]` lines from a comment or review body. A
+ * line counts only when, trimmed, it is exactly the command followed by 1 to 32 names of
+ * lower-case letters, digits and dashes, and at most one `@` and 7 to 40 lower-case hex digits
+ * as its last word. A line naming another revision than an earlier line is malformed. Quoted lines (`>`), the lines that run on from a quote until a
  * blank line, lines indented four spaces or more (a code block) and lines inside a fenced code
  * block are skipped, so quoting someone's command does not repeat it.
  */
@@ -39,6 +48,7 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
   const pieces: string[] = [];
   let found = false;
   let malformed = 0;
+  let revision: string | undefined;
   // The open fence, when inside a block: only a line of the same character, at least as
   // long and with nothing after it, closes it (as GitHub reads Markdown).
   let fence: string | undefined;
@@ -79,9 +89,12 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
     if (command === null) continue;
     const words = (command[1] ?? "").split(/\s+/).filter((word) => word !== "");
     const [verb, ...names] = words;
+    const named = REVISION.exec(names.at(-1) ?? "")?.[1];
+    if (named !== undefined) names.pop();
     const lowered = names.map((name) => name.toLowerCase());
     if (
       verb?.toLowerCase() !== "approve" ||
+      (named !== undefined && revision !== undefined && named !== revision) ||
       lowered.length === 0 ||
       lowered.length > MAX_NAMED_PIECES ||
       !lowered.every((name) => PIECE_NAME.test(name))
@@ -90,7 +103,14 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
       continue;
     }
     found = true;
+    revision ??= named;
     for (const name of lowered) if (!pieces.includes(name)) pieces.push(name);
   }
-  return { found, pieces, malformed, tooLong: false };
+  return {
+    found,
+    pieces,
+    malformed,
+    tooLong: false,
+    ...(revision === undefined ? {} : { revision }),
+  };
 }

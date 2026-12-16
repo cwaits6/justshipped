@@ -132,10 +132,11 @@ review:
   require_approval: true # optional: ship sends approved pieces only
   pull_request:
     review: all # an approving review approves every piece; or named, or off
-    comment: true # "/justshipped approve changelog social-bluesky"
+    comment: true # "/justshipped approve changelog social-bluesky @1a2b3c4"
+    # require_revision: true # only a line that names the revision (@<sha>) approves
 ```
 
-Then add [`examples/workflows/approve-on-pull-request.yml`](../examples/workflows/approve-on-pull-request.yml) beside the workflow that previews. It runs `preview` on `pull_request_review` (`submitted`) and `issue_comment` (`created`) events, checks out the default branch only (never the pull request's code), needs no model key, and runs in a concurrency group of its own for each review or comment, never the preview's, so a push to the pull request or a second comment does not cancel or replace an approval. A run beside a preview is safe: the approval is pushed only onto the branch tip it read, and one written before the text last changed is refused. Its job needs `contents: write` (to record the approval on the bundle branch, and to read the author's permission) and `pull-requests: write` (for the reply); add `statuses: write` with `review.status`.
+Then add [`examples/workflows/approve-on-pull-request.yml`](../examples/workflows/approve-on-pull-request.yml) beside the workflow that previews. It runs `preview` on `pull_request_review` (`submitted`) and `issue_comment` (`created`) events, checks out the default branch only (never the pull request's code), needs no model key, and runs in a concurrency group of its own for each review or comment, never the preview's, so a push to the pull request or a second comment does not cancel or replace an approval. A run beside a preview is safe: the approval is pushed only onto the branch tip it read, and one that is not for the text on the branch is refused. Its job needs `contents: write` (to record the approval on the bundle branch, and to read the author's permission) and `pull-requests: write` (for the reply); add `statuses: write` with `review.status`.
 
 For each such event, the run:
 
@@ -143,7 +144,7 @@ For each such event, the run:
 2. checks that the pull request is a release pull request;
 3. asks GitHub for the author's permission on the repository, with the job's token. Only `write`, `maintain` and `admin` may approve. The comment's text, the author's name and the event's `author_association` are never used for it. Anyone else gets a reply that nothing was approved because only people with write access can approve here, and nothing more. When the permission cannot be read, nothing is approved and the run fails;
 4. takes the bundle from the bundle branch and matches the named pieces against its own piece ids: an unknown id or a malformed line approves nothing, and the reply lists the ids there are;
-5. refuses an approval written before the bundle branch last changed, since the text may not be what the person read;
+5. checks that the approval is for the text on the bundle branch: its line names that bundle revision (`@<sha>`), or names none and the run's own preview comment (its author as GitHub reports it) showed that revision before the review or comment was written, by GitHub's time for the comment. A commit's date is never used. Otherwise nothing is approved, and the reply gives the line to copy for the text as it is now (see [Approve on the pull request](release-flow.md#approve-on-the-pull-request));
 6. records each approval in `reviews.json`, with the piece's hash, the login as `by`, and pushes it to the bundle branch; then replies with what it approved.
 
 An approval made this way holds for the text as it was approved, exactly like one made in the studio or with `justshipped review approve`: an edit afterwards sets the piece back to not reviewed. It only records approvals; it never sends anything.

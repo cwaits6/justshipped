@@ -52,7 +52,14 @@ interface Request {
 /** An in-memory GitHub: the release pull request, its comments, permissions and statuses. */
 function fakeGitHub(pull: () => unknown, permissions: Record<string, string>) {
   const requests: Request[] = [];
-  const comments: { id: number; body: string; user: { login: string }; html_url: string }[] = [];
+  const comments: {
+    id: number;
+    body: string;
+    user: { login: string };
+    html_url: string;
+    /** Set by the forge on every write: when the comment last changed. */
+    updated_at: string;
+  }[] = [];
   const release = {
     id: 7001,
     html_url: "https://github.com/example/pebble/releases/tag/v1.2.0",
@@ -94,6 +101,7 @@ function fakeGitHub(pull: () => unknown, permissions: Record<string, string>) {
         body: String(body.body),
         user: { login: "github-actions[bot]" },
         html_url: `https://github.com/example/pebble/pull/41#issuecomment-${id}`,
+        updated_at: new Date().toISOString(),
       };
       comments.push(comment);
       return json(comment, 201);
@@ -103,6 +111,7 @@ function fakeGitHub(pull: () => unknown, permissions: Record<string, string>) {
       const comment = comments.find((candidate) => candidate.id === Number(edited[1]));
       if (comment === undefined) return json({}, 404);
       comment.body = String(body.body);
+      comment.updated_at = new Date().toISOString();
       return json(comment);
     }
     if (path === "/releases/tags/v1.2.0") return json(release);
@@ -124,6 +133,8 @@ function fakeGitHub(pull: () => unknown, permissions: Record<string, string>) {
     state,
     sent: (method: string, path: RegExp) =>
       requests.filter((request) => request.method === method && path.test(request.path)),
+    /** The preview comment, as the run's bot posted it. */
+    previewComment: () => comments.find((comment) => comment.body.startsWith("<!-- justshipped")),
     /** Replies the approval runs posted: every comment but the preview comment. */
     replies: () => comments.filter((comment) => !comment.body.startsWith("<!-- justshipped")),
   };
@@ -680,13 +691,119 @@ describe("approving on the pull request", () => {
     expect(w.github.requests).toHaveLength(before);
   });
 
-  it("refuses an approval written before the text last changed", async () => {
+  it("refuses an approval written before the preview comment showed the text", async () => {
     const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
     const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
       p.comment.created_at = "2026-01-01T00:00:00Z";
     });
     expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
     expect(await hasBranchReviews(w)).toBe(false);
+  });
+
+  it("announces the revision it shows, and the ready command, in the preview comment", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    const tip = await branchTip(w);
+    const body = w.github.previewComment()?.body ?? "";
+    expect(
+      body.startsWith(`<!-- justshipped:preview -->\n\n<!-- justshipped:bundle ${tip} -->\n`),
+    ).toBe(true);
+    expect(body).toContain(`\`/justshipped approve social-bluesky changelog @${tip.slice(0, 7)}\``);
+  });
+
+  it("approves when the preview comment showed the tip before the approval", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json");
+    expect(JSON.parse(result.stdout)).toMatchObject({ approved: ["changelog"] });
+    // The approval's own push changes only the review record: a second approval still counts.
+    const second = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+      p.comment.body = "/justshipped approve social-bluesky";
+    });
+    expect(JSON.parse(second.stdout)).toMatchObject({ approved: ["social-bluesky"] });
+  });
+
+  it("refuses text pushed after the comment, whatever its commit date says", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    // Committed before the approval is written, pushed after the reviewer read the comment.
+    await overLimit(w);
+    const tip = await branchTip(w);
+    const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json");
+    expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
+    expect(await hasBranchReviews(w)).toBe(false);
+    const reply = w.github.replies()[0]?.body ?? "";
+    expect(reply).toContain(`/justshipped approve changelog @${tip.slice(0, 7)}`);
+    expect(reply).toContain("run the preview again");
+  });
+
+  it("approves a named revision that is the tip, even when the comment shows an older one", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    await overLimit(w);
+    const tip = await branchTip(w);
+    const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+      p.comment.body = `/justshipped approve changelog @${tip.slice(0, 7)}`;
+    });
+    expect(JSON.parse(result.stdout)).toMatchObject({ approved: ["changelog"] });
+    expect((await branchReviews(w)).pieces.changelog?.state).toBe("approved");
+  });
+
+  it("refuses a named revision that is not the text on the branch", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    const shown = await branchTip(w);
+    await overLimit(w);
+    for (const revision of [shown.slice(0, 7), "0000000"]) {
+      const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+        p.comment.body = `/justshipped approve changelog @${revision}`;
+      });
+      expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
+    }
+    expect(w.github.replies()[1]?.body).toContain("is not the text at `@0000000`");
+    expect(await hasBranchReviews(w)).toBe(false);
+  });
+
+  it("ignores a preview comment the run's bot did not write", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    await overLimit(w);
+    const tip = await branchTip(w);
+    // Someone posts a copy of the preview comment that announces the new tip, ahead of the bot's.
+    w.github.comments.unshift({
+      id: 99,
+      body: `<!-- justshipped:preview -->\n\n<!-- justshipped:bundle ${tip} -->\n\nLooks fine.`,
+      user: { login: "mallory" },
+      html_url: "https://github.com/example/pebble/pull/41#issuecomment-99",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json");
+    expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
+    expect(await hasBranchReviews(w)).toBe(false);
+  });
+
+  it("refuses an approval written when the comment changed, or before", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n`);
+    const at = new Date(Date.now() + 60_000).toISOString();
+    const comment = w.github.previewComment();
+    if (comment === undefined) throw new Error("no preview comment");
+    for (const updated of [at, new Date(Date.parse(at) + 1000).toISOString()]) {
+      comment.updated_at = updated;
+      const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+        p.comment.created_at = at;
+      });
+      expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
+    }
+    expect(await hasBranchReviews(w)).toBe(false);
+  });
+
+  it("with require_revision, approves only a command that names the revision", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true, require_revision: true }\n`);
+    const tip = await branchTip(w);
+    const unnamed = await onPullRequest(w, "issue_comment", "issue_comment.approve.json");
+    expect(JSON.parse(unnamed.stdout)).toMatchObject({ approved: [], refused: "no-revision" });
+    expect(w.github.replies()[0]?.body).toContain(
+      `has to name the bundle revision it is for. Read it again, then comment this line`,
+    );
+    expect(await hasBranchReviews(w)).toBe(false);
+    const named = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+      p.comment.body = `/justshipped approve changelog @${tip.slice(0, 7)}`;
+    });
+    expect(JSON.parse(named.stdout)).toMatchObject({ approved: ["changelog"] });
   });
 
   it("ties the approval to the text: a piece changed afterwards is held back again", async () => {

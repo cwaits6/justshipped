@@ -8,6 +8,32 @@ import { mayBeNamed, openLeftOut, openUnsure } from "../review/lists";
 /** First line of the preview comment; `upsertComment` finds the comment by it. */
 export const PREVIEW_MARKER = "<!-- justshipped:preview -->";
 const CHECKLIST_START = "<!-- justshipped:regenerate -->";
+/** A full commit id of the bundle branch, as the preview comment announces it. */
+const REVISION_SHA = /^[0-9a-f]{40,64}$/;
+/** The approve command's grammar takes at most this many piece names on a line. */
+const COMMAND_PIECES_MAX = 32;
+const COMMAND_PIECE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/**
+ * The hidden line after the marker that says which bundle revision the comment shows. Only
+ * the line right after `PREVIEW_MARKER` counts, so bundle text further down cannot forge it.
+ */
+export function revisionMarker(sha: string): string {
+  if (!REVISION_SHA.test(sha)) throw new Error("A bundle revision is a full commit id.");
+  return `<!-- justshipped:bundle ${sha} -->`;
+}
+
+/** The bundle revision a preview comment's body announces, or `undefined`. */
+export function announcedRevision(body: string): string | undefined {
+  const match =
+    /^<!-- justshipped:preview -->\n\n<!-- justshipped:bundle ([0-9a-f]{40,64}) -->\n/.exec(body);
+  return match?.[1];
+}
+
+/** The short form of a revision a person types after `@`. */
+export function shortRevision(sha: string): string {
+  return sha.slice(0, 7);
+}
 const CHECKLIST_END = "<!-- /justshipped:regenerate -->";
 
 /** GitHub rejects a comment over 65,536 characters; this leaves room to spare. */
@@ -91,6 +117,11 @@ export interface PreviewCommentOptions {
    * so the studio opens the bundle folder this preview wrote.
    */
   studioConfig?: string | undefined;
+  /**
+   * The bundle branch's commit this comment shows, as a full id: announced in a hidden line
+   * after the marker, and as `@<short>` in the approve command. Left out in a rehearsal.
+   */
+  revision?: string | undefined;
 }
 
 export interface PreviewGates {
@@ -103,6 +134,8 @@ export interface PreviewGates {
   status?: { context: string; failOn: "errors" | "warnings" } | undefined;
   approveComment?: boolean | undefined;
   approveReview?: "off" | "all" | "named" | undefined;
+  /** The ids of the pieces to approve (those that follow no other), for a ready command. */
+  pieces?: readonly string[] | undefined;
 }
 
 /** What `review.studio_command.run` may be: plain words, so it is safe in a code span. */
@@ -143,6 +176,7 @@ export function renderPreviewComment(
 
   const head = [
     PREVIEW_MARKER,
+    ...(options.revision === undefined ? [] : [revisionMarker(options.revision)]),
     // A provider's message is not ours: shown as plain words, like other untrusted text.
     ...(options.rulesOnly === undefined
       ? []
@@ -162,7 +196,7 @@ export function renderPreviewComment(
 
   const sections: string[] = [];
   if (options.findings !== undefined) {
-    sections.push(readinessSection(options.findings, options.gates));
+    sections.push(readinessSection(options.findings, options.gates, options.revision));
   }
   const changelog = fileText(bundle.outputs.changelog.path);
   sections.push(
@@ -397,8 +431,12 @@ function isChecklistFile(file: string): boolean {
 }
 
 /** The "Is it ready?" list: the same findings `justshipped check` prints. */
-function readinessSection(findings: readonly Finding[], gates?: PreviewGates): string {
-  const approve = approveLine(gates);
+function readinessSection(
+  findings: readonly Finding[],
+  gates?: PreviewGates,
+  revision?: string,
+): string {
+  const approve = approveLine(gates, revision);
   if (findings.length === 0) {
     return `### Is it ready?\n\nNothing is missing from this launch.${approve}`;
   }
@@ -442,19 +480,32 @@ function blockAdvice(errors: number, warnings: number, gates?: PreviewGates): st
     : " Nothing is blocked.";
 }
 
-/** How a person with write access approves here, when the config allows it. */
-function approveLine(gates?: PreviewGates): string {
+/**
+ * How a person with write access approves here, when the config allows it. With the revision
+ * this comment shows, the command ends with its `@<short sha>`, and a ready command names every
+ * piece, so it can be copied as it is.
+ */
+function approveLine(gates?: PreviewGates, revision?: string): string {
+  const at = revision === undefined ? "" : ` @${shortRevision(revision)}`;
+  const pieces = (gates?.pieces ?? []).filter((id) => COMMAND_PIECE.test(id));
+  const every =
+    at !== "" && pieces.length > 0 && pieces.length <= COMMAND_PIECES_MAX
+      ? ` (every piece: \`/justshipped approve ${pieces.join(" ")}${at}\`)`
+      : "";
   const ways = [
-    gates?.approveComment ? "comment `/justshipped approve <piece>...`" : "",
+    gates?.approveComment ? `comment \`/justshipped approve <piece>...${at}\`${every}` : "",
     gates?.approveReview === "all"
-      ? "approve the pull request (every piece, or the pieces a `/justshipped approve` line in the review names)"
+      ? `approve the pull request (every piece, or the pieces a \`/justshipped approve <piece>...${at}\` line in the review names)`
       : gates?.approveReview === "named"
-        ? "approve the pull request with a `/justshipped approve <piece>...` line in the review"
+        ? `approve the pull request with a \`/justshipped approve <piece>...${at}\` line in the review`
         : "",
   ].filter(Boolean);
-  return ways.length === 0
-    ? ""
-    : ` To approve pieces here, ${ways.join(", or ")}; it needs write access to the repository.`;
+  if (ways.length === 0) return "";
+  const held =
+    at === ""
+      ? ""
+      : ` \`${at.trim()}\` names the bundle revision shown here: an approval counts for this text only.`;
+  return ` To approve pieces here, ${ways.join(", or ")}; it needs write access to the repository.${held}`;
 }
 
 function costLine(cost: PreviewCost | null | undefined): string {

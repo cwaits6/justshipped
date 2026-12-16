@@ -17,11 +17,27 @@ export interface FindCommentOptions {
 
 const MAX_PAGES = 50;
 
+/** Our comment as the forge gives it: `updatedAt` is the forge's time, in ms (NaN if absent). */
+export interface FoundComment {
+  body: string;
+  updatedAt: number;
+}
+
 /**
  * The body of our comment on the issue, or `undefined` when there is none. The same comment
  * `upsertComment` updates: the first by `author` whose body starts with the marker.
  */
 export async function findComment(options: FindCommentOptions): Promise<string | undefined> {
+  return (await findOwnComment(options))?.body;
+}
+
+/**
+ * Our comment on the issue with the time the forge last changed it, or `undefined`. The
+ * author is the login in the forge's answer, never anything in the body.
+ */
+export async function findOwnComment(
+  options: FindCommentOptions,
+): Promise<FoundComment | undefined> {
   const { repo, issue } = options;
   const marker = options.marker ?? PREVIEW_MARKER;
   if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new Error("repo must be owner/name");
@@ -49,7 +65,7 @@ export async function findComment(options: FindCommentOptions): Promise<string |
         comment.body.startsWith(marker) &&
         comment.user?.login === options.author
       ) {
-        return comment.body;
+        return { body: comment.body, updatedAt: Date.parse(String(comment.updated_at)) };
       }
     }
     page = nextPage(response.headers.get("link"), api.origin);

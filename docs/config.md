@@ -587,6 +587,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 | `review.pull_request` | object | | |
 | `review.pull_request.review` | string | `"off"` | `off`, `all`, `named` |
 | `review.pull_request.comment` | boolean | `false` | |
+| `review.pull_request.require_revision` | boolean | `false` | |
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
@@ -635,8 +636,9 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 - `pull_request` lets a person with write access approve pieces on the release pull request ([Approve on the pull request](action.md#approve-on-the-pull-request)). Both paths are off by default, and turning either on without `share_on_branch: true` is a config error, since the approval travels on the bundle branch.
   - `pull_request.review`: `off` (the default), `all` (an approving review approves every piece, or only the pieces a `/justshipped approve <piece>...` line in it names) or `named` (only the pieces it names; a review that names none approves nothing).
   - `pull_request.comment: true`: a comment with a line `/justshipped approve <piece>...` approves those pieces.
+  - `pull_request.require_revision: true`: an approval counts only when its line names the bundle revision it is for, as `/justshipped approve <piece>... @<sha>` (the preview comment shows the line ready to copy). Off (the default), a line without `@<sha>` also counts when the preview comment had shown the text on the bundle branch before the review or comment was written.
 
-  Who may approve is read from GitHub with the run's token (write, maintain or admin), never from the comment. An approval holds for the text as it is: an edit afterwards sets the piece back to not reviewed. No value sends anything.
+  Who may approve is read from GitHub with the run's token (write, maintain or admin), never from the comment. An approval is bound to a bundle revision the person could have seen, never to a commit's date: see [Approve on the pull request](release-flow.md#approve-on-the-pull-request). It holds for the text as it is: an edit afterwards sets the piece back to not reviewed. No value sends anything.
 
   ```yaml
   review:

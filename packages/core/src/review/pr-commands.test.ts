@@ -115,6 +115,63 @@ describe("parseApproveCommands", () => {
     });
   });
 
+  it("reads a revision named at the end of the line", () => {
+    expect(parseApproveCommands("/justshipped approve changelog post @1a2b3c4")).toEqual({
+      found: true,
+      pieces: ["changelog", "post"],
+      malformed: 0,
+      tooLong: false,
+      revision: "1a2b3c4",
+    });
+    const full = "0123456789abcdef0123456789abcdef01234567";
+    expect(parseApproveCommands(`/justshipped approve changelog @${full}`).revision).toBe(full);
+    // Another line without one, or with the same one, approves at that revision too.
+    expect(
+      parseApproveCommands(
+        "/justshipped approve changelog @1a2b3c4\n/justshipped approve post\n/justshipped approve email @1a2b3c4",
+      ),
+    ).toMatchObject({ pieces: ["changelog", "post", "email"], revision: "1a2b3c4", malformed: 0 });
+    expect(parseApproveCommands("/justshipped approve changelog")).not.toHaveProperty("revision");
+  });
+
+  it("refuses a revision of the wrong length, in upper case, not hex, or not last", () => {
+    for (const line of [
+      "/justshipped approve changelog @1a2b3c",
+      `/justshipped approve changelog @${"a".repeat(41)}`,
+      "/justshipped approve changelog @1A2B3C4",
+      "/justshipped approve changelog @1a2b3g4",
+      "/justshipped approve changelog @",
+      "/justshipped approve changelog @@1a2b3c4",
+      "/justshipped approve changelog 1a2b3c4@",
+      "/justshipped approve @1a2b3c4 changelog",
+      "/justshipped approve changelog @1a2b3c4 post",
+      "/justshipped approve changelog @1a2b3c4 @1a2b3c4",
+      "/justshipped approve @1a2b3c4",
+      "/justshipped @1a2b3c4 approve changelog",
+    ]) {
+      expect(parseApproveCommands(line)).toEqual({
+        found: false,
+        pieces: [],
+        malformed: 1,
+        tooLong: false,
+      });
+    }
+  });
+
+  it("refuses a line that names another revision than an earlier line", () => {
+    expect(
+      parseApproveCommands(
+        "/justshipped approve changelog @1a2b3c4\n/justshipped approve post @9f8e7d6",
+      ),
+    ).toEqual({
+      found: true,
+      pieces: ["changelog"],
+      malformed: 1,
+      tooLong: false,
+      revision: "1a2b3c4",
+    });
+  });
+
   it("takes up to 32 names on a line", () => {
     const names = Array.from({ length: 32 }, (_, i) => `piece-${i}`);
     expect(parseApproveCommands(`/justshipped approve ${names.join(" ")}`).pieces).toEqual(names);

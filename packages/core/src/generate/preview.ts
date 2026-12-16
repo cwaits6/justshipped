@@ -18,6 +18,7 @@ import {
   upsertComment,
 } from "../flow";
 import { checkReadiness } from "../readiness/readiness";
+import { reviewPieces } from "../review/reviews";
 import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
 import { findComment } from "./comment-read";
 import { MissingCredentialsError } from "./errors";
@@ -215,6 +216,10 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           },
     branch,
     repo,
+    // The commit the comment shows: an approval written after the comment named it is for it.
+    ...(push !== undefined && /^[0-9a-f]{40,64}$/.test(push.commit)
+      ? { revision: push.commit }
+      : {}),
     ...(config.review.studio_command.comment
       ? { studioCommand: config.review.studio_command.run, studioConfig: options.configPath }
       : {}),
@@ -241,6 +246,11 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
         : {}),
       approveComment: config.review.pull_request.comment,
       approveReview: config.review.pull_request.review,
+      pieces: reviewPieces(generated.bundle.outputs, generated.bundle.translations, {
+        feed: config.review.feed_approval,
+      })
+        .filter((piece) => piece.follows === undefined)
+        .map((piece) => piece.id),
     },
   });
   if (api === undefined || push === undefined) {

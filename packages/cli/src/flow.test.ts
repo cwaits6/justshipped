@@ -1008,7 +1008,9 @@ describe("preview when the model fails", () => {
     expect(json.rulesWritten).toContain("changelog.md");
     expect(json.warnings.some((warning) => warning.includes("HTTP 401"))).toBe(true);
     const body = w.github.ours()[0]?.body ?? "";
-    expect(body.split("\n")[2]).toMatch(
+    // The first line shown: the hidden marker lines come before it.
+    const shown = body.split("\n").filter((line) => line !== "" && !line.startsWith("<!--"));
+    expect(shown[0]).toMatch(
       /^> \*\*Written by rules only: the model call failed\*\* \(HTTP 401: /,
     );
     expect(body).toContain("`written-without-model`");
