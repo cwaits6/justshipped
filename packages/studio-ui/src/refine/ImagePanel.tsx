@@ -4,6 +4,7 @@
 // then the choice and the words go in the small file beside the image, kept when the kit is
 // made again, and the image is drawn anew with no AI. When the image has a picture behind its
 // words, it can be turned off and on; with an image model set up, a new picture can be made.
+import { imageSidecarText } from "@justshipped/sdk";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   type BackdropStatus,
@@ -200,23 +201,15 @@ export function ImagePanel({
     if (!details) return;
     setBusy(true);
     try {
-      const { backdrop: saved, ...rest } = details.raw;
       const path = picture?.path;
-      const next = {
-        ...rest,
+      const text = imageSidecarText(details, {
         template,
         fields: target,
-        ...(design === undefined ? {} : { variation: design }),
+        variation: design,
         // Turned on here: the image's own picture; left alone: whatever the file named.
-        ...(pictureChanged
-          ? showPicture && path !== undefined
-            ? { backdrop: path }
-            : {}
-          : saved === undefined
-            ? {}
-            : { backdrop: saved }),
-      };
-      await putFile(version, sidecarOf(image), `${JSON.stringify(next, null, 2)}\n`);
+        backdrop: pictureChanged ? (showPicture && path !== undefined ? path : null) : undefined,
+      });
+      await putFile(version, sidecarOf(image), text);
       await render(version, [image]);
       setPictureOn(undefined);
       onRendered();

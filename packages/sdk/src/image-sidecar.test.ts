@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import {
+  imageSidecarText,
+  imageWords,
+  pickImageDesign,
+  readImageSidecar,
+  setImageWords,
+} from "./image-sidecar.js";
+
+const SIDECAR = JSON.stringify({
+  template: "feature-card",
+  fields: { title: "Weekly summary", summary: "", variant: "panel", emphasis: "quiet" },
+  width: 1200,
+  height: 675,
+  alt: "A card naming the weekly summary.",
+  variation: 0,
+  variations: [
+    { template: "feature-card", fields: { title: "Weekly summary", variant: "panel" } },
+    {
+      template: "release-summary",
+      fields: { title: "Pebble 1.1", item1: "Weekly summary", variant: "list" },
+    },
+  ],
+  backdrop: "images/backdrops/card.png",
+});
+
+const read = () => {
+  const sidecar = readImageSidecar(SIDECAR);
+  if (sidecar === undefined) throw new Error("not read");
+  return sidecar;
+};
+
+describe("image sidecars", () => {
+  it("reads the design in use and the designs offered", () => {
+    expect(read()).toMatchObject({ template: "feature-card", variation: 0 });
+    expect(read().variations).toHaveLength(2);
+    expect(readImageSidecar("not json")).toBeUndefined();
+    expect(readImageSidecar(JSON.stringify({ template: "x" }))).toBeUndefined();
+    expect(imageWords(read().fields)).toEqual({ title: "Weekly summary", summary: "" });
+  });
+
+  it("picks a design with its own fields, and keeps every other key and the picture", () => {
+    const text = imageSidecarText(read(), pickImageDesign(read(), 1));
+    const saved = JSON.parse(text);
+    expect(saved).toMatchObject({
+      template: "release-summary",
+      fields: { title: "Pebble 1.1", item1: "Weekly summary", variant: "list" },
+      variation: 1,
+      width: 1200,
+      alt: "A card naming the weekly summary.",
+      backdrop: "images/backdrops/card.png",
+    });
+    expect(text.endsWith("}\n")).toBe(true);
+    expect(pickImageDesign(read(), 0)).toEqual({
+      template: "feature-card",
+      fields: read().fields,
+      variation: 0,
+    });
+    expect(() => pickImageDesign(read(), 5)).toThrow(RangeError);
+  });
+
+  it("sets words but never a choice", () => {
+    const choice = setImageWords(read(), { title: "Streaks", variant: "poster" });
+    expect(choice.fields).toEqual({
+      title: "Streaks",
+      summary: "",
+      variant: "panel",
+      emphasis: "quiet",
+    });
+  });
+
+  it("takes the picture away on null and puts a new one on a path", () => {
+    const base = { template: "feature-card", fields: {} };
+    expect(
+      JSON.parse(imageSidecarText(read(), { ...base, backdrop: null })).backdrop,
+    ).toBeUndefined();
+    expect(
+      JSON.parse(imageSidecarText(read(), { ...base, backdrop: "images/b.png" })).backdrop,
+    ).toBe("images/b.png");
+  });
+});
