@@ -177,6 +177,7 @@ They act on `generate`, `preview`, `ship` and `roundup`, the commands that call 
 | [Studio](docs/studio.md) | The local web app |
 | [Outputs](docs/outputs.md) | Every file in a bundle |
 | [Changelog site](docs/site.md) | The static site, `llms.txt` and the "What's new" widget |
+| [Launch kit page](docs/kit.md) | One release's drafts as a read-only page to look over, in CI or on your machine |
 | [MCP server](docs/mcp.md) | Using Just Shipped from a coding agent |
 | [Targets](docs/targets.md), [schedulers](docs/schedulers.md), [webhook](docs/webhook.md) | Where a bundle can be sent |
 | [GitHub Action](docs/action.md), [GitLab CI/CD](docs/gitlab.md), [any CI](docs/ci.md) | Running in CI |

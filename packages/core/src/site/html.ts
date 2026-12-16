@@ -54,6 +54,8 @@ export function parseMarkdown(source: string) {
 
 interface RenderContext {
   definitions: ReadonlyMap<string, Definition>;
+  /** Which link addresses become links; any other is shown as its words. */
+  href: (value: string | null | undefined) => string | undefined;
 }
 
 function children(node: Parents, ctx: RenderContext): string {
@@ -132,10 +134,10 @@ function render(node: Nodes, ctx: RenderContext): string {
     case "break":
       return "<br>\n";
     case "link":
-      return link(httpUrl(node.url), children(node, ctx));
+      return link(ctx.href(node.url), children(node, ctx));
     case "linkReference": {
       const definition = ctx.definitions.get(node.identifier.toLowerCase());
-      return link(httpUrl(definition?.url), children(node, ctx));
+      return link(ctx.href(definition?.url), children(node, ctx));
     }
     // Shown as their words only: a page never loads a picture from the changelog's text.
     case "image":
@@ -172,8 +174,26 @@ export function definitionsOf(
   return found;
 }
 
+/** The URL when it is an absolute `https:` one with no user name or password, else `undefined`. */
+export function httpsUrl(value: string | null | undefined): string | undefined {
+  const url = httpUrl(value);
+  if (url === undefined) return undefined;
+  const parsed = new URL(url);
+  return parsed.protocol === "https:" && parsed.username === "" && parsed.password === ""
+    ? url
+    : undefined;
+}
+
+export interface MarkdownHtmlOptions {
+  /** Only plain `https:` links become links (the launch kit); else `http:` ones do too. */
+  httpsOnly?: boolean | undefined;
+}
+
 /** A Markdown document as HTML: front matter and raw HTML left out, every text escaped. */
-export function markdownToHtml(source: string): string {
+export function markdownToHtml(source: string, options: MarkdownHtmlOptions = {}): string {
   const tree = parseMarkdown(source);
-  return render(tree, { definitions: definitionsOf(tree) });
+  return render(tree, {
+    definitions: definitionsOf(tree),
+    href: options.httpsOnly ? httpsUrl : httpUrl,
+  });
 }

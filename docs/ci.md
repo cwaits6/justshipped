@@ -12,6 +12,8 @@ Either way, the job needs the repository's **full history and tags** (no shallow
 > [!WARNING]
 > `internal/` in a bundle holds notes for your team only, such as the support memo. Never save it to an artifact store that may be public: on a public project, job artifacts can often be downloaded by anyone who can see the pipeline. Exclude it from the artifact, as the examples here and the [GitLab component](gitlab.md) do. The bundle's `release.json` is the full manifest even then: it names every output, internal ones included, and may hold the text of a person's edits to them. On a public project, keep the artifact to project members (on GitLab, `access: developer` under the job's `artifacts`).
 
+To give the team one page to look over instead of raw files, run `justshipped kit --out <dir>` after the run and keep that folder as an artifact too: see [Launch kit page](kit.md#in-ci). It holds the release's drafts, so the same care applies.
+
 While it works, `generate`, `preview`, `ship` and `roundup` write one line per stage to standard error ("Sorting 12 changes..."), so a job log shows where a slow run is. No spinner is drawn in CI, standard output is unchanged, and `--json` runs print none. `--no-progress`, `--quiet` or [`cli.progress: false`](config.md#cli) turns the lines off; `--verbose` and `JUSTSHIPPED_LOG=<file>` say more, with secrets removed ([FAQ](faq.md)).
 
 Secrets are read by environment variable name only. For AI, give the job a provider key such as `ANTHROPIC_API_KEY` from your CI's secret store. Without one the run is rules-only.

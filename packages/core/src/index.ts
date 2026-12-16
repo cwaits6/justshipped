@@ -42,6 +42,7 @@ export {
   type Sleep,
   timerSleep,
 } from "./http/retry";
+export * from "./kit";
 export * from "./learned";
 export * from "./observe";
 export * from "./outputs";
