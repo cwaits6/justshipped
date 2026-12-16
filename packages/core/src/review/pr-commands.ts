@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one command a pull request comment or review may hold:
-// `/justshipped approve <piece>... [@<revision>]`.
+// `/justshipped approve <piece>... [rev=<sha>]`.
 // The body is collected text written by anyone who can comment, so it is matched line by line
 // against this fixed grammar and nothing else in it is read. The names it yields are only ever
 // compared with the bundle's own piece ids: never run, never part of a path, a ref or a prompt.
@@ -12,8 +12,11 @@ export const MAX_COMMAND_BODY = 64 * 1024;
 export const MAX_NAMED_PIECES = 32;
 
 const PIECE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
-/** The bundle revision a command may end with: 7 to 40 lower-case hex digits of a commit. */
-const REVISION = /^@([0-9a-f]{7,40})$/;
+/**
+ * The bundle revision a command may end with: `rev=` and 7 to 40 lower-case hex digits of a
+ * commit. Not `@<sha>`: the forge reads `@` and a word as a mention of that login.
+ */
+const REVISION = /^rev=([0-9a-f]{7,40})$/;
 const COMMAND_LINE = /^\/justshipped(?:\s+(.*))?$/i;
 const FENCE = /^(`{3,}|~{3,})(.*)$/;
 
@@ -27,17 +30,17 @@ export interface ParsedApproval {
   /** The body was too long to read; nothing in it counts. */
   tooLong: boolean;
   /**
-   * The bundle revision the command names (`@<sha>` at the end of the line): lower-case hex,
+   * The bundle revision the command names (`rev=<sha>` at the end of the line): lower-case hex,
    * 7 to 40 digits, so it is safe to echo and to pass to git. Absent when no line names one.
    */
   revision?: string;
 }
 
 /**
- * Reads `/justshipped approve <piece>... [@<revision>]` lines from a comment or review body. A
+ * Reads `/justshipped approve <piece>... [rev=<sha>]` lines from a comment or review body. A
  * line counts only when, trimmed, it is exactly the command followed by 1 to 32 names of
- * lower-case letters, digits and dashes, and at most one `@` and 7 to 40 lower-case hex digits
- * as its last word. A line naming another revision than an earlier line is malformed. Quoted lines (`>`), the lines that run on from a quote until a
+ * lower-case letters, digits and dashes, and at most one `rev=` and 7 to 40 lower-case hex
+ * digits as its last word. A line naming another revision than an earlier line is malformed. Quoted lines (`>`), the lines that run on from a quote until a
  * blank line, lines indented four spaces or more (a code block) and lines inside a fenced code
  * block are skipped, so quoting someone's command does not repeat it.
  */

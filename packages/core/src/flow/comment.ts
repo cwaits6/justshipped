@@ -119,7 +119,7 @@ export interface PreviewCommentOptions {
   studioConfig?: string | undefined;
   /**
    * The bundle branch's commit this comment shows, as a full id: announced in a hidden line
-   * after the marker, and as `@<short>` in the approve command. Left out in a rehearsal.
+   * after the marker, and as `rev=<short>` in the approve command. Left out in a rehearsal.
    */
   revision?: string | undefined;
 }
@@ -482,11 +482,11 @@ function blockAdvice(errors: number, warnings: number, gates?: PreviewGates): st
 
 /**
  * How a person with write access approves here, when the config allows it. With the revision
- * this comment shows, the command ends with its `@<short sha>`, and a ready command names every
+ * this comment shows, the command ends with its `rev=<short sha>`, and a ready command names every
  * piece, so it can be copied as it is.
  */
 function approveLine(gates?: PreviewGates, revision?: string): string {
-  const at = revision === undefined ? "" : ` @${shortRevision(revision)}`;
+  const at = revision === undefined ? "" : ` rev=${shortRevision(revision)}`;
   const pieces = (gates?.pieces ?? []).filter((id) => COMMAND_PIECE.test(id));
   const every =
     at !== "" && pieces.length > 0 && pieces.length <= COMMAND_PIECES_MAX

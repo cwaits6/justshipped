@@ -731,9 +731,9 @@ describe("the bundle revision a preview comment announces", () => {
       findings: [],
       gates: { approveComment: true, approveReview: "named", pieces: ["changelog", "post"] },
     });
-    expect(body).toContain("comment `/justshipped approve <piece>... @1a2b3c4`");
-    expect(body).toContain("(every piece: `/justshipped approve changelog post @1a2b3c4`)");
-    expect(body).toContain("a `/justshipped approve <piece>... @1a2b3c4` line in the review");
+    expect(body).toContain("comment `/justshipped approve <piece>... rev=1a2b3c4`");
+    expect(body).toContain("(every piece: `/justshipped approve changelog post rev=1a2b3c4`)");
+    expect(body).toContain("a `/justshipped approve <piece>... rev=1a2b3c4` line in the review");
     const rehearsal = renderPreviewComment(bundle, {
       ...options,
       findings: [],

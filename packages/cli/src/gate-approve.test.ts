@@ -707,7 +707,9 @@ describe("approving on the pull request", () => {
     expect(
       body.startsWith(`<!-- justshipped:preview -->\n\n<!-- justshipped:bundle ${tip} -->\n`),
     ).toBe(true);
-    expect(body).toContain(`\`/justshipped approve social-bluesky changelog @${tip.slice(0, 7)}\``);
+    expect(body).toContain(
+      `\`/justshipped approve social-bluesky changelog rev=${tip.slice(0, 7)}\``,
+    );
   });
 
   it("approves when the preview comment showed the tip before the approval", async () => {
@@ -730,7 +732,7 @@ describe("approving on the pull request", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
     expect(await hasBranchReviews(w)).toBe(false);
     const reply = w.github.replies()[0]?.body ?? "";
-    expect(reply).toContain(`/justshipped approve changelog @${tip.slice(0, 7)}`);
+    expect(reply).toContain(`/justshipped approve changelog rev=${tip.slice(0, 7)}`);
     expect(reply).toContain("run the preview again");
   });
 
@@ -739,7 +741,7 @@ describe("approving on the pull request", () => {
     await overLimit(w);
     const tip = await branchTip(w);
     const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
-      p.comment.body = `/justshipped approve changelog @${tip.slice(0, 7)}`;
+      p.comment.body = `/justshipped approve changelog rev=${tip.slice(0, 7)}`;
     });
     expect(JSON.parse(result.stdout)).toMatchObject({ approved: ["changelog"] });
     expect((await branchReviews(w)).pieces.changelog?.state).toBe("approved");
@@ -751,11 +753,11 @@ describe("approving on the pull request", () => {
     await overLimit(w);
     for (const revision of [shown.slice(0, 7), "0000000"]) {
       const result = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
-        p.comment.body = `/justshipped approve changelog @${revision}`;
+        p.comment.body = `/justshipped approve changelog rev=${revision}`;
       });
       expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
     }
-    expect(w.github.replies()[1]?.body).toContain("is not the text at `@0000000`");
+    expect(w.github.replies()[1]?.body).toContain("is not the text at `rev=0000000`");
     expect(await hasBranchReviews(w)).toBe(false);
   });
 
@@ -801,7 +803,7 @@ describe("approving on the pull request", () => {
     );
     expect(await hasBranchReviews(w)).toBe(false);
     const named = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
-      p.comment.body = `/justshipped approve changelog @${tip.slice(0, 7)}`;
+      p.comment.body = `/justshipped approve changelog rev=${tip.slice(0, 7)}`;
     });
     expect(JSON.parse(named.stdout)).toMatchObject({ approved: ["changelog"] });
   });

@@ -743,7 +743,7 @@ export const PullRequestApprovalConfig = z.object({
   comment: z.boolean().default(false),
   /**
    * An approval is accepted only when its command names the bundle revision it is for
-   * (`/justshipped approve <piece>... @<sha>`). Off (the default), an approval without one is
+   * (`/justshipped approve <piece>... rev=<sha>`). Off (the default), an approval without one is
    * also accepted when the tool's own preview comment showed the current revision before it.
    */
   require_revision: z.boolean().default(false),

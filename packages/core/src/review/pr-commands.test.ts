@@ -116,7 +116,7 @@ describe("parseApproveCommands", () => {
   });
 
   it("reads a revision named at the end of the line", () => {
-    expect(parseApproveCommands("/justshipped approve changelog post @1a2b3c4")).toEqual({
+    expect(parseApproveCommands("/justshipped approve changelog post rev=1a2b3c4")).toEqual({
       found: true,
       pieces: ["changelog", "post"],
       malformed: 0,
@@ -124,11 +124,11 @@ describe("parseApproveCommands", () => {
       revision: "1a2b3c4",
     });
     const full = "0123456789abcdef0123456789abcdef01234567";
-    expect(parseApproveCommands(`/justshipped approve changelog @${full}`).revision).toBe(full);
+    expect(parseApproveCommands(`/justshipped approve changelog rev=${full}`).revision).toBe(full);
     // Another line without one, or with the same one, approves at that revision too.
     expect(
       parseApproveCommands(
-        "/justshipped approve changelog @1a2b3c4\n/justshipped approve post\n/justshipped approve email @1a2b3c4",
+        "/justshipped approve changelog rev=1a2b3c4\n/justshipped approve post\n/justshipped approve email rev=1a2b3c4",
       ),
     ).toMatchObject({ pieces: ["changelog", "post", "email"], revision: "1a2b3c4", malformed: 0 });
     expect(parseApproveCommands("/justshipped approve changelog")).not.toHaveProperty("revision");
@@ -136,18 +136,35 @@ describe("parseApproveCommands", () => {
 
   it("refuses a revision of the wrong length, in upper case, not hex, or not last", () => {
     for (const line of [
-      "/justshipped approve changelog @1a2b3c",
-      `/justshipped approve changelog @${"a".repeat(41)}`,
-      "/justshipped approve changelog @1A2B3C4",
-      "/justshipped approve changelog @1a2b3g4",
-      "/justshipped approve changelog @",
-      "/justshipped approve changelog @@1a2b3c4",
-      "/justshipped approve changelog 1a2b3c4@",
-      "/justshipped approve @1a2b3c4 changelog",
-      "/justshipped approve changelog @1a2b3c4 post",
-      "/justshipped approve changelog @1a2b3c4 @1a2b3c4",
-      "/justshipped approve @1a2b3c4",
-      "/justshipped @1a2b3c4 approve changelog",
+      "/justshipped approve changelog rev=1a2b3c",
+      `/justshipped approve changelog rev=${"a".repeat(41)}`,
+      "/justshipped approve changelog rev=1A2B3C4",
+      "/justshipped approve changelog rev=1a2b3g4",
+      "/justshipped approve changelog rev=",
+      "/justshipped approve changelog rev=rev=1a2b3c4",
+      "/justshipped approve changelog 1a2b3c4=rev",
+      "/justshipped approve rev=1a2b3c4 changelog",
+      "/justshipped approve changelog rev=1a2b3c4 post",
+      "/justshipped approve changelog rev=1a2b3c4 rev=1a2b3c4",
+      "/justshipped approve rev=1a2b3c4",
+      "/justshipped rev=1a2b3c4 approve changelog",
+      "/justshipped approve changelog REV=1a2b3c4",
+      "/justshipped approve changelog rev:1a2b3c4",
+      "/justshipped approve changelog rev= 1a2b3c4",
+    ]) {
+      expect(parseApproveCommands(line)).toEqual({
+        found: false,
+        pieces: [],
+        malformed: 1,
+        tooLong: false,
+      });
+    }
+  });
+
+  it("refuses the @<sha> form, which the forge would read as a mention", () => {
+    for (const line of [
+      "/justshipped approve changelog @1a2b3c4",
+      "/justshipped approve changelog post @0123456789abcdef0123456789abcdef01234567",
     ]) {
       expect(parseApproveCommands(line)).toEqual({
         found: false,
@@ -161,7 +178,7 @@ describe("parseApproveCommands", () => {
   it("refuses a line that names another revision than an earlier line", () => {
     expect(
       parseApproveCommands(
-        "/justshipped approve changelog @1a2b3c4\n/justshipped approve post @9f8e7d6",
+        "/justshipped approve changelog rev=1a2b3c4\n/justshipped approve post rev=9f8e7d6",
       ),
     ).toEqual({
       found: true,

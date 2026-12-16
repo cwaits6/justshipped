@@ -245,7 +245,7 @@ export async function approveFromPullRequest(
   }
 
   // The approval is for the text the person could have read: a bundle revision, named in the
-  // command (`@<sha>`) or announced by the run's own preview comment before the approval was
+  // command (`rev=<sha>`) or announced by the run's own preview comment before the approval was
   // written. Never a commit's date: a commit made earlier can be pushed later. A revision counts
   // when the bundle text at it is the text at the tip (only the review record may differ).
   const wanted = named.length > 0 ? named : ownIds;
@@ -281,7 +281,7 @@ export async function approveFromPullRequest(
     const why =
       parsed.revision !== undefined
         ? // Hex the grammar checked: safe to show.
-          `the release text on \`${branch}\` is not the text at \`@${parsed.revision}\``
+          `the release text on \`${branch}\` is not the text at \`rev=${parsed.revision}\``
         : requireRevision
           ? "an approval here has to name the bundle revision it is for"
           : `the release text on \`${branch}\` changed after this was written, or the preview comment had not shown it yet`;
@@ -290,11 +290,11 @@ export async function approveFromPullRequest(
       refused: parsed.revision === undefined && requireRevision ? "no-revision" : "changed-since",
       replyUrl: await reply(
         [
-          `Nothing was approved: ${why}. Read it again, then ${kind === "comment" ? "comment" : "approve with a review that holds"} this line to approve it as it is now (revision \`@${short}\`):`,
+          `Nothing was approved: ${why}. Read it again, then ${kind === "comment" ? "comment" : "approve with a review that holds"} this line to approve it as it is now (revision \`rev=${short}\`):`,
           "```",
-          `/justshipped approve ${ids} @${short}`,
+          `/justshipped approve ${ids} rev=${short}`,
           "```",
-          `If the preview comment does not show \`@${short}\` yet, run the preview again.`,
+          `If the preview comment does not show \`rev=${short}\` yet, run the preview again.`,
         ].join("\n\n"),
       ),
     };
