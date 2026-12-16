@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { lstat, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -65,6 +65,23 @@ describe("config", () => {
 
     const after = (await (await studio.app.request("/api/config")).json()) as typeof config;
     expect(after.voice.tone).toBe("plain");
+  });
+
+  it("renames the saved config into place, keeping a symlink and leaving no temp file", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const real = join(studio.cwd, "pebble.config.yaml");
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(real, YAML);
+    await symlink(real, file);
+    const before = await readdir(studio.cwd);
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", { voice: { tone: "plain" } }),
+    );
+    expect(response.status).toBe(200);
+    expect((await lstat(file)).isSymbolicLink()).toBe(true);
+    expect(await readFile(real, "utf8")).toContain("tone: plain");
+    expect((await readdir(studio.cwd)).sort()).toEqual(before.sort());
   });
 
   it("refuses a change that would make the config invalid, and writes nothing", async () => {

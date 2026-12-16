@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { ConfigError, loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
 import { type Document, isSeq, parseDocument } from "yaml";
@@ -326,7 +326,7 @@ async function writeConfigChange(
       })),
     );
   }
-  await writeFile(file, output);
+  await replaceFile(file, output);
   studio.writtenStamp = stampOf(output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.
   const saved = (await loadConfig({ cwd: studio.cwd, path: file })).config;
@@ -334,4 +334,26 @@ async function writeConfigChange(
   // A save runs beside a rewrite or a publish, which keeps the config it started with.
   studio.adoptConfig(saved);
   return saved;
+}
+
+/**
+ * Writes the config beside itself and renames it into place, so a job that reads the config
+ * while a save runs sees the old file or the new one, never an empty or half-written one. A
+ * symlinked config is written at its target, keeping the link, and the file keeps its mode.
+ */
+async function replaceFile(file: string, text: string): Promise<void> {
+  // A config not written yet is made with the usual mode.
+  const target = await realpath(file).catch(() => file);
+  const mode = await stat(target).then(
+    (found) => found.mode & 0o777,
+    () => 0o666,
+  );
+  const temp = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temp, text, { flag: "wx", mode });
+    await rename(temp, target);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }
