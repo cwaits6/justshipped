@@ -243,6 +243,10 @@ How versions and ranges are found.
 | `release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
 | `release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
 | `release.untagged.version_format` | string | `"YYYY.MM.DD"` | |
+| `release.infer_version` | object | | |
+| `release.infer_version.enabled` | boolean | `true` | |
+| `release.infer_version.first` | string | `"1.0.0"` | |
+| `release.infer_version.without_feat_or_fix` | string | `"patch"` | `patch`, `stop` |
 <!-- generated:release:end -->
 
 - `tag_pattern` picks this app's tags in a monorepo, such as `web@*` or `api/v*`. By default both `v1.2.3` and `1.2.3` are release tags.
@@ -252,6 +256,15 @@ How versions and ranges are found.
 - `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
 - `docs_paths` lists folders or globs (`app/settings/**`) whose changes usually need your docs updated. When a listed item touches one and no file under `docs/` changed in the release, [`justshipped check`](release-flow.md#is-it-ready) says the docs may need an update. [Docs updates](outputs.md#docs-updates) also search the docs for their folder and file names when an item's changes touch one.
 - `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
+- `infer_version` is how `preview` works out the version of a `release:preview` label or semantic-release pull request when no `--version` is passed: from the conventional commits since the last stable release tag (a breaking change raises the major, or the minor below 1.0.0; a `feat` the minor; a `fix` the patch). It only names the preview's bundle branch, folder and comment: nothing is tagged or bumped, and `ship`, `publish` and `generate` never work a version out. Every case, including no tag and a shallow checkout, is in [A preview's version from its commits](release-flow.md#a-previews-version-from-its-commits).
+  - `infer_version.enabled: false` makes such a preview stop and ask for `--version`, as before. `preview --no-infer-version` does the same for one run.
+  - `infer_version.first` (default `1.0.0`) is the version when no release tag is reachable. A plain version such as `0.1.0`.
+  - `infer_version.without_feat_or_fix` is what a range with commits but no `feat`, `fix` or breaking change does: `patch` (the default) takes the next patch, `stop` makes no preview and asks for `--version`.
+
+  ```yaml
+  release:
+    infer_version: { first: 0.1.0, without_feat_or_fix: stop }
+  ```
 
 See [Release flow](release-flow.md).
 
@@ -602,6 +615,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 | `review.pull_request.review` | string | `"off"` | `off`, `all`, `named` |
 | `review.pull_request.comment` | boolean | `false` | |
 | `review.pull_request.require_revision` | boolean | `false` | |
+| `review.change_table` | string | `"nested"` | `nested`, `flat` |
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
@@ -659,6 +673,12 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
   review:
     share_on_branch: true
     pull_request: { review: named, comment: true }
+  ```
+- `change_table` lays out the Classification table of the [preview comment](release-flow.md#what-the-preview-comment-shows). `nested` (the default) lists each commit, ticket or issue a pull or merge request covers under that request, and the headline says how many requests carry theirs. `flat` gives every change a row of its own and the headline without that count, as before. Layout only: the bundle keeps every change either way.
+
+  ```yaml
+  review:
+    change_table: flat
   ```
 
 ## `publish`

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Config } from "@justshipped/sdk";
 import semver from "semver";
+import { type InferredVersion, inferVersion } from "../range/infer";
 import { isSemver, tagScheme } from "../range/tags";
 import { type GitRunner, isSha, showFile } from "./git";
 import { readToolNotes } from "./tool-notes";
@@ -24,6 +25,12 @@ export interface DetectOptions {
   version?: string;
   /** Used when the payload has no `repository.default_branch`. */
   defaultBranch?: string;
+  /**
+   * Work the version out from the conventional commits since the last release tag when a
+   * `release:preview` label or semantic-release pull request has none (`release.infer_version`).
+   * Only `preview` sets it: a ship, an approval or `generate` never infers a version.
+   */
+  inferVersion?: boolean;
 }
 
 export interface Detection {
@@ -38,6 +45,8 @@ export interface Detection {
   prerelease?: boolean;
   /** One sentence saying why this mode was chosen. */
   reason: string;
+  /** Set when the version was worked out from the commits, not given or read from the PR. */
+  inferred?: InferredVersion;
 }
 
 export const PREVIEW_LABEL = "release:preview";
@@ -131,7 +140,9 @@ async function detectPullRequest(
   const refs = [head.sha, pr.merge_commit_sha].filter(isSha);
   const { release } = options.config;
 
-  let found: { version: string | undefined; reason: string; missing: string } | undefined;
+  let found:
+    | { version: string | undefined; reason: string; missing: string; inferable?: boolean }
+    | undefined;
   if (
     (sameRepo && headRef.startsWith("release-please--branches--")) ||
     labels.includes(RELEASE_PLEASE_LABEL)
@@ -156,6 +167,7 @@ async function detectPullRequest(
       version: givenVersion(options.version),
       reason: `pull request labeled ${PREVIEW_LABEL}`,
       missing: "no version was passed in (--version)",
+      inferable: true,
     };
   } else if (release.tool === "semantic-release") {
     const defaultBranch = text(record(payload.repository).default_branch) ?? options.defaultBranch;
@@ -166,11 +178,20 @@ async function detectPullRequest(
       version: givenVersion(options.version),
       reason: "semantic-release: pull request to the default branch",
       missing: "no version was passed in (--version); the workflow computes it with a dry run",
+      inferable: true,
     };
   }
 
   if (found === undefined) return none("The pull request is not a release PR.");
-  const { version } = found;
+  let inferred: InferredVersion | undefined;
+  if ((found.version === undefined || found.version === "") && found.inferable) {
+    if (options.inferVersion === true && release.infer_version.enabled) {
+      const result = await inferVersion({ git: options.git, config: options.config });
+      if ("stop" in result) found.missing += `, and it could not be worked out: ${result.stop}`;
+      else inferred = result.inferred;
+    }
+  }
+  const version = inferred?.version ?? found.version;
   if (version === undefined || version === "") {
     return { ...none(`Looks like a ${found.reason}, but ${found.missing}.`), prNumber };
   }
@@ -185,6 +206,7 @@ async function detectPullRequest(
     ...(toolNotes === undefined ? {} : { toolNotes }),
     prerelease: isPrerelease(version),
     reason: `Preview: ${found.reason}.`,
+    ...(inferred === undefined ? {} : { inferred }),
   };
 }
 

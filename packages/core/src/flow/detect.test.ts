@@ -202,6 +202,107 @@ describe("pull requests", () => {
     ).toMatchObject({ version: "1.2.0", tag: "v1.2.0" });
   });
 
+  describe("working the version out", () => {
+    const TAGGED = "d".repeat(40);
+    /** A git with one stable tag, `v1.4.0`, and the given commit messages since it. */
+    function historyGit(messages: string[], shallow = false): GitRunner {
+      return async (args) => {
+        if (args[0] === "rev-parse") return shallow ? "true\n" : "false\n";
+        if (args[0] === "for-each-ref") return `v1.4.0\0${TAGGED}\0\n`;
+        if (args[0] === "log") {
+          expect(args).toContain(`${TAGGED}..HEAD`);
+          return messages.map((message, i) => `\0${String(i).repeat(40)}\0${message}\0`).join("");
+        }
+        throw new GitError(`git ${args[0]} failed: fatal: path 'x' does not exist in 'y'`, 128);
+      };
+    }
+
+    it.each([
+      ["pull_request.labeled-preview", { tool: "none" }],
+      ["pull_request.semantic-release", { tool: "semantic-release" }],
+    ] as const)("infers it for %s when asked", async (name, release) => {
+      const body = await payload(name);
+      const git = historyGit(["feat: streak reminders", "fix: sync"]);
+      const detection = await detect("pull_request", body, release, { git, inferVersion: true });
+      expect(detection).toMatchObject({
+        mode: "preview",
+        version: "1.5.0",
+        tag: "v1.5.0",
+        inferred: { version: "1.5.0", from: "v1.4.0", bump: "minor", features: 1, fixes: 1 },
+      });
+    });
+
+    it("takes a given --version over the commits", async () => {
+      const body = await payload("pull_request.labeled-preview");
+      const git = historyGit(["feat: x"]);
+      const detection = await detect(
+        "pull_request",
+        body,
+        { tool: "none" },
+        { git, inferVersion: true, version: "3.0.0" },
+      );
+      expect(detection).toMatchObject({ version: "3.0.0" });
+      expect(detection.inferred).toBeUndefined();
+    });
+
+    it("never infers unless asked, as for ship, approvals and generate", async () => {
+      const body = await payload("pull_request.labeled-preview");
+      const detection = await detect(
+        "pull_request",
+        body,
+        { tool: "none" },
+        {
+          git: historyGit(["feat: x"]),
+        },
+      );
+      expect(detection.mode).toBe("none");
+      expect(detection.reason).toBe(
+        "Looks like a pull request labeled release:preview, but no version was passed in (--version).",
+      );
+    });
+
+    it("keeps today's answer when release.infer_version.enabled is false", async () => {
+      const body = await payload("pull_request.labeled-preview");
+      const detection = await detect(
+        "pull_request",
+        body,
+        { tool: "none", infer_version: { enabled: false } },
+        { git: historyGit(["feat: x"]), inferVersion: true },
+      );
+      expect(detection.mode).toBe("none");
+      expect(detection.reason).toContain("no version was passed in (--version).");
+    });
+
+    it("says why when it cannot", async () => {
+      const body = await payload("pull_request.labeled-preview");
+      const detection = await detect(
+        "pull_request",
+        body,
+        { tool: "none" },
+        {
+          git: historyGit(["feat: x"], true),
+          inferVersion: true,
+        },
+      );
+      expect(detection.mode).toBe("none");
+      expect(detection.reason).toContain("could not be worked out: the checkout is shallow");
+    });
+
+    it("leaves release-please alone", async () => {
+      const body = await payload("pull_request.release-please");
+      const detection = await detect(
+        "pull_request",
+        body,
+        {},
+        {
+          git: historyGit(["feat!: x"]),
+          inferVersion: true,
+        },
+      );
+      expect(detection.inferred).toBeUndefined();
+    });
+  });
+
   it("ignores an ordinary PR, a closed release PR, and a fork using a release branch name", async () => {
     expect((await detect("pull_request", await payload("pull_request.plain"))).mode).toBe("none");
 
