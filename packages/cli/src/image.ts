@@ -80,7 +80,9 @@ async function editableImages(dir: string, bundle: ReleaseBundle): Promise<Edita
   // studio shows a translated image beside its own language's pieces.
   const listedImages = [
     ...bundle.outputs.images,
-    ...Object.values(bundle.translations ?? {}).flatMap((translation) => translation.outputs.images),
+    ...Object.values(bundle.translations ?? {}).flatMap(
+      (translation) => translation.outputs.images,
+    ),
   ];
   const seen = new Set<string>();
   for (const image of listedImages) {
