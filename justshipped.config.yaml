@@ -24,3 +24,8 @@ sources:
 
 targets:
   - plugin: github-release
+
+outputs:
+  site:
+    # The changelog site is built by website.yml into the Pages site, under /changelog/.
+    url: https://justshipped.codywaits.com/changelog/

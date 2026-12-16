@@ -235,9 +235,60 @@ function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
     write_model: text("Model for writing"),
     max_tokens: { type: "integer", title: "Token cap per run", exclusiveMinimum: 0 },
     send_diffs: { type: "boolean", title: "Send diffs to the model" },
+    diff_limits: DIFF_LIMITS,
+    visible_text: VISIBLE_TEXT,
     exclude_paths: lines("Paths never sent to the model"),
   });
 }
+
+/*
+ * Shown and editable whether or not diffs are sent, so they can be set before turning it on;
+ * the description says they do nothing while it is off. Bounds and defaults match the config
+ * schema (`model.diff_limits`, `model.visible_text`).
+ */
+const DIFF_LIMITS: JsonSchema = {
+  ...group("Diff limits", {
+    per_file: {
+      type: "integer",
+      title: "Largest diff of one file (bytes)",
+      exclusiveMinimum: 0,
+      default: 4000,
+    },
+    per_change: {
+      type: "integer",
+      title: "Largest diff of one change (bytes)",
+      exclusiveMinimum: 0,
+      default: 12000,
+    },
+    per_run: {
+      type: "integer",
+      title: "Most diff text in one run (bytes)",
+      exclusiveMinimum: 0,
+      default: 100000,
+    },
+  }),
+  description:
+    "Used only when Send diffs to the model is on. A token is about 4 bytes of diff text, and each diff is sent twice (sorting, then grouping): at the default caps a run adds at most about 50,000 input tokens on the sorting model. The words a user sees, pulled from each diff, count against the same caps.",
+};
+
+const VISIBLE_TEXT: JsonSchema = {
+  ...group("Words a user sees", {
+    enabled: {
+      type: "boolean",
+      title: "Point the writer at words a user sees in each diff",
+      default: true,
+    },
+    per_change: {
+      type: "integer",
+      title: "Most words kept per change",
+      minimum: 1,
+      maximum: 50,
+      default: 8,
+    },
+  }),
+  description:
+    "Used only when Send diffs to the model is on. On-screen text, routes and setting names a change's diff added, read by rules and given to the writer as data.",
+};
 
 const SECTIONS = ["app", "voice", "brand", "model", "rules", "review"] as const;
 const LISTS = [

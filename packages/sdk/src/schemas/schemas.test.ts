@@ -28,6 +28,24 @@ describe("Config", () => {
     expect(config.outputs.site.support).toBe(false);
   });
 
+  it("pulls up to 8 visible-text entries per change by default, and takes each setting", () => {
+    expect(Config.parse({}).model.visible_text).toEqual({ enabled: true, per_change: 8 });
+    for (const enabled of [true, false]) {
+      expect(
+        Config.parse({ model: { visible_text: { enabled } } }).model.visible_text.enabled,
+      ).toBe(enabled);
+    }
+    for (const per_change of [1, 3, 50]) {
+      expect(
+        Config.parse({ model: { visible_text: { per_change } } }).model.visible_text.per_change,
+      ).toBe(per_change);
+    }
+    for (const per_change of [0, 51, 2.5, "8"]) {
+      const result = Config.safeParse({ model: { visible_text: { per_change } } });
+      expect(result.success, JSON.stringify(per_change)).toBe(false);
+    }
+  });
+
   it("turns the site's search on with every filter by default, and takes each setting", () => {
     expect(Config.parse({}).outputs.site.search).toEqual({
       enabled: true,

@@ -1,23 +1,26 @@
 name: Just Shipped
 
-# This repository's own release notes, written by the tool itself.
+# This repository's own release notes, written by the tool itself through its own Action.
 #
 # Preview: on release-please's release PR, the notes go on the justshipped/<version> branch
 # and in a comment on the PR. Ship: when the release is published, they go into the Release
 # body with the bundle zip, and the branch is deleted.
 #
-# The CLI runs from source until a release carries executables. After that, replace the
-# setup-bun, install and `bun run dev` steps of each job with:
+# Both jobs run the executable of the newest release whose checksums are recorded in
+# action/checksums/, not the source at the commit. The Action's default, the version in
+# packages/cli/package.json, is the release being made: its executables do not exist yet on the
+# release PR, and its checksums are recorded only after it is published (pin-action.yml).
+# So release N's notes are written by release N-1.
 #
-#   - uses: ./
-#     with:
-#       args: preview   # or: ship
-#
-# Runs are rules-only until the owner adds an ANTHROPIC_API_KEY secret.
+# Without an ANTHROPIC_API_KEY secret a run is rules-only.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+    # Only release-please's PR changes the manifest, so other pull requests start no run.
+    # The preview job's `if` is still the guard that matters.
+    paths:
+      - .release-please-manifest.json
   release:
     types: [published]
 
@@ -48,13 +51,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Pick the newest recorded release
+        id: pinned
+        # Reads file names from the checkout only; stable X.Y.Z versions, highest first.
+        run: |
+          version="$(for f in action/checksums/*.sha256; do basename "$f"; done |
+            sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)\.sha256$/\1/p' | sort -V | tail -n 1)"
+          if [ -z "$version" ]; then echo "::error::no release is recorded in action/checksums/"; exit 1; fi
+          echo "Running justshipped $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: ./
         with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run dev -- preview
+          args: preview
+          version: ${{ steps.pinned.outputs.version }}
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   ship:
@@ -69,11 +79,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Pick the newest recorded release
+        id: pinned
+        # Reads file names from the checkout only; stable X.Y.Z versions, highest first.
+        run: |
+          version="$(for f in action/checksums/*.sha256; do basename "$f"; done |
+            sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)\.sha256$/\1/p' | sort -V | tail -n 1)"
+          if [ -z "$version" ]; then echo "::error::no release is recorded in action/checksums/"; exit 1; fi
+          echo "Running justshipped $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: ./
         with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run dev -- ship
+          args: ship
+          version: ${{ steps.pinned.outputs.version }}
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

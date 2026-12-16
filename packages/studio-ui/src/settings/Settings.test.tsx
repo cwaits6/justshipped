@@ -445,3 +445,84 @@ test("checks the release settings before saving", async () => {
   expect(screen.getByText("This must be 60 or less.")).toBeTruthy();
   expect(api.patchConfig).not.toHaveBeenCalled();
 });
+
+test("shows the diff limits with their defaults and cost, editable while diffs are off", async () => {
+  await open();
+  const model = within(screen.getByRole("region", { name: "Model" }));
+  const box = model.getByRole<HTMLInputElement>("checkbox", { name: "Send diffs to the model" });
+  expect(box.checked).toBe(false);
+  const limits = within(model.getByRole("group", { name: "Diff limits" }));
+  for (const [name, fallback] of [
+    ["Largest diff of one file (bytes)", "4000"],
+    ["Largest diff of one change (bytes)", "12000"],
+    ["Most diff text in one run (bytes)", "100000"],
+  ] as const) {
+    const input = limits.getByRole<HTMLInputElement>("spinbutton", { name });
+    expect(input.value).toBe(fallback);
+    expect(input.placeholder).toBe(fallback);
+    expect(input.disabled).toBe(false);
+  }
+  expect(limits.getByText(/Used only when Send diffs to the model is on/).textContent).toContain(
+    "about 50,000 input tokens",
+  );
+  const visible = within(model.getByRole("group", { name: "Words a user sees" }));
+  expect(
+    visible.getByRole<HTMLInputElement>("checkbox", {
+      name: "Point the writer at words a user sees in each diff",
+    }).checked,
+  ).toBe(true);
+  expect(
+    visible.getByRole<HTMLInputElement>("spinbutton", { name: "Most words kept per change" }).value,
+  ).toBe("8");
+});
+
+test("saves the diff limits through the config edit", async () => {
+  const user = await open();
+  const perFile = screen.getByRole("spinbutton", { name: "Largest diff of one file (bytes)" });
+  await user.clear(perFile);
+  await user.type(perFile, "2000");
+  const perRun = screen.getByRole("spinbutton", { name: "Most diff text in one run (bytes)" });
+  await user.clear(perRun);
+  await user.type(perRun, "50000");
+  const perChange = screen.getByRole("spinbutton", { name: "Most words kept per change" });
+  await user.clear(perChange);
+  await user.type(perChange, "3");
+  await user.click(
+    screen.getByRole("checkbox", { name: "Point the writer at words a user sees in each diff" }),
+  );
+  await user.click(save());
+  await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
+    model: {
+      diff_limits: { per_file: 2000, per_run: 50000 },
+      visible_text: { enabled: false, per_change: 3 },
+    },
+  });
+});
+
+test("checks the diff limits as the config does before saving", async () => {
+  for (const [entry, message] of [
+    ["0", "This must be more than 0."],
+    ["-5", "This must be more than 0."],
+    ["1.5", "This must be a whole number."],
+  ] as const) {
+    const user = await open();
+    const perChange = screen.getByRole("spinbutton", {
+      name: "Largest diff of one change (bytes)",
+    });
+    await user.clear(perChange);
+    await user.type(perChange, entry);
+    await user.click(save());
+    expect(api.patchConfig).not.toHaveBeenCalled();
+    expect(perChange.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText(message)).toBeTruthy();
+    cleanup();
+  }
+  const user = await open();
+  const perChange = screen.getByRole("spinbutton", { name: "Most words kept per change" });
+  await user.clear(perChange);
+  await user.type(perChange, "51");
+  await user.click(save());
+  expect(api.patchConfig).not.toHaveBeenCalled();
+  expect(screen.getByText("This must be 50 or less.")).toBeTruthy();
+});

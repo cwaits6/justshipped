@@ -19,8 +19,8 @@ Open source, local-first and bring-your-own-key: no hosted service, accounts or 
 ## Operating Context
 - Started with `justshipped studio` from the CLI; served on 127.0.0.1 (password required off loopback). Works from the single-file executable.
 - Used around a release: a release PR has a preview; the person refines the bundle, then pushes edits back to the bundle branch or exports.
-- Screens today: releases list; per release, Sorting, Changelog, Social, Export and publish; Settings. Agreed direction (docs/decisions.md, Launch kit): launch kit home per release, refine one piece (image variations and on-image editing, platform previews), a plain-language "What's in this release" review, a brand kit, and share or download.
-- The owner did not understand the board's terms (public, folded, internal, excluded), which the sorting board and releases list still show today. The redesign replaces them: the studio is to speak plain words only.
+- Screens today: a rail listing releases and roundups, with **New release** to start one; per release, the launch kit (every piece, readiness, the launch checklist, share or download, and engagement once shipped), **Refine** for one piece (platform preview, text, image variations and on-image editing, sentences to check, review), and **What's in this release** to decide what each change becomes; **Image templates** with a template editor; **Settings** (what to make, review, app, voice, brand, image templates, rules, model, sources and places to share).
+- The studio speaks plain words: changes are sorted as highlights, also new, small fixes, or not mentioned. The board's terms (public, folded, internal, excluded), which the owner did not understand, are no longer shown.
 
 ## Capabilities and Constraints
 - React + Vite in `packages/studio-ui`, plain CSS; no external requests at runtime (fonts are committed; a test fails on outside URLs).
