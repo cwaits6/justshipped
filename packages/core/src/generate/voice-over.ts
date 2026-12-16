@@ -4,10 +4,13 @@
 // or model-written text: it is sent only as the plugin's speech input and never forms a path
 // or an argument. The audio it answers is untrusted bytes: its container, size and length are
 // checked, and it is saved at `video/voice/<slug>.<mp3|wav>`, the slug made from the item id.
+import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import type { Change, Config, Ctx, Item, VoicePlugin } from "@justshipped/sdk";
 import { z } from "zod";
+import { redactCause, redactText } from "../ai/errors";
 import { linkOnBundlePath, safeJoin } from "../bundle";
+import { envSettings, secretEnvNames } from "../readiness/readiness";
 
 export type VoiceFormat = "mp3" | "wav";
 
@@ -35,6 +38,8 @@ const VoiceSidecar = z.object({
   language: z.string(),
   plugin: z.string(),
   format: z.enum(["mp3", "wav"]),
+  /** A sha256 of the plugin's checked settings (voice, model, speed; keys only by env var name). */
+  settings: z.string(),
   durationMs: z.number().int().min(1).max(MAX_VOICE_MS),
   model: z.string(),
 });
@@ -126,7 +131,7 @@ export async function selectVoicePlugin(
     try {
       plugin = await load(entry.plugin);
     } catch (error) {
-      return unavailable(`could not be loaded (${messageOf(error)})`);
+      return unavailable(`could not be loaded (${redactText(messageOf(error))})`);
     }
   }
   if (plugin === undefined || plugin.kind !== "voice" || typeof plugin.speak !== "function") {
@@ -191,6 +196,12 @@ export interface MakeVoiceOverInput {
   ctx: Ctx;
   /** Nothing is sent: only voice-overs already made are used, and what would be sent is counted. */
   dryRun: boolean;
+  /**
+   * The estimate of a run with a model, whose summaries are not written yet: an item without
+   * one is counted at the most it may send, as the real run reads the summary the model
+   * writes, and no earlier voice-over stands in for it.
+   */
+  estimating?: boolean | undefined;
   warn: (message: string) => void;
 }
 
@@ -218,9 +229,9 @@ function mayBeSent(item: Item, changes: ReadonlyMap<string, Pick<Change, "classi
 
 /**
  * One voice-over per item the clips show. A voice-over already in the bundle for the same text,
- * language, plugin and format is used again; the first failed call stops the rest with one
- * warning; an item with a security, embargoed or excluded change is never sent. Nothing happens
- * when voice-over is off.
+ * language, plugin, format and plugin settings is used again; the first failed call stops the
+ * rest with one warning; an item with a security, embargoed or excluded change is never sent.
+ * Nothing happens when voice-over is off.
  */
 export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoiceOver> {
   const result: MadeVoiceOver = {
@@ -243,15 +254,28 @@ export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoic
   const changes = new Map(input.changes.map((change) => [change.id, change]));
   const shown = input.items.filter((item) => input.segments.has(item.id));
   const paths = voicePaths(shown, format);
+  const settingsPrint = settingsFingerprint(selected.settings);
   let stopped = false;
   for (const item of shown) {
     const where = paths.get(item.id);
     if (where === undefined || !mayBeSent(item, changes)) continue;
+    const most = charactersFor(input.config, input.segments.get(item.id) ?? 0);
+    if (input.estimating === true && item.summary.trim() === "") {
+      result.sent.items++;
+      result.sent.characters += most;
+      continue;
+    }
     // A rules-only run writes no summary: then the item's title is read.
     const spoken = item.summary.trim() === "" ? item.title : item.summary;
-    const text = voiceText(spoken, charactersFor(input.config, input.segments.get(item.id) ?? 0));
+    const text = voiceText(spoken, most);
     if (text === "") continue;
-    const want = { text, language: input.language, plugin: selected.plugin.id, format };
+    const want = {
+      text,
+      language: input.language,
+      plugin: selected.plugin.id,
+      format,
+      settings: settingsPrint,
+    };
     const earlier = await readEarlier(input.dir, where, want);
     if (earlier !== undefined) {
       result.files[where.audio] = earlier.audio;
@@ -286,7 +310,7 @@ export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoic
     } catch (error) {
       stopped = true;
       input.warn(
-        `A voice-over was not made, so no more were asked for and the clips go without the rest: ${messageOf(error)}`,
+        `A voice-over was not made, so no more were asked for and the clips go without the rest: ${redactCause(messageOf(error), secretValues(input.config, selected.settings, input.ctx))}`,
       );
     }
   }
@@ -314,6 +338,26 @@ function checkedAudio(
   return { bytes: new Uint8Array(spoken.audio), durationMs: Math.round(ms) };
 }
 
+/**
+ * The plugin's checked settings as a sha256, keys in order: a changed voice, model or speed is
+ * read again. Settings hold secrets only by env var name, so no secret value is hashed.
+ */
+function settingsFingerprint(settings: unknown): string {
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(sorted)
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .map(([key, child]) => [key, sorted(child)]),
+          )
+        : value;
+  return createHash("sha256")
+    .update(JSON.stringify(sorted(settings) ?? null))
+    .digest("hex");
+}
+
 /** A voice-over already in the bundle for exactly `want`, or `undefined`. */
 async function readEarlier(
   dir: string,
@@ -337,7 +381,8 @@ async function readEarlier(
     sidecar.text === want.text &&
     sidecar.language === want.language &&
     sidecar.plugin === want.plugin &&
-    sidecar.format === want.format;
+    sidecar.format === want.format &&
+    sidecar.settings === want.settings;
   if (!same) return undefined;
   const audio = await readVoiceFile(dir, where.audio);
   if (audio === undefined || !isVoiceAudio(audio, want.format)) return undefined;
@@ -365,6 +410,15 @@ export async function readVoiceFile(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The values of the secrets the config and the plugin's checked settings (a defaulted
+ * `*_env` among them) name, so a plugin's error text can be cut of them.
+ */
+function secretValues(config: Config, settings: unknown, ctx: Ctx): string[] {
+  const names = new Set([...secretEnvNames(config), ...envSettings(settings)]);
+  return [...names].flatMap((name) => ctx.env(name) || []);
 }
 
 function messageOf(error: unknown): string {

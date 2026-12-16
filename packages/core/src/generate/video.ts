@@ -12,6 +12,7 @@ import type {
   VideoFrame,
   VideoMotion,
   VideoPlugin,
+  VideoStill,
 } from "@justshipped/sdk";
 import { z } from "zod";
 import { brand as coreBrand } from "../brand";
@@ -637,9 +638,24 @@ export async function makeClips(
       continue;
     }
     const frames: VideoFrame[] = [];
-    for (const frame of sidecar.frames) {
+    // The last voice-over laid and where its part of the planned clip ends. A frame left out
+    // inside that part brings the next item forward, so the voice-over is cut by as much.
+    let open: { frame: VideoStill; end: number } | undefined;
+    let start = 0;
+    const leaveOut = (durationMs: number) => {
+      const voice = open?.frame.voice;
+      if (open === undefined || voice === undefined || start >= open.end) return;
+      const maxMs = voice.maxMs - (durationMs - FADE_MS);
+      if (maxMs >= MIN_VOICE_MS) open.frame.voice = { ...voice, maxMs };
+      else delete open.frame.voice;
+    };
+    for (const [index, frame] of sidecar.frames.entries()) {
+      if (index > 0) start += (sidecar.frames[index - 1]?.durationMs ?? 0) - FADE_MS;
       if (frame.video !== undefined) {
-        if (missingDemos.has(frame.video)) continue;
+        if (missingDemos.has(frame.video)) {
+          leaveOut(frame.durationMs);
+          continue;
+        }
         const webm = DEMO_PATH.test(frame.video)
           ? (input.pending?.[frame.video] ??
             (await readBundleFile(input.dir, frame.video, MAX_DEMO_BYTES)))
@@ -649,6 +665,7 @@ export async function makeClips(
           input.warn(
             `The recorded demo ${frame.video} is not in the bundle, so the clips go without it.`,
           );
+          leaveOut(frame.durationMs);
           continue;
         }
         const caption = FRAME_PATH.test(frame.image)
@@ -670,6 +687,7 @@ export async function makeClips(
         input.warn(
           `The frame ${frame.image} is not in the bundle, so ${clip.path} goes without it.`,
         );
+        leaveOut(frame.durationMs);
         continue;
       }
       const voice =
@@ -682,12 +700,16 @@ export async function makeClips(
           `The voice-over ${frame.voice} is not in the bundle, so the clips go without it.`,
         );
       }
-      frames.push({
+      const still: VideoStill = {
         png,
         durationMs: frame.durationMs,
         motion: frame.motion,
         ...(voice === undefined ? {} : { voice }),
-      });
+      };
+      frames.push(still);
+      if (frame.voice !== undefined) {
+        open = voice === undefined ? undefined : { frame: still, end: start + voice.maxMs };
+      }
     }
     if (frames.length === 0) {
       input.warn(`The clip ${clip.path} has no frames, so it was not made.`);

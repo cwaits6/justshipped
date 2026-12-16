@@ -152,6 +152,9 @@ describe("restoreBundleBranch", () => {
     await push(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]);
 
     const dir = join(work, "releases", "1.3.1");
+    // An earlier run's audio for a voice-over the branch's copy of is not used goes too.
+    await mkdir(join(dir, "video", "voice"), { recursive: true });
+    await writeFile(join(dir, "video", "voice", "pr-3.wav"), audio);
     const warnings: string[] = [];
     const restored = await restoreBundleBranch({
       git,
@@ -168,6 +171,7 @@ describe("restoreBundleBranch", () => {
     expect(warnings).toHaveLength(2);
     expect(warnings.join("\n")).toContain("pr-2.mp3");
     expect(warnings.join("\n")).toContain("pr-3.wav");
+    expect(existsSync(join(dir, "video", "voice", "pr-3.wav"))).toBe(false);
   });
 
   it("never writes a picture through a linked folder", async () => {

@@ -461,6 +461,44 @@ describe("makeClips", () => {
     expect(voiced?.[0]?.voice.maxMs).toBe(4500 + 4000 - 1000);
   });
 
+  it("a screenshot left out cuts the voice-over before it, so it never runs into the next item", async () => {
+    const { input } = planInput({
+      config: voiceConfig({ format: "wav" }),
+      voiceOver: [{ itemId: "b", path: "video/voice/b.wav", durationMs: 1200 }],
+    });
+    const plan = await planClips(input);
+    const frames = await drawFrames({
+      frames: plan.frames,
+      sidecars: plan.sidecars,
+      renderer: { plugin: fakeRenderer().plugin },
+      config: videoOn,
+      ctx,
+      warn: () => {},
+    });
+    const sidecar = JSON.parse(plan.sidecars["video/release-vertical.json"] ?? "") as ClipSidecar;
+    const shot = sidecar.frames[2]?.image ?? "";
+    expect(shot).toBe("images/screenshot-1.png");
+    const video = fakeVideo();
+    await makeClips({
+      config: voiceConfig({ format: "wav" }),
+      clips: plan.clips,
+      sidecars: plan.sidecars,
+      // Not a PNG, so the screenshot is left out of the clip.
+      pending: { ...frames, [shot]: new Uint8Array(8), "video/voice/b.wav": wavPayload(1200) },
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: () => {},
+    });
+    const [vertical] = video.requests;
+    const voiced = vertical?.frames.flatMap((frame) =>
+      "voice" in frame && frame.voice !== undefined ? [frame.voice] : [],
+    );
+    expect(voiced).toHaveLength(1);
+    // The item alone, less its crossfade: the screenshot's part is gone.
+    expect(voiced?.[0]?.maxMs).toBe(4500 - 500);
+  });
+
   it("a voice-over missing, of the wrong container or off its path: one warning each, the clips made", async () => {
     const config = voiceConfig();
     const { input } = planInput({

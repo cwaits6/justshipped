@@ -460,10 +460,12 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     }
     const withLimit = limit === undefined ? {} : { estimateLimit: limit };
     if (estimateOnly) return { ...pass, dryRunMode: "estimate", estimate, ...withLimit };
-    // A priced voice-over counts toward the limit; an unpriced one is said to be left out.
+    // A priced voice-over counts toward the limit, alone when the text has no price; an
+    // unpriced one is said to be left out.
     const voiceUsd = pass.voiceOver?.costUsd ?? 0;
-    if (limit !== undefined && estimate.cost !== null && estimate.cost.high + voiceUsd > limit) {
-      throw new CostLimitError(estimate.cost.high + voiceUsd, limit);
+    const heldUsd = (estimate.cost?.high ?? 0) + voiceUsd;
+    if (limit !== undefined && heldUsd > limit) {
+      throw new CostLimitError(heldUsd, limit);
     }
     const result = await compose(prepared);
     return {
@@ -1332,6 +1334,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
           dir,
           ctx,
           dryRun: options.dryRun,
+          estimating: state.estimating,
           warn: options.warn,
         });
   Object.assign(files, voice?.files ?? {});

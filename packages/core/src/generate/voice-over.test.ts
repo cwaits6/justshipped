@@ -256,11 +256,34 @@ describe("makeVoiceOver", () => {
         language: "en",
         plugin: "pebble-voice",
         format,
+        settings: expect.stringMatching(/^[0-9a-f]{64}$/),
         durationMs: 1200,
         model: "pebble-tts",
       });
     },
   );
+
+  it("an estimate counts an item with no summary yet at the most it may send, cached or not", async () => {
+    const first = await makeVoiceOver(
+      input({ plugins: [fakeVoice()], items: [item("pr-1", ""), item("pr-2", "")] }).input,
+    );
+    await mkdir(join(dir, "video", "voice"), { recursive: true });
+    for (const [path, content] of Object.entries(first.files)) {
+      await writeFile(join(dir, path), content);
+    }
+    const voice = fakeVoice();
+    const estimate = await makeVoiceOver({
+      ...input({
+        plugins: [voice],
+        config: config({ fit: "lengthen", max_characters: 40 }),
+        items: [item("pr-1", ""), item("pr-2", "")],
+      }).input,
+      dryRun: true,
+      estimating: true,
+    });
+    expect(voice.calls).toEqual([]);
+    expect(estimate.sent).toEqual({ items: 2, characters: 80 });
+  });
 
   it("fit lengthen sends up to max_characters", async () => {
     const voice = fakeVoice();
@@ -283,8 +306,21 @@ describe("makeVoiceOver", () => {
     expect(made.files).toEqual({});
     expect(voice.calls).toHaveLength(1);
     expect(warnings).toEqual([
-      "A voice-over was not made, so no more were asked for and the clips go without the rest: PEBBLE_VOICE_KEY is not set",
+      "A voice-over was not made, so no more were asked for and the clips go without the rest: PEBBLE_VOICE_KEY is not set.",
     ]);
+  });
+
+  it("cuts the key out of a plugin's error text", async () => {
+    const voice = fakeVoice({
+      reply: () => {
+        throw new Error(`denied for ${KEY}`);
+      },
+    });
+    const { input: given, warnings } = input({ plugins: [voice] });
+    await makeVoiceOver(given);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).not.toContain(KEY);
+    expect(warnings[0]).toContain("[redacted]");
   });
 
   it.each([
@@ -374,6 +410,16 @@ describe("makeVoiceOver", () => {
     expect(changed.calls.map((call) => call.text)).toEqual([
       "Dark mode now follows the time of day.",
     ]);
+    // Changed plugin settings (another voice, model or speed) are read again too.
+    const resettled = fakeVoice();
+    await makeVoiceOver(
+      input({
+        plugins: [resettled],
+        config: config({ settings: { api_key_env: "PEBBLE_OTHER_KEY" } }),
+        ctx: ctxWith({ PEBBLE_OTHER_KEY: KEY }),
+      }).input,
+    );
+    expect(resettled.calls).toHaveLength(2);
   });
 
   it("never reads a voice-over through a link", async () => {

@@ -2336,6 +2336,40 @@ describe("generate: the dry run, the estimate and the cost of a run", () => {
     }
   });
 
+  it("holds a priced voice-over to the limit when the text model has no known price", async () => {
+    const cwd = await repo(
+      `${withSetting("write_model: pebble-own-model").replace("model:", "model:\n  max_estimated_cost: 0.01")}  video:
+    enabled: true
+    voice_over:
+      plugin: pebble-voice
+      settings: { api_key_env: PEBBLE_VOICE_KEY }
+      format: wav
+`,
+    );
+    const { env } = recording();
+    const voice = fakeVoice({ usdPerCharacter: 1 });
+    const result = await generate(cwd, [], {
+      ...env,
+      videos: [
+        defineVideoPlugin({
+          id: "ffmpeg",
+          kind: "video",
+          version: "0.0.0",
+          settings: z.object({}),
+          async compose() {
+            return { mp4: new TextEncoder().encode("mp4"), durationMs: 1 };
+          },
+        }),
+      ],
+      voices: [voice],
+      getEnv: (name) => (name === "PEBBLE_VOICE_KEY" ? "pebble-voice-key" : env.getEnv?.(name)),
+    });
+    expect(result.code).toBe(5);
+    expect(result.stderr).toContain("over the limit of $0.0100 (model.max_estimated_cost)");
+    expect(voice.calls).toEqual([]);
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  });
+
   it("runs as ever under the limit, and makes no estimate when none is set", async () => {
     const plain = recording();
     expect((await generate(await repo(), ["--json"], plain.env)).code).toBe(0);

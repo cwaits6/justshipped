@@ -422,6 +422,7 @@ export async function writeTreeFiles(options: {
         options.warn?.(
           `The voice-over ${rel} on ${where} is over the size cap, so it was not used.`,
         );
+        await dropLocal(dir, rel);
         continue;
       }
       const audio = Buffer.from(
@@ -433,6 +434,7 @@ export async function writeTreeFiles(options: {
         options.warn?.(
           `The voice-over ${rel} on ${where} is not ${format} audio, so it was not used.`,
         );
+        await dropLocal(dir, rel);
         continue;
       }
       voiceBytes += size;
@@ -466,4 +468,15 @@ export async function writeTreeFiles(options: {
     files.push(rel);
   }
   return files;
+}
+
+/**
+ * Removes a voice-over left by an earlier run where the branch's was not used: its sidecar is
+ * still restored, and older audio beside it would be taken for the restored text.
+ */
+async function dropLocal(dir: string, rel: string): Promise<void> {
+  if (await linkOnBundlePath(dir, rel, { missingOk: true })) {
+    throw new Error(`Refusing ${JSON.stringify(rel)}: it passes through a symlink`);
+  }
+  await rm(safeJoin(dir, rel), { force: true });
 }
