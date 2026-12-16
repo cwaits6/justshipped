@@ -15,7 +15,8 @@ import {
 } from "./api.js";
 
 function stubFetch(response: Response) {
-  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
+  // A body can be read once, so each request gets its own copy.
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => response.clone());
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }

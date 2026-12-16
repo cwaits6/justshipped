@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The kit's pieces: one per output the release has, in the order the kit shows them.
-import type { ReleaseBundle } from "@justshipped/sdk";
+import type { Config, ReleaseBundle } from "@justshipped/sdk";
 import {
   CHAT_LIMITS,
   channelLimit,
@@ -354,55 +354,138 @@ export function teamPiecesOf(release: ReleaseBundle, language?: string): Piece[]
   return pieces;
 }
 
-export type PieceStatus = "ready" | "edited" | "look";
+/**
+ * A card's one state, in this order of precedence: a person's verdict first (changes
+ * requested, then approved), then what the text needs (empty or over the platform's limit),
+ * then a kept edit, then the plain state: ready, or not reviewed when only approved pieces are
+ * shared. Flagged sentences are open findings, counted beside the state, never the state.
+ */
+export type CardState = "changes" | "approved" | "look" | "edited" | "ready" | "unreviewed";
 
-export const STATUS_LABELS: Record<PieceStatus, string> = {
-  ready: "Ready",
-  edited: "Edited",
+export const STATE_LABELS: Record<CardState, string> = {
+  changes: "Changes requested",
+  approved: "Approved",
   look: "Needs a look",
+  edited: "Edited",
+  ready: "Ready",
+  unreviewed: "Not reviewed",
 };
 
-export interface StatusInfo {
-  status: PieceStatus;
-  /** Why it needs a look. */
+export interface CardStatus {
+  state: CardState;
+  /** Why the text needs a look, or that sentences are flagged; shown whatever the state. */
   note?: string;
+  /** Sentences no change backs, still open. */
+  findings: number;
+}
+
+/** What the text needs: empty, or over the platform's limit. */
+function textNote(piece: Piece, text: string): string | undefined {
+  if (piece.path === undefined) return undefined;
+  if (text.trim() === "") return "This text is empty.";
+  if (piece.limit === undefined) return undefined;
+  const count = countCharacters(text);
+  if (count <= piece.limit) return undefined;
+  return `${count.toLocaleString("en")} characters. ${piece.limitOwner ?? "The platform"} allows ${piece.limit.toLocaleString("en")}.`;
+}
+
+/**
+ * One state per card (see `CardState`). `edited` holds lower-cased paths; `review` is the
+ * piece's approval state, when reviews could be read; `approvalNeeded` makes the plain state
+ * "Not reviewed". Nothing here blocks sharing.
+ */
+export function cardStatus(
+  piece: Piece,
+  text: string,
+  edited: ReadonlySet<string>,
+  release?: Pick<ReleaseBundle, "claims">,
+  review?: "approved" | "changes_requested" | "pending",
+  approvalNeeded = false,
+): CardStatus {
+  const needs = textNote(piece, text);
+  const findings =
+    piece.path === undefined || release === undefined
+      ? 0
+      : flagsFor(release, piece.path, text).length;
+  const note = needs ?? (findings > 0 ? flagNote(findings) : undefined);
+  const base = { findings, ...(note === undefined ? {} : { note }) };
+  if (review === "changes_requested") return { state: "changes", ...base };
+  if (review === "approved") return { state: "approved", ...base };
+  if (needs !== undefined) return { state: "look", ...base };
+  const files = [piece.path, ...piece.images.map(sidecarOf)].filter(
+    (path): path is string => path !== undefined,
+  );
+  if (files.some((path) => edited.has(path.toLowerCase()))) return { state: "edited", ...base };
+  return { state: approvalNeeded ? "unreviewed" : "ready", ...base };
+}
+
+/** A piece the settings turn on that the release does not have yet. */
+export interface MissingPiece {
+  /** One key per platform, for the list. */
+  key: string;
+  /** How the piece is named: "X post", "Show HN copy". */
+  title: string;
+  /** The regenerate targets that write it, in order: one per part of launch copy. */
+  targets: string[];
+}
+
+/**
+ * The pieces "What to make" turns on that the release has no file for: what **Write it now**
+ * offers. The blog post and launch copy are made only when an item reaches their
+ * `min_importance`, so they are not offered for a release with none that does. The feed is made
+ * by rules on the next full rewrite, so it is not offered.
+ */
+export function missingPieces(config: Config, release: ReleaseBundle): MissingPiece[] {
+  const { outputs } = release;
+  const want = config.outputs;
+  const top = Math.max(0, ...release.items.map((item) => item.importance));
+  const missing: MissingPiece[] = [];
+  const has = new Set(outputs.social.map((post) => post.channel));
+  for (const channel of want.social.channels) {
+    if (has.has(channel)) continue;
+    missing.push({
+      key: `social-${channel}`,
+      title: `${channelName(channel)} post`,
+      targets: [`social:${channel}`],
+    });
+  }
+  if (want.post.enabled && !outputs.post && top >= want.post.min_importance) {
+    missing.push({ key: "post", title: "Blog post", targets: ["post"] });
+  }
+  if (want.email && !outputs.email) {
+    missing.push({ key: "email", title: "Newsletter", targets: ["email"] });
+  }
+  if (want.chat.slack && !outputs.chat?.slack) {
+    missing.push({ key: "slack", title: "Slack message", targets: ["chat:slack"] });
+  }
+  if (want.chat.discord && !outputs.chat?.discord) {
+    missing.push({ key: "discord", title: "Discord message", targets: ["chat:discord"] });
+  }
+  if (top >= want.launch.min_importance) {
+    for (const site of LAUNCH_SITES) {
+      if (!want.launch.channels.includes(site.channel)) continue;
+      const record = outputs.launch?.[site.key] as Record<string, unknown> | undefined;
+      const parts = site.parts.filter((part) => record?.[part.key] === undefined);
+      if (parts.length === 0) continue;
+      missing.push({
+        key: `launch-${site.channel}`,
+        title: `${site.name} copy`,
+        targets: parts.map((part) => `launch:${site.channel}:${part.part}`),
+      });
+    }
+  }
+  if (want.store.app_store && !outputs.store?.appStore) {
+    missing.push({ key: "app-store", title: "App Store text", targets: ["store:app_store"] });
+  }
+  if (want.store.play && !outputs.store?.play) {
+    missing.push({ key: "play", title: "Google Play text", targets: ["store:play"] });
+  }
+  return missing;
 }
 
 /** The sidecar of `<name>.png`: `<name>.json` beside it. */
 export function sidecarOf(image: string): string {
   return `${image.replace(/\.png$/i, "")}.json`;
-}
-
-/**
- * Ready, Edited (a person changed the text or an image's details, and the change is kept), or
- * Needs a look (empty, over the platform's limit, or holding a sentence no change backs).
- * `edited` holds lower-cased paths. Nothing here blocks sharing.
- */
-export function pieceStatus(
-  piece: Piece,
-  text: string,
-  edited: ReadonlySet<string>,
-  release?: Pick<ReleaseBundle, "claims">,
-): StatusInfo {
-  if (piece.path !== undefined) {
-    if (text.trim() === "") return { status: "look", note: "This text is empty." };
-    if (piece.limit !== undefined) {
-      const count = countCharacters(text);
-      if (count > piece.limit) {
-        return {
-          status: "look",
-          note: `${count.toLocaleString("en")} characters. ${piece.limitOwner ?? "The platform"} allows ${piece.limit.toLocaleString("en")}.`,
-        };
-      }
-    }
-    const flags = release === undefined ? [] : flagsFor(release, piece.path, text);
-    if (flags.length > 0) return { status: "look", note: flagNote(flags.length) };
-  }
-  const files = [piece.path, ...piece.images.map(sidecarOf)].filter(
-    (path): path is string => path !== undefined,
-  );
-  if (files.some((path) => edited.has(path.toLowerCase()))) return { status: "edited" };
-  return { status: "ready" };
 }
 
 async function sha256(text: string): Promise<string | undefined> {

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App.js";
 import * as api from "./api.js";
+import { savedHere } from "./shell/ConfigNotice.js";
 import { config, detail, SUMMARIES } from "./testing/fixtures.js";
 
 vi.mock("./api.js");
@@ -13,6 +14,12 @@ beforeEach(() => {
   vi.mocked(api.listBundles).mockResolvedValue(SUMMARIES);
   vi.mocked(api.listRoundups).mockResolvedValue([]);
   vi.mocked(api.getConfig).mockResolvedValue(config());
+  vi.mocked(api.getConfigStamp).mockResolvedValue({
+    stamp: "a",
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: false,
+  });
   vi.mocked(api.getBundle).mockResolvedValue(detail());
   vi.mocked(api.getPlugins).mockResolvedValue([]);
   vi.mocked(api.getEnvStatus).mockResolvedValue({});
@@ -106,7 +113,7 @@ test("after a failed reload the changelog cannot be rewritten until it loads aga
   vi.mocked(api.getBundle)
     .mockResolvedValueOnce(detail())
     .mockRejectedValueOnce(new Error("offline"));
-  vi.mocked(api.regenerate).mockResolvedValue();
+  vi.mocked(api.regenerate).mockResolvedValue(undefined);
   render(<App />);
   const shorter = () =>
     screen.getByRole<HTMLButtonElement>("button", { name: "Shorter: paragraph 2" });
@@ -124,7 +131,7 @@ test("after a failed reload the changelog cannot be rewritten until it loads aga
 test("a move on the review survives a visit to the kit", async () => {
   const user = userEvent.setup();
   window.location.hash = "#/releases/1.4.0/review";
-  vi.mocked(api.patchOverrides).mockResolvedValue();
+  vi.mocked(api.patchOverrides).mockResolvedValue(undefined);
   render(<App />);
   await user.click(
     await screen.findByRole("button", { name: "Move “Add rest days to streaks”, now in Also new" }),
@@ -156,4 +163,102 @@ test("a saved app name shows in the rail at once; a failed save keeps the old on
   vi.mocked(api.patchConfig).mockResolvedValueOnce(renamed);
   await user.click(screen.getByRole("button", { name: "Save settings" }));
   expect(await releases.findByRole("link", { name: /^Pebble Notes 1\.4\.0/ })).toBeTruthy();
+});
+
+test("says when the config file changed on disk since the page opened", async () => {
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
+  expect(screen.queryByText(/Settings changed in/)).toBeNull();
+  vi.mocked(api.getConfigStamp).mockResolvedValue({
+    stamp: "b",
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: false,
+  });
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByText(/since this page opened\. Reload to use them\./)).toBeTruthy();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/Settings changed in/)).toBeNull();
+});
+
+test("says nothing of this page's own settings save, or with the notice turned off", async () => {
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
+  vi.mocked(api.getConfigStamp).mockResolvedValue({
+    stamp: "own",
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: true,
+  });
+  await savedHere(async () => undefined);
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalledTimes(3));
+  vi.mocked(api.getConfigStamp).mockResolvedValue({
+    stamp: "c",
+    file: "justshipped.config.yaml",
+    notice: false,
+    byStudio: false,
+  });
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalledTimes(4));
+  expect(screen.queryByText(/Settings changed in/)).toBeNull();
+});
+
+test("says when another page saved the settings", async () => {
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
+  vi.mocked(api.getConfigStamp).mockResolvedValue({
+    stamp: "elsewhere",
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: true,
+  });
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByText(/since this page opened\. Reload to use them\./)).toBeTruthy();
+});
+
+test("an older look at the config file never brings back a dismissed notice", async () => {
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
+  const stamp = (value: string) => ({
+    stamp: value,
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: false,
+  });
+  let answerOld: (value: ReturnType<typeof stamp>) => void = () => undefined;
+  vi.mocked(api.getConfigStamp).mockImplementationOnce(
+    () => new Promise((resolve) => (answerOld = resolve)),
+  );
+  window.dispatchEvent(new Event("focus"));
+  vi.mocked(api.getConfigStamp).mockResolvedValue(stamp("b"));
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByText(/since this page opened/)).toBeTruthy();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  answerOld(stamp("a"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByText(/Settings changed in/)).toBeNull();
+});
+
+test("the kit offers to write a platform the settings turn on, from the settings it read", async () => {
+  const on = config();
+  on.outputs.social.channels = ["x", "linkedin", "bluesky"];
+  vi.mocked(api.getConfig).mockResolvedValue(on);
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  expect(
+    await screen.findByText(/Bluesky post is on but not written yet for/, undefined, {
+      timeout: 5000,
+    }),
+  ).toBeTruthy();
 });

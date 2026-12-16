@@ -4,23 +4,27 @@ import type { ReleaseBundle } from "@justshipped/sdk";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
   acceptClaim,
+  canUndoRewrite,
   type ImagePreview,
+  type Proposal,
   putFile,
   type RegenerateInstruction,
   type Reviews,
+  type RewriteResult,
   regenerate,
+  undoRewrite,
 } from "../api.js";
 import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
 import { BackIcon, SparkIcon } from "../icons.js";
 import { countCharacters } from "../kit/channels.js";
 import { flagsFor } from "../kit/claims.js";
-import { StatusChip } from "../kit/KitScreen.js";
+import { StateChip } from "../kit/KitScreen.js";
 import { LanguagePicker } from "../kit/LanguagePicker.js";
 import { type AppInfo, LimitBar, PiecePreview } from "../kit/Previews.js";
 import {
+  cardStatus,
   languagesOf,
   type Piece,
-  pieceStatus,
   piecesOf,
   sidecarOf,
   teamPiecesOf,
@@ -33,6 +37,7 @@ import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
 import { ImagePanel } from "./ImagePanel.js";
 import { MissingItems, useEditedFile } from "./MissingItems.js";
 import { REVIEW_LABELS, ReviewPanel } from "./ReviewPanel.js";
+import { RewriteProposal, tokensLine } from "./RewriteProposal.js";
 
 /** The rewrite presets. "Warmer" has no preset on the server, so it is sent as words. */
 const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
@@ -191,7 +196,38 @@ function TextRefine({
   // first language.
   const changelog = piece.kind === "changelog" && piece.rewrite !== undefined;
   const canRewrite = piece.rewrite !== undefined;
-  const { status } = pieceStatus(piece, changelog ? saved : draft, edited, release);
+  const ownReview = reviews?.pieces.find((entry) => entry.id === piece.id)?.state;
+  const status = cardStatus(
+    piece,
+    changelog ? saved : draft,
+    edited,
+    release,
+    ownReview,
+    reviews?.requireApproval === true && ownReview !== undefined,
+  );
+  // A rewrite waiting to be kept or discarded; nothing is written until it is kept.
+  const [proposal, setProposal] = useState<Proposal>();
+  // The last kept rewrite of this file can be undone while the studio runs.
+  const [undo, setUndo] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again whenever the saved text changes
+  useEffect(() => {
+    // A roundup's rewrites are written at once and have no undo.
+    if (roundup !== undefined || piece.rewrite === undefined) return;
+    let current = true;
+    Promise.resolve()
+      .then(() => canUndoRewrite(version, piece.path))
+      .then(
+        (can) => {
+          if (current) setUndo(can === true);
+        },
+        () => {
+          if (current) setUndo(false);
+        },
+      );
+    return () => {
+      current = false;
+    };
+  }, [version, piece.path, piece.rewrite, roundup, saved]);
   const flags = flagsFor(release, piece.path, saved);
   // A roundup has no items of its own to fall behind. Read again when the release is.
   const editedFile = useEditedFile(version, piece.path, roundup === undefined, release);
@@ -222,14 +258,14 @@ function TextRefine({
 
   async function run(
     action: () => Promise<void>,
-    done: string,
+    done: string | (() => string),
     replaceDraft = false,
   ): Promise<boolean> {
     adopt.current = replaceDraft;
     setBusy(true);
     try {
       await action();
-      announce(done);
+      announce(typeof done === "string" ? done : done());
       await onChanged();
       return true;
     } catch (error) {
@@ -242,22 +278,48 @@ function TextRefine({
   }
 
   const save = () => run(() => putFile(version, piece.path, draft), "Saved.");
-  const rewrite = (instruction: RegenerateInstruction) =>
-    run(
-      () => regenerate(version, { target: piece.rewrite ?? piece.id, instruction }),
-      "Rewrote the text.",
+  /** Holds a proposal, or says what a rewrite written at once cost. */
+  const settle = (result: RewriteResult | undefined, done: string): string => {
+    if (result?.proposal !== undefined) {
+      // Nothing was written, so the draft is not replaced; Keep turns this on again if kept.
+      adopt.current = false;
+      setProposal(result.proposal);
+      return "The rewrite is ready to compare. Keep it or discard it.";
+    }
+    const tokens = tokensLine(result?.written?.tokens);
+    return tokens === undefined ? done : `${done} ${tokens}`;
+  };
+  const rewrite = async (instruction: RegenerateInstruction) => {
+    let said = "Rewrote the text.";
+    return run(
+      async () => {
+        said = settle(
+          await regenerate(version, { target: piece.rewrite ?? piece.id, instruction }),
+          "Rewrote the text.",
+        );
+      },
+      () => said,
       true,
     );
+  };
   const reset = async () => {
     setConfirmReset(false);
     // Text that may be out of date is never replaced.
     if (stale) return;
+    let said = "Wrote a fresh AI version.";
     await run(
-      () => regenerate(version, { target: piece.rewrite ?? piece.id }),
-      "Wrote a fresh AI version.",
+      async () => {
+        said = settle(
+          await regenerate(version, { target: piece.rewrite ?? piece.id }),
+          "Wrote a fresh AI version.",
+        );
+      },
+      () => said,
       true,
     );
   };
+  const undoLast = () =>
+    run(() => undoRewrite(version, piece.path), "Put back the text from before the rewrite.", true);
 
   function submitAsk(event: FormEvent) {
     event.preventDefault();
@@ -277,7 +339,7 @@ function TextRefine({
         </a>
         <div className="titlebar">
           <h1>{piece.title}</h1>
-          <StatusChip status={status} />
+          <StateChip status={status} />
           <span className="ctx">
             {app}{" "}
             {roundup === undefined ? (
@@ -420,7 +482,7 @@ function TextRefine({
                           key={label}
                           type="button"
                           className="sm"
-                          disabled={busy || stale || dirty}
+                          disabled={busy || stale || dirty || proposal !== undefined}
                           aria-label={`Rewrite: ${label}`}
                           onClick={() => void rewrite(instruction)}
                         >
@@ -431,6 +493,23 @@ function TextRefine({
                   )}
                 </div>
                 <div className="panel-b">
+                  {proposal !== undefined && (
+                    <RewriteProposal
+                      version={version}
+                      proposal={proposal}
+                      keepHeld={stale || reviewing}
+                      onDone={async (reload, kept) => {
+                        setProposal(undefined);
+                        if (reload) {
+                          // Only a kept rewrite replaces the draft: after a refused Keep,
+                          // typing that was not saved stays.
+                          adopt.current = kept;
+                          await onChanged();
+                        }
+                      }}
+                      announce={announce}
+                    />
+                  )}
                   <textarea
                     className="post-text"
                     aria-label={`${piece.title} text`}
@@ -461,7 +540,7 @@ function TextRefine({
                       <button
                         type="submit"
                         className="sm"
-                        disabled={busy || stale || dirty || !ask.trim()}
+                        disabled={busy || stale || dirty || proposal !== undefined || !ask.trim()}
                       >
                         Rewrite
                       </button>
@@ -528,6 +607,16 @@ function TextRefine({
           <i aria-hidden="true" />
           {dirty ? "Unsaved changes" : "No unsaved changes"}
         </span>
+        {undo && (
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy || stale || dirty || proposal !== undefined}
+            onClick={() => void undoLast()}
+          >
+            Undo last rewrite
+          </button>
+        )}
         {piece.rewrite !== undefined &&
           (confirmReset ? (
             <fieldset className="confirm">

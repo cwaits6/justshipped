@@ -27,6 +27,7 @@ import {
 } from "./roundup.js";
 import { parseRoute, type Route, routeHref } from "./routes.js";
 import { Settings } from "./settings/Settings.js";
+import { ConfigNotice, useConfigNotice } from "./shell/ConfigNotice.js";
 import { Rail, type Theme } from "./shell/Rail.js";
 import { TemplateEditor } from "./templates/TemplateEditor.js";
 import { TemplatesScreen } from "./templates/TemplatesScreen.js";
@@ -80,6 +81,10 @@ export function App() {
   const [bundlesError, setBundlesError] = useState<string>();
   const [roundups, setRoundups] = useState<RoundupSummary[]>();
   const [info, setInfo] = useState<AppInfo>({});
+  // The settings as the page loaded them: what the kit compares the release's pieces with.
+  const [config, setConfig] = useState<Config>();
+  const settingsSaved = useRef(false);
+  const notice = useConfigNotice();
   const clear = useRef<ReturnType<typeof setTimeout>>(undefined);
   const announce = useCallback<Announce>((message) => {
     setStatus(message);
@@ -118,8 +123,11 @@ export function App() {
     void loadBundles();
     let current = true;
     getConfig()
-      .then((config) => {
-        if (current) setInfo(infoFrom(config));
+      .then((loaded) => {
+        // Settings saved before this answer came hold the newer config.
+        if (!current || loaded === undefined || settingsSaved.current) return;
+        setInfo(infoFrom(loaded));
+        setConfig(loaded);
       })
       .catch(() => {
         // The release's own app name is used instead.
@@ -171,6 +179,9 @@ export function App() {
         onTheme={setTheme}
       />
       <main id="main" tabIndex={-1} className="main">
+        {notice.changed !== undefined && (
+          <ConfigNotice file={notice.changed} onDismiss={notice.dismiss} />
+        )}
         {route.view === "templates" ? (
           <TemplatesScreen />
         ) : route.view === "template" ? (
@@ -183,7 +194,11 @@ export function App() {
         ) : route.view === "settings" ? (
           <Settings
             announce={announce}
-            onSaved={(config) => setInfo(infoFrom(config))}
+            onSaved={(saved) => {
+              settingsSaved.current = true;
+              setInfo(infoFrom(saved));
+              setConfig(saved);
+            }}
             {...(route.section ? { section: route.section } : {})}
           />
         ) : version !== undefined ? (
@@ -193,6 +208,7 @@ export function App() {
             route={route}
             published={published}
             info={info}
+            config={config}
             onShared={() => void loadBundles()}
             announce={announce}
           />
@@ -241,6 +257,8 @@ interface ReleaseViewProps {
   route: Route;
   published: boolean;
   info: AppInfo;
+  /** The settings, when they could be read: the kit offers to write a piece turned on in them. */
+  config?: Config | undefined;
   onShared: () => void;
   announce: Announce;
 }
@@ -255,7 +273,15 @@ async function loadDetail(version: string): Promise<Detail> {
   return { release: roundupRelease(roundup), files, roundup: roundupInfo(roundup) };
 }
 
-function ReleaseView({ version, route, published, info, onShared, announce }: ReleaseViewProps) {
+function ReleaseView({
+  version,
+  route,
+  published,
+  info,
+  config,
+  onShared,
+  announce,
+}: ReleaseViewProps) {
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState<string>();
   // Comments and approvals; without them the kit and refine screens still work.
@@ -366,6 +392,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           {...(roundup === undefined ? {} : { roundup })}
           {...(reviews === undefined ? {} : { reviews })}
           info={info}
+          config={config}
           onShared={onShared}
           onChanged={reload}
           announce={announce}

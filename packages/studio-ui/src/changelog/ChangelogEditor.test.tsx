@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api.js";
@@ -26,8 +26,8 @@ function renderEditor(source = CHANGELOG, stale = false, held = false) {
 }
 
 beforeEach(() => {
-  vi.mocked(api.regenerate).mockResolvedValue();
-  vi.mocked(api.putFile).mockResolvedValue();
+  vi.mocked(api.regenerate).mockResolvedValue(undefined);
+  vi.mocked(api.putFile).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -190,4 +190,31 @@ test("a paragraph with an unsaved edit cannot be rewritten until it is saved or 
     screen.getByRole<HTMLButtonElement>("button", { name: "Rewrite paragraph 2" }).disabled,
   ).toBe(true);
   expect(screen.getByText("Save or cancel your edit to rewrite this paragraph.")).toBeTruthy();
+});
+
+test("a paragraph's rewrite is shown beside the paragraph and written only when kept", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.regenerate).mockResolvedValue({
+    proposal: {
+      id: "p1",
+      path: "en/changelog.md",
+      before: "Old paragraph.",
+      after: "New <b>paragraph</b>.",
+      tokens: 42,
+    },
+  });
+  vi.mocked(api.keepRewrite).mockResolvedValue(undefined);
+  renderEditor();
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
+  await user.click(screen.getByRole("button", { name: "Shorter: paragraph 2" }));
+  const proposal = within(await screen.findByRole("region", { name: "Proposed rewrite" }));
+  expect(proposal.getByRole("figure", { name: "After" }).querySelector("pre")?.textContent).toBe(
+    "New <b>paragraph</b>.",
+  );
+  expect(proposal.getByText("Used 42 tokens.")).toBeTruthy();
+  expect(api.putFile).not.toHaveBeenCalled();
+  onChanged.mockClear();
+  await user.click(proposal.getByRole("button", { name: "Keep" }));
+  expect(api.keepRewrite).toHaveBeenCalledWith("1.4.0", "p1");
+  expect(onChanged).toHaveBeenCalled();
 });

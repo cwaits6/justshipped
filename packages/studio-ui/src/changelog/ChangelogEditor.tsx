@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Definition } from "mdast";
 import { type FormEvent, useMemo, useState } from "react";
-import { putFile, type RegenerateInstruction, regenerate } from "../api.js";
+import { type Proposal, putFile, type RegenerateInstruction, regenerate } from "../api.js";
 import { isFrontMatter, renderBlock } from "../markdown.js";
+import { RewriteProposal, tokensLine } from "../refine/RewriteProposal.js";
 import { type Announce, errorMessage } from "../util.js";
 import { type Block, replaceBlock, splitBlocks } from "./blocks.js";
 
@@ -49,15 +50,17 @@ export function ChangelogEditor({
   const [draft, setDraft] = useState("");
   const [custom, setCustom] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
+  // A paragraph's rewrite waiting to be kept or discarded, with the paragraph it is for.
+  const [proposal, setProposal] = useState<{ index: number; proposal: Proposal }>();
 
   /** Resolves to whether the action went through, so callers keep the input after a failure. */
-  async function run(action: () => Promise<void>, done: string): Promise<boolean> {
+  async function run(action: () => Promise<void>, done: string | (() => string)): Promise<boolean> {
     setBusy(true);
     onBusy?.(true);
     try {
       await action();
       await onChanged();
-      announce(done);
+      announce(typeof done === "string" ? done : done());
       return true;
     } catch (error) {
       announce(`Could not save: ${errorMessage(error)}`);
@@ -83,12 +86,24 @@ export function ChangelogEditor({
   }
 
   async function rewrite(index: number, instruction: RegenerateInstruction) {
+    let said = "Rewrote the paragraph.";
+    let held = false;
     const done = await run(
-      () => regenerate(version, { target: `changelog#${index}`, instruction }),
-      "Rewrote the paragraph.",
+      async () => {
+        const result = await regenerate(version, { target: `changelog#${index}`, instruction });
+        if (result?.proposal !== undefined) {
+          held = true;
+          setProposal({ index, proposal: result.proposal });
+          said = "The rewrite is ready to compare. Keep it or discard it.";
+          return;
+        }
+        const tokens = tokensLine(result?.written?.tokens);
+        if (tokens !== undefined) said = `${said} ${tokens}`;
+      },
+      () => said,
     );
     // The draft is older than the rewritten text, so the editor closes on it.
-    if (done) setEditing((current) => (current === index ? undefined : current));
+    if (done && !held) setEditing((current) => (current === index ? undefined : current));
     return done;
   }
 
@@ -139,7 +154,8 @@ export function ChangelogEditor({
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || stale || held}
+                      // Saving writes the whole file, so it waits until a pending rewrite is settled.
+                      disabled={busy || stale || held || proposal !== undefined}
                       onClick={() => void save(index)}
                     >
                       Save
@@ -154,7 +170,7 @@ export function ChangelogEditor({
                         key={instruction}
                         type="button"
                         className="sm"
-                        disabled={busy || stale || held || unsaved}
+                        disabled={busy || stale || held || unsaved || proposal !== undefined}
                         aria-label={`${name}: ${label}`}
                         onClick={() => void rewrite(index, instruction)}
                       >
@@ -174,7 +190,7 @@ export function ChangelogEditor({
                       <button
                         type="submit"
                         className="sm"
-                        disabled={busy || stale || held || unsaved}
+                        disabled={busy || stale || held || unsaved || proposal !== undefined}
                         aria-label={`Rewrite ${label}`}
                       >
                         Rewrite
@@ -206,6 +222,21 @@ export function ChangelogEditor({
                 >
                   {renderBlock(block, definitions)}
                 </div>
+              )}
+              {/* Outside the edit form, so a rewrite that lands after the paragraph closed can still be settled. */}
+              {proposal?.index === index && (
+                <RewriteProposal
+                  version={version}
+                  proposal={proposal.proposal}
+                  keepHeld={stale || held}
+                  onDone={async (reload) => {
+                    setProposal(undefined);
+                    if (!reload) return;
+                    setEditing((current) => (current === index ? undefined : current));
+                    await onChanged();
+                  }}
+                  announce={announce}
+                />
               )}
             </li>
           );

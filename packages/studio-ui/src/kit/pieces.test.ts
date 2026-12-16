@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { Config } from "@justshipped/sdk";
 import { expect, test } from "vitest";
 import { detail, release } from "../testing/fixtures.js";
 import {
+  cardStatus,
   editedPaths,
   languagesOf,
+  missingPieces,
   type Piece,
-  pieceStatus,
   piecesOf,
   sidecarOf,
 } from "./pieces.js";
@@ -49,15 +52,16 @@ test("a release with only a changelog has one piece", () => {
 test("status: over the limit or empty needs a look, a kept edit is edited", () => {
   const [x] = piecesOf(release());
   if (!x) throw new Error("no X piece");
-  expect(pieceStatus(x, "Short and sweet.", new Set())).toEqual({ status: "ready" });
-  expect(pieceStatus(x, "a".repeat(300), new Set())).toEqual({
-    status: "look",
+  expect(cardStatus(x, "Short and sweet.", new Set())).toEqual({ state: "ready", findings: 0 });
+  expect(cardStatus(x, "a".repeat(300), new Set())).toEqual({
+    state: "look",
     note: "300 characters. X allows 280.",
+    findings: 0,
   });
-  expect(pieceStatus(x, "  ", new Set()).status).toBe("look");
-  expect(pieceStatus(x, "Short.", new Set(["en/social/x.md"])).status).toBe("edited");
+  expect(cardStatus(x, "  ", new Set()).state).toBe("look");
+  expect(cardStatus(x, "Short.", new Set(["en/social/x.md"])).state).toBe("edited");
   // Changing the words on its image counts as an edit too.
-  expect(pieceStatus(x, "Short.", new Set([sidecarOf("en/images/x.png")])).status).toBe("edited");
+  expect(cardStatus(x, "Short.", new Set([sidecarOf("en/images/x.png")])).state).toBe("edited");
 });
 
 test("a text edit kept in the release, or a file that no longer matches its hash, is edited", async () => {
@@ -124,9 +128,10 @@ test("Slack and Discord copy come after the newsletter, each with its app's limi
   });
   const discord = pieces.find((piece) => piece.id === "discord");
   expect(discord).toMatchObject({ title: "Discord message", limit: 2000, rewrite: "chat:discord" });
-  expect(pieceStatus(discord as Piece, "x".repeat(2001), new Set())).toEqual({
-    status: "look",
+  expect(cardStatus(discord as Piece, "x".repeat(2001), new Set())).toEqual({
+    state: "look",
     note: "2,001 characters. Discord allows 2,000.",
+    findings: 0,
   });
 });
 
@@ -179,11 +184,12 @@ test("launch copy makes one piece per part, each with its site's limit and its o
   );
   expect(launch.find((piece) => piece.id === "launch-hacker-news-title")?.hint).toBeUndefined();
   const tagline = launch[0] as Piece;
-  expect(pieceStatus(tagline, "x".repeat(61), new Set())).toEqual({
-    status: "look",
+  expect(cardStatus(tagline, "x".repeat(61), new Set())).toEqual({
+    state: "look",
     note: "61 characters. Product Hunt allows 60.",
+    findings: 0,
   });
-  expect(pieceStatus(launch[3] as Piece, "x".repeat(81), new Set()).note).toBe(
+  expect(cardStatus(launch[3] as Piece, "x".repeat(81), new Set()).note).toBe(
     "81 characters. Hacker News allows 80.",
   );
 });
@@ -215,4 +221,88 @@ test("another language's pieces are its own files, edited by hand", () => {
   expect(french.every((piece) => piece.rewrite === undefined)).toBe(true);
   // A language the release has no files for shows the first language's pieces.
   expect(piecesOf(bundle, {}, "de")).toEqual(piecesOf(bundle));
+});
+
+test("a card has one state, in a fixed order of precedence", () => {
+  const [x] = piecesOf(release());
+  if (!x) throw new Error("no X piece");
+  const flagged = {
+    claims: [
+      {
+        file: "en/social/x.md",
+        start: 0,
+        end: 6,
+        status: "unsupported" as const,
+        reason: "No change says so.",
+        changeIds: [],
+        text: "Short.",
+        by: "model" as const,
+      },
+    ],
+  };
+  const over = "a".repeat(300);
+  const edited = new Set(["en/social/x.md"]);
+  const none = new Set<string>();
+  const cases: [
+    string,
+    ReadonlySet<string>,
+    "approved" | "changes_requested" | "pending" | undefined,
+    string,
+  ][] = [
+    // Changes requested leads everything.
+    [over, edited, "changes_requested", "changes"],
+    ["Short.", none, "changes_requested", "changes"],
+    // Then approved: an approved piece no longer needs a look, and is not "Edited".
+    [over, edited, "approved", "approved"],
+    ["Short.", edited, "approved", "approved"],
+    // Then needs a look: empty or over the limit, edited or not.
+    [over, edited, "pending", "look"],
+    ["", none, undefined, "look"],
+    // Then edited, then the plain state.
+    ["Short.", edited, "pending", "edited"],
+    ["Short.", none, "pending", "ready"],
+    ["Short.", none, undefined, "ready"],
+  ];
+  for (const [text, paths, review, state] of cases) {
+    expect(cardStatus(x, text, paths, flagged, review).state).toBe(state);
+  }
+  // A flagged sentence is counted beside the state, never the state.
+  expect(cardStatus(x, "Short.", edited, flagged)).toMatchObject({ state: "edited", findings: 1 });
+  expect(cardStatus(x, "Short.", none, flagged)).toMatchObject({ state: "ready", findings: 1 });
+  // When only approved pieces are shared, the plain state says it is not reviewed.
+  expect(cardStatus(x, "Short.", none, undefined, "pending", true).state).toBe("unreviewed");
+  expect(cardStatus(x, "Short.", edited, undefined, "pending", true).state).toBe("edited");
+});
+
+test("offers each platform the settings turn on that the release has no piece for", () => {
+  const config = Config.parse({
+    outputs: {
+      social: { channels: ["x", "linkedin", "bluesky"] },
+      email: true,
+      store: { app_store: true, play: true },
+      chat: { slack: true },
+      launch: { channels: ["hacker-news"], min_importance: 3 },
+    },
+  });
+  expect(missingPieces(config, release())).toEqual([
+    { key: "social-bluesky", title: "Bluesky post", targets: ["social:bluesky"] },
+    { key: "slack", title: "Slack message", targets: ["chat:slack"] },
+    {
+      key: "launch-hacker-news",
+      title: "Show HN copy",
+      targets: ["launch:hacker-news:title", "launch:hacker-news:first-comment"],
+    },
+  ]);
+  // Off in the settings, or already written: nothing to offer.
+  expect(
+    missingPieces(Config.parse({ outputs: { social: { channels: ["x"] } } }), release()),
+  ).toEqual([]);
+  // The blog post is made only for a release with an item that reaches its importance.
+  const quiet = release();
+  delete quiet.outputs.post;
+  quiet.items = quiet.items.map((item) => ({ ...item, importance: 2 }));
+  expect(missingPieces(Config.parse({}), quiet)).toEqual([]);
+  expect(missingPieces(Config.parse({}), { ...quiet, items: release().items })).toEqual([
+    { key: "post", title: "Blog post", targets: ["post"] },
+  ]);
 });

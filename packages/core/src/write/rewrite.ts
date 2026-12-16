@@ -7,7 +7,12 @@ import type { ModelSession } from "../ai/call";
 import { renderChangelog } from "../generate/changelog";
 import { readChangelogTemplate } from "../generate/template";
 import { collectCredits, renderCredits } from "../outputs/credits";
-import { LAUNCH_CHANNELS, LAUNCH_PARTS, type LaunchChannel } from "../outputs/launch";
+import {
+  LAUNCH_CHANNELS,
+  LAUNCH_PARTS,
+  type LaunchChannel,
+  type LaunchPart,
+} from "../outputs/launch";
 import { placeItemOverrides, validItemOverrides } from "./item-overrides";
 import { writeRelease } from "./write";
 
@@ -96,12 +101,14 @@ export function forRewrite(
 }
 
 /** `launch:<site>:<part>`, such as `launch:hacker-news:title`, as its site and file. */
-export function launchTarget(target: string): { channel: LaunchChannel; path: string } | undefined {
+export function launchTarget(
+  target: string,
+): { channel: LaunchChannel; part: LaunchPart; path: string } | undefined {
   const [kind, channel, part, ...rest] = target.split(":");
   if (kind !== "launch" || rest.length > 0) return undefined;
   const site = LAUNCH_CHANNELS.find((candidate) => candidate === channel);
   const spec = site && LAUNCH_PARTS[site].find((candidate) => candidate.part === part);
-  return site && spec ? { channel: site, path: spec.path } : undefined;
+  return site && spec ? { channel: site, part: spec.part, path: spec.path } : undefined;
 }
 
 export interface PieceTarget {

@@ -90,7 +90,7 @@ test("an edited piece says so, and one over its limit says why it needs a look",
   expect(play.getByText("510 characters. Google Play allows 500.")).toBeTruthy();
 });
 
-test("a piece with a sentence no change backs needs a look, and says so", () => {
+test("a piece with a sentence no change backs shows the finding beside its state", () => {
   const { release, files } = detail();
   const text = "Rest days keep your streak alive.";
   render(
@@ -130,12 +130,15 @@ test("a piece with a sentence no change backs needs a look, and says so", () => 
       announce={announce}
     />,
   );
+  // A flagged sentence is an open finding, counted beside the state, not the state.
   const play = card("Google Play");
-  expect(play.getByText("Needs a look")).toBeTruthy();
+  expect(play.getByText("Ready")).toBeTruthy();
+  expect(play.getByText("1 flagged")).toBeTruthy();
+  expect(play.queryByText("Needs a look")).toBeNull();
   expect(
     play.getByText("1 sentence is not backed by any change. Check it before sharing."),
   ).toBeTruthy();
-  expect(card("App Store").queryByText("Needs a look")).toBeNull();
+  expect(card("App Store").queryByText("1 flagged")).toBeNull();
 });
 
 test("the summary says what's in the release in plain words and links to the review", () => {
@@ -1249,4 +1252,154 @@ test("a feed that is not a piece to review shows no review on its card", () => {
   const feed = card("Site feed");
   expect(feed.queryByText("Not reviewed")).toBeNull();
   expect(feed.queryByRole("button", { name: /Approve/ })).toBeNull();
+});
+
+test("a card shows one state: an edited, approved changelog is only Approved", () => {
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set(["en/changelog.md", "en/post.md"])}
+      published={false}
+      reviews={{
+        reviewer: "Ana",
+        requireApproval: false,
+        shared: false,
+        pieces: [
+          { ...pendingPiece("changelog", "Changelog"), state: "approved" },
+          pendingPiece("post", "Blog post"),
+        ],
+      }}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const changelog = card("Changelog");
+  expect(changelog.getByText("Approved")).toBeTruthy();
+  expect(changelog.queryByText("Edited")).toBeNull();
+  expect(changelog.queryByText("Needs a look")).toBeNull();
+  expect(card("Blog post").getByText("Edited")).toBeTruthy();
+});
+
+test("an edited piece with a flagged sentence reads Edited, with the finding beside it", () => {
+  const { release, files } = detail();
+  const text = files["en/social/linkedin.md"] ?? "";
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={{
+        ...release,
+        claims: [
+          {
+            file: "en/social/linkedin.md",
+            start: 0,
+            end: text.length,
+            status: "unsupported",
+            reason: "No change says so.",
+            changeIds: [],
+            text,
+            by: "model",
+          },
+        ],
+      }}
+      files={files}
+      edited={new Set(["en/social/linkedin.md"])}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const linkedin = card("LinkedIn post");
+  expect(linkedin.getByText("Edited")).toBeTruthy();
+  expect(linkedin.getByText("1 flagged")).toBeTruthy();
+  expect(linkedin.queryByText("Needs a look")).toBeNull();
+});
+
+function configWith(outputs: Record<string, unknown>): Config {
+  return { outputs } as unknown as Config;
+}
+
+test("offers to write a piece turned on in the settings, and writes only that one", async () => {
+  const user = userEvent.setup();
+  const onChanged = vi.fn();
+  vi.mocked(api.regenerate).mockResolvedValue({
+    written: { path: "en/social/bluesky.md", undo: false },
+  });
+  const { release, files } = detail();
+  const base = {
+    post: { enabled: true, min_importance: 4 },
+    email: true,
+    store: { app_store: true, play: true },
+    chat: { slack: false, discord: false },
+    launch: { channels: [], min_importance: 4 },
+  };
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      config={configWith({ ...base, social: { channels: ["x", "linkedin", "bluesky"] } })}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const prompts = within(screen.getByRole("list", { name: "Turned on, not written yet" }));
+  expect(prompts.getAllByRole("listitem")).toHaveLength(1);
+  expect(prompts.getByText(/Bluesky post is on but not written yet for/)).toBeTruthy();
+  await user.click(prompts.getByRole("button", { name: "Write it now: Bluesky post" }));
+  expect(api.regenerate).toHaveBeenCalledTimes(1);
+  expect(api.regenerate).toHaveBeenCalledWith("1.4.0", { target: "social:bluesky" });
+  expect(onChanged).toHaveBeenCalled();
+  expect(announce).toHaveBeenCalledWith("Wrote the Bluesky post.");
+});
+
+test("offers nothing when every platform that is on has its piece", () => {
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      config={configWith({
+        post: { enabled: true, min_importance: 4 },
+        email: true,
+        store: { app_store: true, play: true },
+        chat: { slack: false, discord: false },
+        launch: { channels: [], min_importance: 4 },
+        social: { channels: ["x"] },
+      })}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  expect(screen.queryByRole("list", { name: "Turned on, not written yet" })).toBeNull();
+});
+
+test("share shows why a place cannot be planned when the config file cannot be used", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({ targets: [{ plugin: "folder" }] } as Config);
+  vi.mocked(api.getPlan).mockRejectedValue(
+    new Error(
+      "justshipped.config.yaml cannot be used right now, so nothing was planned: review.require_approval: expected boolean",
+    ),
+  );
+  renderKit();
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(
+    await dialog.findByText(
+      "Could not check this place: justshipped.config.yaml cannot be used right now, so nothing was planned: review.require_approval: expected boolean",
+    ),
+  ).toBeTruthy();
 });
