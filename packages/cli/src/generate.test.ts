@@ -40,7 +40,7 @@ import {
 } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { flaggedLine, type Row, shownPath, table } from "./generate";
+import { estimateLines, flaggedLine, type Row, shownPath, table, voiceOverLine } from "./generate";
 import { VISUALS } from "./registry";
 import { type RunEnv, run } from "./run";
 
@@ -2513,5 +2513,32 @@ describe("generate: the dry run, the estimate and the cost of a run", () => {
       expect(parsed.estimatedCostUsd).toBe(null);
       expect(parsed.reportedCostUsd).toBe(null);
     }
+  });
+});
+
+describe("voiceOverLine", () => {
+  it("with nothing sent, claims no voice-over is in the bundle", () => {
+    const line = voiceOverLine(
+      { plugin: "pebble-voice", items: 0, characters: 0, costUsd: null },
+      true,
+    );
+    expect(line).toContain("nothing to send");
+    expect(line).not.toContain("every voice-over is already in the bundle");
+  });
+});
+
+describe("estimateLines with a priced voice-over", () => {
+  const estimate = {
+    byStage: {} as never,
+    calls: 0,
+    inputTokens: 0,
+    cost: { low: 0.05, high: 0.1 },
+    unpriced: [],
+    capReached: false,
+  };
+  it("says a real run would be refused when the voice-over takes it over the limit", () => {
+    const lines = estimateLines(estimate, "anthropic", 0.5, 1);
+    expect(lines.join("\n")).toContain("A real run would be refused");
+    expect(estimateLines(estimate, "anthropic", 0.5, 0).join("\n")).not.toContain("refused");
   });
 });
