@@ -127,6 +127,48 @@ describe("justshipped image list", () => {
       },
     ]);
   });
+
+  it("lists another language's images after the first language's, and changes their words", async () => {
+    // A translated image: the same sidecar under the French folder, listed under translations.
+    const release = await manifest();
+    const frImage = `fr/${IMAGE}`;
+    const frSidecar = `fr/${SIDECAR}`;
+    await cp(at(IMAGE), at(frImage), { recursive: true });
+    await cp(at(SIDECAR), at(frSidecar));
+    release.translations = {
+      fr: {
+        items: [],
+        outputs: { ...release.outputs, images: [{ ...release.outputs.images[0]!, path: frImage }] },
+      },
+    };
+    release.fileHashes[frSidecar] = release.fileHashes[SIDECAR]!;
+    await writeFile(at("release.json"), JSON.stringify(release, null, 2));
+
+    const json = JSON.parse((await cli(["image", "list", "--json"])).stdout);
+    expect(json.images.map((row: { number: number; path: string }) => [row.number, row.path])).toEqual([
+      [1, IMAGE],
+      [2, frImage],
+    ]);
+    const words = await cli(["image", "words", frImage, "--set", "title=Un résumé chaque semaine"], {
+      renderer: null,
+    });
+    expect(words).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+    expect(readImageSidecar(await readFile(at(frSidecar), "utf8"))?.fields.title).toBe(
+      "Un résumé chaque semaine",
+    );
+  });
+
+  it("leaves out a sidecar holding text shaped like a credential", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const text = await readFile(at(SIDECAR), "utf8");
+    await writeFile(at(SIDECAR), text.replace("Add a weekly habit summary", token));
+    for (const args of [["image", "list"], ["image", "list", "--json"]]) {
+      const result = await cli(args);
+      expect(result.code).toBe(ExitCode.Ok);
+      expect(result.stdout).not.toContain(token);
+      expect(result.stdout).not.toContain(IMAGE);
+    }
+  });
 });
 
 describe("justshipped image design", () => {

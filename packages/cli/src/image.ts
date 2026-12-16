@@ -18,7 +18,7 @@ import {
   readImageSidecar,
   setImageWords,
 } from "@justshipped/sdk";
-import { HttpError, renderImagesWith, saveEdits } from "@justshipped/studio-server";
+import { HttpError, holdsSecret, renderImagesWith, saveEdits } from "@justshipped/studio-server";
 import { openReleaseBundle, validList } from "./change";
 import {
   type CommandResult,
@@ -76,8 +76,17 @@ const sidecarOf = (image: string) => `${image.slice(0, -".png".length)}.json`;
 
 async function editableImages(dir: string, bundle: ReleaseBundle): Promise<EditableImage[]> {
   const found: EditableImage[] = [];
-  for (const image of bundle.outputs.images) {
+  // The first language's images keep their numbers; each other language's follow, as the
+  // studio shows a translated image beside its own language's pieces.
+  const listedImages = [
+    ...bundle.outputs.images,
+    ...Object.values(bundle.translations ?? {}).flatMap((translation) => translation.outputs.images),
+  ];
+  const seen = new Set<string>();
+  for (const image of listedImages) {
     if (!/\.png$/i.test(image.path)) continue;
+    if (seen.has(image.path.toLowerCase())) continue;
+    seen.add(image.path.toLowerCase());
     const sidecarPath = sidecarOf(image.path);
     // Only a sidecar the run wrote can be saved as an edit, as in the studio.
     if (!Object.hasOwn(bundle.fileHashes, sidecarPath)) continue;
@@ -89,6 +98,8 @@ async function editableImages(dir: string, bundle: ReleaseBundle): Promise<Edita
     } catch {
       continue;
     }
+    // Text shaped like a credential is never printed, as the studio never sends it.
+    if (holdsSecret(text) || holdsSecret(image.path)) continue;
     const sidecar = readImageSidecar(text);
     if (sidecar === undefined) continue;
     found.push({ number: found.length + 1, path: image.path, sidecarPath, sidecar });

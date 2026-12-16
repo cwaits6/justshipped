@@ -151,7 +151,7 @@ describe("POST /api/config/plugins", () => {
   });
 
   it("refuses settings the plugin does not take, and a second entry with the same name", async () => {
-    const { add } = await open();
+    const { file, add } = await open();
     const invalid = await add({
       kind: "target",
       plugin: "pebble-hook",
@@ -162,6 +162,17 @@ describe("POST /api/config/plugins", () => {
     expect(((await invalid.json()) as { error: string }).error).toContain(
       "not valid for pebble-hook",
     );
+    const misspelt = await add({
+      kind: "target",
+      plugin: "pebble-hook",
+      id: "two",
+      settings: { url: "https://hooks.pebble.example.com/two", urll: "https://x.example.com" },
+    });
+    expect(misspelt.status).toBe(400);
+    expect(((await misspelt.json()) as { error: string }).error).toContain(
+      "urll: not a setting of pebble-hook",
+    );
+    expect(await readFile(file, "utf8")).toBe(YAML);
     const twice = await add({
       kind: "target",
       plugin: "pebble-hook",

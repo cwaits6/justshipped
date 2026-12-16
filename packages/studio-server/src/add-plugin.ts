@@ -124,6 +124,16 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
       issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
     );
   }
+  // A plugin's schema drops a key it does not know, so a misspelt setting would be saved and
+  // never used: refused here instead.
+  const unknown = droppedKeys(request.settings, parsed.data, "").slice(0, 10);
+  if (unknown.length > 0) {
+    throw new HttpError(
+      400,
+      `These settings are not valid for ${plugin.id}: ${unknown.map((key) => `${key}: not a setting of ${plugin.id}`).join("; ")}`,
+      unknown.map((key) => ({ path: key, message: `not a setting of ${plugin.id}` })),
+    );
+  }
   const list = LIST[kind];
   const name = request.id ?? plugin.id;
   // Checked on the list the same queued job writes, so two adds of one name cannot both pass.
@@ -145,4 +155,17 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
     ...(request.id === undefined ? {} : { id: request.id }),
   };
   return appendConfigEntry(studio, list, entry, unique);
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The keys of what was sent, at any depth, that the parsed settings no longer hold. */
+function droppedKeys(sent: unknown, parsed: unknown, at: string): string[] {
+  if (!isPlainObject(sent) || !isPlainObject(parsed)) return [];
+  return Object.keys(sent).flatMap((key) => {
+    const path = at === "" ? key : `${at}.${key}`;
+    if (!Object.hasOwn(parsed, key)) return [path];
+    return droppedKeys(sent[key], parsed[key], path);
+  });
 }
