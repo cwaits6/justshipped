@@ -1,14 +1,14 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Just Shipped 0.4.0",
-    "summary": "Two new targets write a changelog and store text straight into your working tree.",
+    "title": "Preview now works out your next version",
+    "summary": "No version given and none detected? Preview works it out for you and says so in its output and comment.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Changelog file and fastlane targets",
-    "item2": "Search and filter on the changelog site",
-    "item3": "Readiness gate, approve from the pull request, clearer command guide",
-    "variant": "list",
+    "item1": "Preview works out the next version",
+    "item2": "Changelog file and fastlane targets",
+    "item3": "Search and filter on the changelog site",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -19,41 +19,44 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0",
-        "summary": "Two new targets write a changelog and store text straight into your working tree.",
+        "title": "Preview now works out your next version",
+        "summary": "No version given and none detected? Preview works it out for you and says so in its output and comment.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Changelog file and fastlane targets",
-        "item2": "Search and filter on the changelog site",
-        "item3": "Readiness gate, approve from the pull request, clearer command guide",
-        "variant": "list",
+        "item1": "Preview works out the next version",
+        "item2": "Changelog file and fastlane targets",
+        "item3": "Search and filter on the changelog site",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:255"
+      "itemId": "item:pr:github:254"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Search and filter your changelog site",
-        "summary": "Find entries by area, version and month. On by default.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:253"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Rehearse a ship before it happens",
-        "summary": "Preview without pushing or posting anything, and with no token needed.",
+        "title": "Search and filter the changelog site",
+        "summary": "Index pages now have a search box and filters for area, version and month. On by default.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:244"
+      "itemId": "item:pr:github:253"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Stop a ship with findings before it sends",
+        "summary": "The new readiness gate halts a ship that has findings before anything goes out. It is off by default.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Readiness gate, approve from the pull request, clearer command guide",
+        "item2": "Preview works out the next version",
+        "item3": "Changelog file and fastlane targets",
+        "variant": "list",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:252"
     }
   ]
 }
