@@ -73,6 +73,8 @@ npx justshipped studio --open
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
+The pin is updated a few minutes after each release. A copy of this file from that gap pins the release before; for the newest pin, read [this README on `main`](https://github.com/cwaits6/justshipped/blob/main/README.md#quick-start).
+
 `preview` comments the notes on your release pull request and keeps them on a branch you can edit; `ship` writes the Release body, attaches the bundle, and creates drafts in your scheduler. [`examples/workflows/`](examples/workflows/) has complete workflows for release-please, Changesets, semantic-release, tag pushes, manual runs and untagged deploys. For GitLab and other CI, see [Docs](#docs).
 
 ## What it makes
