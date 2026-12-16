@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Search and filter the changelog",
-    "summary": "Find any change by area, version or month, right in your browser.",
+    "title": "Just Shipped 0.4.0",
+    "summary": "Two new targets write a changelog and store text straight into your working tree.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Changelog file and fastlane targets",
+    "item2": "Search and filter on the changelog site",
+    "item3": "Readiness gate, approve from the pull request, clearer command guide",
+    "variant": "list",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,10 +17,25 @@
   "variation": 0,
   "variations": [
     {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.4.0",
+        "summary": "Two new targets write a changelog and store text straight into your working tree.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Changelog file and fastlane targets",
+        "item2": "Search and filter on the changelog site",
+        "item3": "Readiness gate, approve from the pull request, clearer command guide",
+        "variant": "list",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:255"
+    },
+    {
       "template": "feature-card",
       "fields": {
-        "title": "Search and filter the changelog",
-        "summary": "Find any change by area, version or month, right in your browser.",
+        "title": "Search and filter your changelog site",
+        "summary": "Find entries by area, version and month. On by default.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
@@ -26,31 +44,16 @@
       "itemId": "item:pr:github:253"
     },
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.4.0: see the cost before you run",
-        "summary": "A dry run now stops early and shows an estimate of tokens and cost before any writing starts.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Cost estimate before a run, lighter dry run",
-        "item2": "Search and filter on the changelog site",
-        "item3": "Readiness gate, approve from the pull request, clearer command guide",
-        "variant": "spotlight",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:243"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "Re-runs keep what hasn't changed",
-        "summary": "Pieces with the same inputs stay as they were, and you can rewrite a single piece whenever you like.",
+        "title": "Rehearse a ship before it happens",
+        "summary": "Preview without pushing or posting anything, and with no token needed.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:251"
+      "itemId": "item:pr:github:244"
     }
   ]
 }
