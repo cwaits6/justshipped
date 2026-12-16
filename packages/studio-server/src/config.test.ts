@@ -525,3 +525,52 @@ describe("the release settings the studio sets", () => {
     expect(await readFile(join(studio.cwd, "justshipped.config.yaml"), "utf8")).toBe(YAML);
   });
 });
+
+describe("the diff settings the studio sets", () => {
+  it("saves the diff limits and the visible-text settings as plain values", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", {
+        model: {
+          diff_limits: { per_file: 2000, per_run: 50000 },
+          visible_text: { enabled: false, per_change: 3 },
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const config = (await response.json()) as {
+      model: {
+        diff_limits: Record<string, number>;
+        visible_text: { enabled: boolean; per_change: number };
+      };
+    };
+    expect(config.model.diff_limits).toEqual({ per_file: 2000, per_change: 12000, per_run: 50000 });
+    expect(config.model.visible_text).toEqual({ enabled: false, per_change: 3 });
+    const written = await readFile(file, "utf8");
+    expect(written).toContain("# Pebble's release notes");
+    expect(written).toMatch(/diff_limits:\n {4}per_file: 2000\n {4}per_run: 50000/);
+    expect(written).toMatch(/visible_text:\n {4}enabled: false\n {4}per_change: 3/);
+  });
+
+  it("refuses a limit the config does not take, and writes nothing", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    for (const model of [
+      { diff_limits: { per_file: 0 } },
+      { diff_limits: { per_change: -5 } },
+      { diff_limits: { per_run: 1.5 } },
+      { diff_limits: { per_file: "4000" } },
+      { visible_text: { per_change: 51 } },
+    ]) {
+      const response = await studio.app.request("/api/config", json("PATCH", { model }));
+      expect(response.status, JSON.stringify(model)).toBe(400);
+      const body = (await response.json()) as { issues: { path: string }[] };
+      expect(body.issues[0]?.path).toMatch(/^model\.(diff_limits|visible_text)\./);
+    }
+    expect(await readFile(file, "utf8")).toBe(YAML);
+  });
+});
