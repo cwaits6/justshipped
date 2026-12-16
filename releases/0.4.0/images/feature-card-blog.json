@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "See every step as it happens",
-    "summary": "Commands now show progress one stage at a time, and you can save a log file to look back on.",
+    "title": "See progress while it works",
+    "summary": "One clear line per stage, plus options to show more, show less or keep a log.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Progress, verbose output and a log file",
-    "item2": "init asks what to set up",
-    "item3": "Request changes and approve a whole kit from the CLI",
-    "variant": "spotlight",
+    "variant": "panel",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,43 +14,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "See every step as it happens",
-        "summary": "Commands now show progress one stage at a time, and you can save a log file to look back on.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Progress, verbose output and a log file",
-        "item2": "init asks what to set up",
-        "item3": "Request changes and approve a whole kit from the CLI",
-        "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:246"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "Setup that asks what you need",
-        "summary": "Answer a few questions about platforms, scheduler and model, and setup does the rest.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:247"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Know the cost before you run",
-        "summary": "Dry runs now stop early and show an estimate, so you can decide before you spend.",
+        "title": "See progress while it works",
+        "summary": "One clear line per stage, plus options to show more, show less or keep a log.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:243"
+      "itemId": "item:pr:github:246"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Rehearse a release without sending anything",
+        "summary": "Preview and ship locally to see what each target would do before it happens.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Rehearse preview and ship locally",
+        "item2": "Progress, verbose output and a log file",
+        "item3": "init asks what to set up",
+        "variant": "spotlight",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:244"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Setup now asks what you need",
+        "summary": "Four quick questions, or take the defaults and go.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:247"
     }
   ]
 }
