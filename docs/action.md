@@ -31,7 +31,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
 ```
 
-The snippets here are pinned to the latest release's commit, with its version as a comment; each release updates them. Pin to a commit SHA like this rather than a tag, which can be moved. By default the action installs the executable of the release it is pinned to and accepts only the checksum recorded for it in the pinned commit, so the SHA pins both the action and the executable.
+The snippets here are pinned to the latest release's commit, with its version as a comment; each release updates them. Pin to a commit SHA like this rather than a tag, which can be moved. By default the action installs the executable of the release it is pinned to and accepts only the checksum recorded for it in the pinned commit, so the SHA pins both the action and the executable. The pins are updated a few minutes after each release, so a copy of this page from that gap pins the release before; for the newest pin, read [this page on `main`](https://github.com/cwaits6/justshipped/blob/main/docs/action.md).
 
 ## Preview and ship
 

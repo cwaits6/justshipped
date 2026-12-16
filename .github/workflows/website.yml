@@ -1,6 +1,10 @@
 # Builds and deploys justshipped.codywaits.com to GitHub Pages: the landing page in website/
-# at the root, and the docs site (website/docs-app, built from docs/) under /docs.
-# Pull requests build the site to prove it still builds; only main deploys.
+# at the root, the docs site (website/docs-app, built from docs/) under /docs, and this
+# project's own changelog site under /changelog, built by `justshipped site` from the bundle zips
+# attached to its Releases.
+# Pull requests build the site to prove it still builds; only main deploys. A published release
+# deploys again once its Just Shipped run has attached the bundle zip (workflow_run).
+# A failed changelog build fails this workflow only: it runs after the release, never inside it.
 # The custom domain is set in the repository's Pages settings, so no CNAME file is needed.
 name: Website
 
@@ -11,11 +15,16 @@ on:
       - "website/**"
       - "docs/**"
       - ".github/workflows/website.yml"
+      - "justshipped.config.yaml"
   pull_request:
     paths:
       - "website/**"
       - "docs/**"
       - ".github/workflows/website.yml"
+      - "justshipped.config.yaml"
+  workflow_run:
+    workflows: [Just Shipped]
+    types: [completed]
   workflow_dispatch:
 
 permissions: {}
@@ -27,6 +36,12 @@ concurrency:
 jobs:
   build:
     name: Build
+    # After Just Shipped, only once a release's notes and bundle zip are in place. A preview run
+    # on the release PR or a failed ship skips the build.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'release' &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -52,6 +67,16 @@ jobs:
           rsync -a --exclude docs-app --exclude og --exclude README.md website/ _site/
           cp -R website/docs-app/out _site/docs
           test -f _site/index.html && test -f _site/docs/index.html
+      # Built from source, since `--from-releases` is newer than the newest release. Without
+      # `--allow-empty`, a failed lookup of the Releases fails the build instead of deploying an
+      # empty changelog over the real one.
+      - name: Build the changelog site
+        run: |
+          bun install --frozen-lockfile
+          bun run dev -- site --out _site/changelog --from-releases
+          test -f _site/changelog/index.html
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
