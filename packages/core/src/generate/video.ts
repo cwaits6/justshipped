@@ -715,11 +715,11 @@ export async function makeClips(
       input.warn(`The clip ${clip.path} has no frames, so it was not made.`);
       continue;
     }
-    try {
-      const result = await selected.plugin.compose(
+    const compose = (withFrames: VideoFrame[]) =>
+      selected.plugin.compose(
         input.ctx,
         {
-          frames,
+          frames: withFrames,
           width: sidecar.width,
           height: sidecar.height,
           fps: sidecar.fps,
@@ -728,8 +728,28 @@ export async function makeClips(
         },
         selected.settings as never,
       );
-      made[clip.path] = new Uint8Array(result.mp4);
+    const voiced = frames.some((frame) => frame.kind !== "recording" && frame.voice !== undefined);
+    try {
+      made[clip.path] = new Uint8Array((await compose(frames)).mp4);
     } catch (error) {
+      // A voice-over the tool cannot read (or an older tool that cannot mix it) costs that clip
+      // its audio only: it is made again without, and the other clips are still tried.
+      if (voiced) {
+        const silent = frames.map((frame) => {
+          if (frame.kind === "recording" || frame.voice === undefined) return frame;
+          const { voice: _voice, ...rest } = frame;
+          return rest;
+        });
+        try {
+          made[clip.path] = new Uint8Array((await compose(silent)).mp4);
+          input.warn(
+            `The clip ${clip.path} was made without its voice-over, which the video plugin could not mix: ${messageOf(error)}`,
+          );
+          continue;
+        } catch {
+          // The tool itself failed: said once below.
+        }
+      }
       // The first failure is almost always the tool itself (not installed): say it once.
       input.warn(`No clip was made: ${messageOf(error)}`);
       break;

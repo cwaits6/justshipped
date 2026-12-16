@@ -461,6 +461,50 @@ describe("makeClips", () => {
     expect(voiced?.[0]?.voice.maxMs).toBe(4500 + 4000 - 1000);
   });
 
+  it("a voice-over the plugin cannot mix costs only that clip its audio; the rest are made", async () => {
+    const { input } = planInput({
+      config: voiceConfig({ format: "wav" }),
+      voiceOver: [{ itemId: "b", path: "video/voice/b.wav", durationMs: 1200 }],
+    });
+    const plan = await planClips(input);
+    const frames = await drawFrames({
+      frames: plan.frames,
+      sidecars: plan.sidecars,
+      renderer: { plugin: fakeRenderer().plugin },
+      config: videoOn,
+      ctx,
+      warn: () => {},
+    });
+    const requests: VideoRequest[] = [];
+    const picky = defineVideoPlugin({
+      id: "ffmpeg",
+      kind: "video",
+      version: "0.0.0",
+      settings: z.object({}),
+      async compose(_ctx, req) {
+        requests.push(req);
+        if (req.frames.some((frame) => "voice" in frame && frame.voice !== undefined)) {
+          throw new Error("ffmpeg could not read the audio");
+        }
+        return { mp4: new TextEncoder().encode("mp4"), durationMs: 1 };
+      },
+    });
+    const warnings: string[] = [];
+    const made = await makeClips({
+      config: voiceConfig({ format: "wav" }),
+      clips: plan.clips,
+      sidecars: plan.sidecars,
+      pending: { ...frames, "video/voice/b.wav": wavPayload(1200) },
+      plugins: [picky],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(Object.keys(made)).toHaveLength(2);
+    expect(warnings).toHaveLength(2);
+    for (const warning of warnings) expect(warning).toMatch(/made without its voice-over/);
+  });
+
   it("a screenshot left out cuts the voice-over before it, so it never runs into the next item", async () => {
     const { input } = planInput({
       config: voiceConfig({ format: "wav" }),
