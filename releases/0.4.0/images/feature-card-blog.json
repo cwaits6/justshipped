@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Re-runs keep what hasn't changed",
-    "summary": "Unchanged pieces stay as they are, and you can rewrite a single piece whenever you want.",
+    "title": "Stop a release before anything is sent",
+    "summary": "A new readiness check halts a ship when it finds problems. It is off by default.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Keep unchanged pieces and rewrite one piece",
-    "item2": "Cleaner merged Release body and safer asset uploads",
-    "item3": "Progress, verbose output and a log file",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,43 +14,46 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Re-runs keep what hasn't changed",
-        "summary": "Unchanged pieces stay as they are, and you can rewrite a single piece whenever you want.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Keep unchanged pieces and rewrite one piece",
-        "item2": "Cleaner merged Release body and safer asset uploads",
-        "item3": "Progress, verbose output and a log file",
-        "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:251"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "Cleaner release text, safer asset uploads",
-        "summary": "Merged release text stops repeating itself, and the old asset stays until its replacement has uploaded.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:250"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Rehearse your release before it goes out",
-        "summary": "Preview and ship locally to see what each target would do, without sending anything.",
+        "title": "Stop a release before anything is sent",
+        "summary": "A new readiness check halts a ship when it finds problems. It is off by default.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:244"
+      "itemId": "item:pr:github:252"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Re-runs now keep what hasn't changed",
+        "summary": "Unchanged pieces stay as they are, and you can rewrite any single piece when you want a fresh take.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Keep unchanged pieces and rewrite one piece",
+        "item2": "Readiness gate, approve from the pull request, clearer command guide",
+        "item3": "Use the release note from the pull request",
+        "variant": "spotlight",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:251"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Your release note becomes the author's note",
+        "summary": "Write a Release note section with your change and it is used as is. Mark it none to keep the change out of the public notes.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Use the release note from the pull request",
+        "item2": "Readiness gate, approve from the pull request, clearer command guide",
+        "item3": "Keep unchanged pieces and rewrite one piece",
+        "variant": "cards",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:242"
     }
   ]
 }
