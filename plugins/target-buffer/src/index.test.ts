@@ -749,6 +749,23 @@ describe("buffer alt text, threads and review link", () => {
     ]);
   });
 
+  it("leads the thread with the single post as it is, when only the single post was edited", async () => {
+    await writeThreads();
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.2.0: edited by hand.\n");
+    const { ctx, requests, target } = harness();
+    await target.publish(ctx, { dir }, target.settings.parse({ channels: { x: "chan-x" } }));
+    const input = requests[0]?.body.variables.input as {
+      text: string;
+      metadata: { twitter: { thread: { text: string }[] } };
+    };
+    expect(input.text).toBe("Pebble 1.2.0: edited by hand.");
+    expect(input.metadata.twitter.thread.map((post) => post.text)).toEqual([
+      "Pebble 1.2.0: edited by hand.",
+      THREAD[1],
+      THREAD[2],
+    ]);
+  });
+
   it("keeps the thread on a re-run's edit, still a draft", async () => {
     await writeThreads();
     const { ctx, requests, target } = harness();

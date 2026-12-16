@@ -181,7 +181,10 @@ interface Asset {
 function threadMetadata(post: SocialPost): Record<string, unknown> | undefined {
   const network = THREAD_NETWORKS[post.channel];
   if (post.thread === undefined || network === undefined) return undefined;
-  return { [network]: { thread: post.thread.map((text) => ({ text })) } };
+  // Buffer's reference has the first entry be the post's own `text`: the single post is the
+  // one a person edits most, so it leads even when the thread file was not edited with it.
+  const texts = [post.text, ...post.thread.slice(1)];
+  return { [network]: { thread: texts.map((text) => ({ text })) } };
 }
 
 type Outcome = { id: string } | { notFound: true };
