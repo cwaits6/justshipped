@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import {
   CHANGELOG_MAX_BYTES,
   claimSettingsOf,
+  configApps,
   ExitCode,
   isRequesterPath,
   loadConfig,
@@ -968,6 +969,19 @@ export async function mcpCommand(args: readonly string[], env: McpEnv): Promise<
     };
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+  // Its tools read one bundle folder and one bundle branch, which are not kept per app yet:
+  // refuse before serving, rather than fail every tool call.
+  const apps = await configApps({
+    cwd: env.cwd,
+    ...(values.config === undefined ? {} : { path: values.config }),
+  }).catch(() => undefined);
+  if (apps !== undefined) {
+    return {
+      code: ExitCode.ConfigInvalid,
+      stdout: "",
+      stderr: `justshipped mcp: this config lists apps (${apps.join(", ")}). The MCP server runs one app per config for now: give each app a config of its own and start it with --config <file>.\n`,
+    };
+  }
 
   // Stdout is the protocol channel: anything a library logs goes to stderr instead.
   const saved = { log: console.log, info: console.info, debug: console.debug };

@@ -94,8 +94,11 @@ export function appDocument(raw: Plain, index: number): Plain {
  */
 export function bundleDirProblems(raw: Plain, cwd: string): string[] {
   const entries = rawApps(raw) ?? [];
-  const top = resolve(cwd, topBundleDir(raw));
-  const dirs = entries.map((entry) => resolve(cwd, appBundleDir(raw, entry)));
+  // Compared without case: on a case-insensitive disk (macOS, Windows) `Releases/Web` and
+  // `releases/web` are one folder.
+  const folder = (dir: string) => resolve(cwd, dir).toLowerCase();
+  const top = folder(topBundleDir(raw));
+  const dirs = entries.map((entry) => folder(appBundleDir(raw, entry)));
   const within = (inner: string, outer: string) => {
     const rel = relative(outer, inner);
     return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));

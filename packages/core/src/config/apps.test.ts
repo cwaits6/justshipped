@@ -117,6 +117,18 @@ describe("loading one app of an apps: list", () => {
     );
   });
 
+  it("refuses folders that differ only in case, one folder on a case-insensitive disk", async () => {
+    const base = "apps:\n  - id: pebble-web\n  - id: pebble-mobile\n";
+    await write(`${base}    outputs: { bundle_dir: Releases/Pebble-Web }\n`);
+    expect((await problems({ cwd, app: "pebble-web" }))[0]).toContain(
+      "apps[1].outputs.bundle_dir: the same folder as app pebble-web's",
+    );
+    await write(`${base}    outputs: { bundle_dir: RELEASES }\n`);
+    expect((await problems({ cwd, app: "pebble-web" })).join("\n")).toContain(
+      "not the top-level outputs.bundle_dir",
+    );
+  });
+
   it("refuses a config with apps when no app is picked, naming the apps", async () => {
     await write(TOP);
     expect(await problems({ cwd })).toEqual([

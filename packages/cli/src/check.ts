@@ -107,8 +107,10 @@ export async function checkCommand(
       ...(values.config === undefined ? {} : { path: values.config }),
     });
   } catch (error) {
-    // A config that cannot be read is reported by the check itself, as it always was.
     if (!(error instanceof ConfigError)) throw error;
+    // A config that cannot be read is reported by the check itself, as it always was, with or
+    // without --app: "--app needs an apps: list" would hide the real problem.
+    return (await checkOne(parsed, env)).command;
   }
   const picked = values.app ?? [];
   if (apps === undefined) {

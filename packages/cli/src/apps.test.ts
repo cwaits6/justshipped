@@ -174,6 +174,27 @@ describe("generate with an apps: list", () => {
     expect(refused.stderr).toContain("--app needs a config with an apps: list");
   });
 
+  it("reports why a config with apps: did not load, not that --app needs one", async () => {
+    // Both apps in one folder: the config does not load.
+    const broken = APPS.replace(
+      "      name: Pebble mobile\n",
+      "      name: Pebble mobile\n    outputs:\n      bundle_dir: releases/pebble-web\n",
+    );
+    const dir = await repo(broken);
+    for (const name of ["generate", "check"]) {
+      const result = await cli(
+        dir,
+        [name, "--no-ai", "--app", "pebble-web"].filter(
+          (arg) => name === "generate" || arg !== "--no-ai",
+        ),
+      );
+      expect(result.code).toBe(2);
+      expect(result.stderr).not.toContain("--app needs");
+      expect(result.stderr).toContain("one app's files could overwrite the other's");
+    }
+    expect(existsSync(join(dir, "releases"))).toBe(false);
+  });
+
   it("goes on past an app that fails, and says which one failed", async () => {
     const dir = await repo(
       APPS.replace(
@@ -381,6 +402,33 @@ describe("commands that run one app per config", () => {
   });
 });
 
+describe("mcp and init with an apps: list", () => {
+  it("mcp refuses before it serves, and says what to do", async () => {
+    const dir = await repo();
+    const result = await cli(dir, ["mcp"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(
+      "justshipped mcp: this config lists apps (pebble-web, pebble-mobile). The MCP server runs one app per config for now",
+    );
+  });
+
+  it("init leaves a config with apps as it is, and writes the shared PR template", async () => {
+    const dir = await repo();
+    const before = await readFile(join(dir, "justshipped.config.yaml"), "utf8");
+    const init = await cli(dir, ["init", "--yes", "--force"]);
+    expect(init.code).toBe(2);
+    expect(init.stderr).toContain("the config here lists apps (pebble-web, pebble-mobile)");
+    const site = await cli(dir, ["init", "--site-workflow", "--yes"]);
+    expect(site.code).toBe(2);
+    expect(site.stderr).toContain("the changelog site takes one app per config for now");
+    expect(await readFile(join(dir, "justshipped.config.yaml"), "utf8")).toBe(before);
+
+    const template = await cli(dir, ["init", "--pr-template", "--yes"]);
+    expect(template.stderr).not.toContain("lists apps");
+    expect(template.stderr).not.toContain("lists 2 apps");
+  });
+});
+
 describe("the summary of a run over apps", () => {
   it("escapes what would break a Markdown table", () => {
     expect(
@@ -390,6 +438,21 @@ describe("the summary of a run over apps", () => {
       ]),
     ).toContain(
       "| pebble-web | 1.1.0\\|x | releases/a b | ok |\n| pebble-mobile | - | - | failed (exit 4) |",
+    );
+  });
+
+  it("escapes Markdown and HTML, so a value cannot add a link, markup or emphasis", () => {
+    const table = stepSummaryTable("generate", [
+      {
+        id: "pebble-web",
+        code: 0,
+        version: "1.1.0<img src=x onerror=alert(1)>",
+        folder: "[x](https://example.com) *b* `c` _d_ ![i](j) &amp; \\",
+      },
+    ]);
+    const row = table.split("\n").find((line) => line.startsWith("| pebble-web"));
+    expect(row).toBe(
+      "| pebble-web | 1.1.0\\<img src=x onerror=alert\\(1\\)\\> | \\[x\\]\\(https://example.com\\) \\*b\\* \\`c\\` \\_d\\_ \\!\\[i\\]\\(j\\) \\&amp; \\\\ | ok |",
     );
   });
 

@@ -227,8 +227,10 @@ export async function generateCommand(
       ...(values.config === undefined ? {} : { path: values.config }),
     });
   } catch (error) {
-    // A config that cannot be read is reported by the run itself, as it always was.
     if (!(error instanceof ConfigError)) throw error;
+    // A config that cannot be read is reported by the run itself, as it always was, with or
+    // without --app: "--app needs an apps: list" would hide the real problem.
+    return (await runOne(parsed, modes, env)).command;
   }
   const picked = values.app ?? [];
   if (apps === undefined) {
@@ -380,9 +382,15 @@ function estimateTotalLine(runs: readonly AppRun[]): string {
   return `Estimated cost of the rest, for ${count}: ${formatCostRange(low, high)} (each app is held to its own cost limit)`;
 }
 
-/** A Markdown cell: one line, no pipe that would end it. */
+/**
+ * A Markdown cell: one line, with every character that Markdown or HTML reads as markup
+ * (a pipe that would end the cell, `<`, `[`, `*`, `` ` ``, ...) escaped to stand for itself.
+ */
 function cell(text: string): string {
-  return printable(text).replace(/\s+/g, " ").replaceAll("|", "\\|").trim();
+  return printable(text)
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\\`*_{}[\]()<>#!|~&]/g, "\\$&");
 }
 
 /** One row of the step summary of a run over apps. */
