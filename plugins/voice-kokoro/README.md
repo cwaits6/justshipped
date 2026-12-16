@@ -10,7 +10,7 @@ Run this on your own machine, or on a host you control:
 docker run --rm -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
 ```
 
-The project's README advises pinning a release tag rather than `:latest`, and covers its other images and options. The server answers on `http://localhost:8880`, which is this plugin's default. The `127.0.0.1:` part keeps the port off the network: the server has no key by default, so anyone who can reach it can use it. For a server on another host, publish the port only on an interface you choose, put a proxy with a token and `https` in front of it, and set `base_url` and `api_key_env` to match.
+The project's README advises pinning a release tag rather than `:latest`, and covers its other images and options. The server answers on `http://localhost:8880`, which is this plugin's default. The `127.0.0.1:` part keeps the port off the network: the server has no key by default, so anyone who can reach it can use it. This needs Docker Engine 28.0.0 or later: earlier versions let other hosts on the same local network reach a port published on `127.0.0.1`. For a server on another host, publish the port only on an interface you choose, put a proxy with a token and `https` in front of it, and set `base_url` and `api_key_env` to match.
 
 ## Config
 
