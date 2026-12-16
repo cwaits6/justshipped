@@ -638,6 +638,25 @@ describe("images-no-public-address", () => {
         }),
       );
       expect(await gaps(["buffer"])).toEqual([]);
+      // With no Release target that uploads at all, recorded addresses are still handed over.
+      for (const targets of [
+        [buffer],
+        [{ plugin: "github-release", image_assets: false }, buffer],
+      ]) {
+        const none = pebble({ public: "release" }, targets);
+        const found = async (at: string) =>
+          (
+            await checkReadiness({
+              dir: at,
+              bundle: withImage(),
+              config: none,
+              plugins: [],
+              env: () => undefined,
+            })
+          ).filter((finding) => finding.id === "images-no-public-address");
+        expect(await found(dir)).toEqual([]);
+        expect(await found(join(dir, "nothing-recorded"))).toHaveLength(1);
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

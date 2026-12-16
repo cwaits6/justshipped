@@ -417,10 +417,10 @@ export interface ImageAddressGap {
  * `release` with no forge Release target configured to upload them (one whose own entry says
  * `image_assets: false` uploads none). Reads the config only.
  *
- * With `run.targetIds` (`publish --to`), under `release` only the chosen Release targets
- * upload this run: when none of them does, the addresses an earlier run recorded
- * (`run.recorded`) are what the drafts get, and with none recorded each chosen target that
- * takes addresses is a gap.
+ * Under `release`, with `run.targetIds` (`publish --to`) only the chosen Release targets
+ * upload this run. When none of them does, the addresses an earlier run recorded in
+ * `published.json` (`run.recorded`) are what `publish` hands the drafts, as it does whatever
+ * Release target is configured, so then there is no gap.
  */
 export function imageAddressGaps(
   config: Config,
@@ -446,7 +446,8 @@ export function imageAddressGaps(
       !run.targetIds?.length || run.targetIds.includes(target.id ?? target.plugin);
     if (uploading.some(chosen)) return [];
     notChosen = uploading.length > 0;
-    if (notChosen && run.recorded) return [];
+    // `publish` hands a target the addresses an earlier run recorded, whatever is configured.
+    if (run.recorded) return [];
     turnedOff = !notChosen && forges.length > 0;
     reason = notChosen
       ? `${IMAGES_PUBLIC_SETTING} is release but this run sends to no forge Release target that uploads them, and no earlier run recorded their addresses`

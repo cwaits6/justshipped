@@ -629,9 +629,11 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     imageGaps: imageAddressGaps(
       config,
       options.plugins.filter((plugin) => plugin.kind === "target"),
-      options.targetIds?.length
-        ? { targetIds: options.targetIds, recorded: await recordedImageAddresses(options.dir) }
-        : {},
+      {
+        ...(options.targetIds?.length ? { targetIds: options.targetIds } : {}),
+        recorded:
+          config.outputs.images.public === "release" && (await recordedImageAddresses(options.dir)),
+      },
     ).filter((gap) => selected(gap.target)),
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
