@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Preview now works out your next version",
-    "summary": "No version given and none detected? Preview works it out for you and says so in its output and comment.",
+    "title": "Start releases in the studio",
+    "summary": "A New release button checks the version and shows an estimated cost first when a model is set.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Preview works out the next version",
-    "item2": "Changelog file and fastlane targets",
-    "item3": "Search and filter on the changelog site",
+    "item1": "Start releases in the studio, manage changes and images from the CLI",
+    "item2": "Preview works out the next version",
+    "item3": "Changelog file and fastlane targets",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,41 +19,38 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Preview now works out your next version",
-        "summary": "No version given and none detected? Preview works it out for you and says so in its output and comment.",
+        "title": "Start releases in the studio",
+        "summary": "A New release button checks the version and shows an estimated cost first when a model is set.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Preview works out the next version",
-        "item2": "Changelog file and fastlane targets",
-        "item3": "Search and filter on the changelog site",
+        "item1": "Start releases in the studio, manage changes and images from the CLI",
+        "item2": "Preview works out the next version",
+        "item3": "Changelog file and fastlane targets",
         "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:254"
+      "itemId": "item:pr:github:256"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Search and filter the changelog site",
-        "summary": "Index pages now have a search box and filters for area, version and month. On by default.",
+        "title": "See the cost before a run",
+        "summary": "A dry run now stops early and prints a token and cost estimate, with no model call for the write steps.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "panel",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:253"
+      "itemId": "item:pr:github:243"
     },
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Stop a ship with findings before it sends",
-        "summary": "The new readiness gate halts a ship that has findings before anything goes out. It is off by default.",
+        "title": "A readiness gate stops a ship with findings",
+        "summary": "It stops before anything is sent. The default is off.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Readiness gate, approve from the pull request, clearer command guide",
-        "item2": "Preview works out the next version",
-        "item3": "Changelog file and fastlane targets",
-        "variant": "list",
+        "variant": "poster",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:252"
