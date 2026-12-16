@@ -15,6 +15,7 @@ import { editedFileGaps, gapSentence } from "../generate/edited";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
 import { isMisplaced, nestedSentence, nestedSettings } from "../generate/target-settings";
+import { rulesWrittenFiles } from "../generate/unchanged";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import {
@@ -285,8 +286,9 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   const { bundle, config, files, approved } = input;
   const findings: Finding[] = [];
 
-  // Files the rules wrote although a model was set up: its call failed and the fallback was on.
-  const byRules = bundle.model?.rulesWritten ?? [];
+  // Files the rules wrote although a model was set up: a call failed and the fallback was on,
+  // or the token cap was reached. A file a person edited since is theirs, not the rules'.
+  const byRules = bundle.model === null ? [] : rulesWrittenFiles(bundle);
   if (byRules.length > 0) {
     // The preview comment shows this message and is public: a file under `internal/` is
     // counted, never named.
@@ -297,8 +299,8 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
     findings.push({
       id: "written-without-model",
       severity: "warning",
-      message: `${count(byRules.length, "file was", "files were")} written by rules, not by the model, because the model call failed${list}.`,
-      where: "Run `justshipped generate` again once the model works",
+      message: `${count(byRules.length, "file was", "files were")} written by rules, not by the model, because a model call failed or the token cap was reached${list}.`,
+      where: "Run `justshipped generate --retry-fallbacks` once the model works",
     });
   }
 

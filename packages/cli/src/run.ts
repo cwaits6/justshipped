@@ -20,6 +20,7 @@ import { publishCommand } from "./publish";
 import { pullCommand } from "./pull";
 import { renderCommand } from "./render";
 import { reviewCommand } from "./review";
+import { rewriteCommand } from "./rewrite";
 import { roundupCommand } from "./roundup";
 import { siteCommand } from "./site";
 import { studioCommand } from "./studio";
@@ -36,6 +37,7 @@ const COMMANDS = [
   ["brand", "Find the app's logo, colors and fonts in the repo"],
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
+  ["rewrite <piece>...", "Write one or more pieces again, leaving the rest as they are"],
   ["roundup", "Combine a month or quarter of releases into one kit"],
   ["site", "Build a static changelog site and the What's new widget"],
   ["studio", "Open the local web app to refine a bundle"],
@@ -66,6 +68,7 @@ const BUILT: Partial<
 > = {
   generate: generateCommand,
   render: renderCommand,
+  rewrite: rewriteCommand,
   roundup: roundupCommand,
   site: siteCommand,
   studio: studioCommand,

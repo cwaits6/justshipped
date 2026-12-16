@@ -23,6 +23,7 @@ import {
   type NameRules,
   replacedNamesIn,
 } from "./check";
+import { fingerprint } from "./fingerprint";
 import { holdsPhrase } from "./phrases";
 import {
   CHANGE_BODY_CAP,
@@ -32,7 +33,7 @@ import {
   type Voice,
   voiceSection,
 } from "./prompts";
-import { MAX_REWRITES } from "./write";
+import { MAX_REWRITES, type WrittenBy } from "./write";
 
 export const DEVELOPER_NOTES = "developer.md";
 export { SUPPORT_MEMO };
@@ -57,6 +58,8 @@ export interface VersionsInput {
   model: string;
   /** How a version is checked against the items a person renamed (from the write stage). */
   nameRules?: NameRules | undefined;
+  /** As the write stage's `keep`: the earlier text to keep instead of a call, by path and fingerprint. */
+  keep?: ((path: string, fingerprint: string) => Promise<string | undefined>) | undefined;
 }
 
 export interface VersionsResult {
@@ -65,6 +68,12 @@ export interface VersionsResult {
   warnings: string[];
   /** The versions written by rules because a model call failed (not for the token cap). */
   byRules: string[];
+  /** As the write stage's: who wrote each version this run wrote, not the kept ones. */
+  writtenBy: Record<string, WrittenBy>;
+  /** The fingerprint of each version the model wrote this run. */
+  fingerprints: Record<string, string>;
+  /** The versions `keep` answered for. */
+  kept: string[];
 }
 
 /** One change as a version's prompt sees it. */
@@ -383,7 +392,11 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
   const texts: Record<string, string> = {};
   const warnings: string[] = [];
   const byRules: string[] = [];
-  if (!support.enabled && !developer.enabled) return { texts, warnings, byRules };
+  const writtenBy: Record<string, WrittenBy> = {};
+  const fingerprints: Record<string, string> = {};
+  const kept: string[] = [];
+  const result = () => ({ texts, warnings, byRules, writtenBy, fingerprints, kept });
+  if (!support.enabled && !developer.enabled) return result();
 
   const voice: Voice = {
     audience: undefined,
@@ -415,9 +428,18 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     prompt: string,
     rules: CheckRules,
   ): Promise<string | null> => {
+    const print = fingerprint({ path, system, prompt, rules, model: input.model });
+    if (input.session !== undefined && input.keep !== undefined) {
+      const before = await input.keep(path, print);
+      if (before !== undefined) {
+        kept.push(path);
+        return before;
+      }
+    }
     const session = failed ? undefined : input.session?.();
     if (session === undefined) {
       if (modelFailed) byRules.push(path);
+      writtenBy[path] = "rules";
       return null;
     }
     const ask = async (stage: "write" | "rewrite", text: string): Promise<string> => {
@@ -438,6 +460,7 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     } catch (error) {
       if (!isModelFailure(error)) throw error;
       // Counted for an estimate, not failed: the next version is still asked for.
+      writtenBy[path] = "rules";
       if (error instanceof EstimateOnlyError) return null;
       failed = true;
       modelFailed = !(error instanceof BudgetExhaustedError);
@@ -468,6 +491,8 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
         `${path} was kept with problems the checker found: ${violations.map((v) => v.message).join(" ")}`,
       );
     }
+    writtenBy[path] = "ai";
+    fingerprints[path] = print;
     return text;
   };
 
@@ -517,5 +542,5 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
         ),
       )) ?? renderDeveloperFallback(data);
   }
-  return { texts, warnings, byRules };
+  return result();
 }

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { buildSite, KEY_ENV } from "@justshipped/core";
 import {
   buildFixtureRepo,
+  type FakeModel,
   type FakeReply,
   type FixtureRepo,
   fakeModel,
@@ -41,6 +42,7 @@ const TOOLS = [
   "review",
   "review_approve",
   "review_request_changes",
+  "rewrite",
   "status",
   "studio",
   "write_file",
@@ -312,6 +314,36 @@ describe("justshipped mcp", () => {
     expect(dataOf<{ text: string }>(await call("read_file", { path: "changelog.md" })).text).toBe(
       text,
     );
+  });
+
+  it("rewrites one named piece with an instruction and leaves the rest alone", async () => {
+    const model = env.models?.[0] as FakeModel;
+    const { version } = dataOf<{ releases: { version: string }[] }>(await call("list_releases"))
+      .releases[0] as { version: string };
+    const dir = join(repo.dir, "releases", version);
+    const changelog = await readFile(join(dir, "changelog.md"), "utf8");
+    const from = model.calls.length;
+    const instruction = "Lead with the habit streaks";
+    const result = await call("rewrite", { pieces: ["social/x.md"], instruction });
+    expect(result.isError).toBeFalsy();
+    expect(dataOf<{ rewritten: string[] }>(result).rewritten).toEqual(["social/x.md"]);
+    const asked = model.calls.slice(from);
+    const piece = asked.find((request) => request.prompt.startsWith("Output: social post for x"));
+    expect(piece?.prompt.split(instruction)).toHaveLength(2);
+    expect(block<{ rules: string[] }>(piece?.prompt ?? "", "voice").rules).toContain(instruction);
+    expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(changelog);
+    const release = JSON.parse(await readFile(join(dir, "release.json"), "utf8")) as {
+      overrides: { target?: string; by?: string }[];
+    };
+    expect(release.overrides).toContainEqual(
+      expect.objectContaining({ target: "social/x.md", by: "model" }),
+    );
+
+    const refused = await call("rewrite", { pieces: ["../outside.md"] });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain("That is not a path inside the bundle.");
+    const unknown = await call("rewrite", { pieces: ["changelog.md#3"] });
+    expect(unknown.isError).toBe(true);
   });
 
   it("lists and reads the changelog as read-only resources, wrapped as data", async () => {
