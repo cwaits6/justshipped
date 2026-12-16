@@ -467,8 +467,21 @@ export async function writeTreeFiles(options: {
     await writeFile(target, bytes);
     files.push(rel);
   }
+  // A sidecar whose audio the branch does not hold (left off when pushed, or refused above) must
+  // not be paired with older local audio of the same name.
+  const written = new Set(files);
+  for (const rel of files) {
+    const match = VOICE_SIDECAR.exec(rel);
+    if (match === null) continue;
+    for (const ext of ["mp3", "wav"]) {
+      const audio = `${match[1]}.${ext}`;
+      if (!written.has(audio)) await dropLocal(dir, audio);
+    }
+  }
   return files;
 }
+
+const VOICE_SIDECAR = /^(video\/voice\/[a-z0-9][a-z0-9-]{0,63})\.json$/;
 
 /**
  * Removes a voice-over left by an earlier run where the branch's was not used: its sidecar is

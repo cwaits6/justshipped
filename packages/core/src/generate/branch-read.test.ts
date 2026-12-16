@@ -147,6 +147,8 @@ describe("restoreBundleBranch", () => {
     const big = new Uint8Array(MAX_BRANCH_VOICE_BYTES + 1);
     big.set(audio.subarray(0, 12));
     await writeFile(join(voices, "pr-3.wav"), big);
+    // A sidecar whose audio was left off the branch when it was pushed.
+    await writeFile(join(voices, "pr-4.json"), '{ "text": "Streaks" }\n');
     await push(["add", "--all"]);
     await push(["commit", "--quiet", "-m", "chore(release): preview 1.3.1"]);
     await push(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]);
@@ -155,6 +157,8 @@ describe("restoreBundleBranch", () => {
     // An earlier run's audio for a voice-over the branch's copy of is not used goes too.
     await mkdir(join(dir, "video", "voice"), { recursive: true });
     await writeFile(join(dir, "video", "voice", "pr-3.wav"), audio);
+    await writeFile(join(dir, "video", "voice", "pr-4.wav"), audio);
+    await writeFile(join(dir, "video", "voice", "pr-4.mp3"), audio);
     const warnings: string[] = [];
     const restored = await restoreBundleBranch({
       git,
@@ -166,12 +170,15 @@ describe("restoreBundleBranch", () => {
       "release.json",
       "video/voice/pr-1.json",
       "video/voice/pr-1.wav",
+      "video/voice/pr-4.json",
     ]);
     expect(new Uint8Array(await readFile(join(dir, "video", "voice", "pr-1.wav")))).toEqual(audio);
     expect(warnings).toHaveLength(2);
     expect(warnings.join("\n")).toContain("pr-2.mp3");
     expect(warnings.join("\n")).toContain("pr-3.wav");
     expect(existsSync(join(dir, "video", "voice", "pr-3.wav"))).toBe(false);
+    expect(existsSync(join(dir, "video", "voice", "pr-4.wav"))).toBe(false);
+    expect(existsSync(join(dir, "video", "voice", "pr-4.mp3"))).toBe(false);
   });
 
   it("never writes a picture through a linked folder", async () => {
