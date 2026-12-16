@@ -251,6 +251,12 @@ export interface GenerateOptions {
   /** Loads a voice plugin `outputs.video.voice_over` names that is not first-party. */
   loadVoice?: LoadVoicePlugin | undefined;
   /**
+   * Never ask the voice plugin for a voice-over: only those already in the bundle are used, and
+   * an item without one goes silent (one warning). `ship` generates this way when there is no
+   * bundle branch, as it never calls a voice plugin.
+   */
+  voiceOverReuseOnly?: boolean | undefined;
+  /**
    * Told of each stage as it starts, of every model call, and of the quiet lines plugins log.
    * The run itself prints nothing.
    */
@@ -1335,6 +1341,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
           ctx,
           dryRun: options.dryRun,
           estimating: state.estimating,
+          reuseOnly: options.voiceOverReuseOnly,
           warn: options.warn,
         });
   Object.assign(files, voice?.files ?? {});

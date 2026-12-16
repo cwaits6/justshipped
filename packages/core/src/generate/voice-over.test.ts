@@ -433,6 +433,34 @@ describe("makeVoiceOver", () => {
     expect(resettled.calls).toHaveLength(2);
   });
 
+  it("reuse only (ship): never calls the plugin, uses what the bundle has, and counts nothing", async () => {
+    const first = await makeVoiceOver(input({ plugins: [fakeVoice()] }).input);
+    await mkdir(join(dir, "video", "voice"), { recursive: true });
+    for (const path of Object.keys(first.files).filter((name) => name.includes("pr-1"))) {
+      await writeFile(join(dir, path), first.files[path] ?? "");
+    }
+    const voice = fakeVoice({ usdPerCharacter: 1 });
+    const { input: given, warnings } = input({ plugins: [voice], reuseOnly: true });
+    const made = await makeVoiceOver(given);
+    expect(voice.calls).toEqual([]);
+    expect(made.made).toBe(0);
+    expect(made.sent).toEqual({ items: 0, characters: 0 });
+    expect(made.costUsd).toBe(0);
+    expect(made.voiceOvers.map((over) => over.itemId)).toEqual(["pr-1"]);
+    expect(warnings).toEqual([expect.stringContaining("1 item has no voice-over in the bundle")]);
+    // The estimate pass of a run with a model counts nothing either.
+    const estimate = await makeVoiceOver(
+      input({
+        plugins: [voice],
+        reuseOnly: true,
+        estimating: true,
+        items: [item("pr-1", ""), item("pr-2", "")],
+      }).input,
+    );
+    expect(estimate.sent).toEqual({ items: 0, characters: 0 });
+    expect(voice.calls).toEqual([]);
+  });
+
   it("never reads a voice-over through a link", async () => {
     const first = await makeVoiceOver(input({ plugins: [fakeVoice()] }).input);
     const outside = await mkdtemp(join(tmpdir(), "justshipped-voice-outside-"));

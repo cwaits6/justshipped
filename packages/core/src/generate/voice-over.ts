@@ -202,6 +202,11 @@ export interface MakeVoiceOverInput {
    * writes, and no earlier voice-over stands in for it.
    */
   estimating?: boolean | undefined;
+  /**
+   * Nothing is sent and nothing counted: only voice-overs already made are used, and the items
+   * left without one are told of in one warning. `ship` generates this way.
+   */
+  reuseOnly?: boolean | undefined;
   warn: (message: string) => void;
 }
 
@@ -255,14 +260,18 @@ export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoic
   const shown = input.items.filter((item) => input.segments.has(item.id));
   const paths = voicePaths(shown, format);
   const settingsPrint = settingsFingerprint(selected.settings);
+  const reuseOnly = input.reuseOnly === true;
   let stopped = false;
+  let unmade = 0;
   for (const item of shown) {
     const where = paths.get(item.id);
     if (where === undefined || !mayBeSent(item, changes)) continue;
     const most = charactersFor(input.config, input.segments.get(item.id) ?? 0);
     if (input.estimating === true && item.summary.trim() === "") {
-      result.sent.items++;
-      result.sent.characters += most;
+      if (!reuseOnly) {
+        result.sent.items++;
+        result.sent.characters += most;
+      }
       continue;
     }
     // A rules-only run writes no summary: then the item's title is read.
@@ -285,6 +294,10 @@ export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoic
         path: where.audio,
         durationMs: earlier.sidecar.durationMs,
       });
+      continue;
+    }
+    if (reuseOnly) {
+      unmade++;
       continue;
     }
     if (stopped) continue;
@@ -314,10 +327,21 @@ export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoic
       );
     }
   }
-  // A plugin's price that throws is no price: the audio already made is still written.
+  if (unmade > 0) {
+    input.warn(
+      `${unmade} ${unmade === 1 ? "item has" : "items have"} no voice-over in the bundle, and this run never asks the voice plugin for one, so the clips go without ${unmade === 1 ? "it" : "them"}. Run preview or generate before ship to make them.`,
+    );
+  }
+  // A plugin's price that throws is no price: the audio already made is still written. Nothing
+  // sent costs nothing.
   let price: unknown;
   try {
-    price = selected.plugin.estimateUsd?.(result.sent.characters, selected.settings as never);
+    price =
+      selected.plugin.estimateUsd === undefined
+        ? undefined
+        : result.sent.characters === 0
+          ? 0
+          : selected.plugin.estimateUsd(result.sent.characters, selected.settings as never);
   } catch {
     price = undefined;
   }

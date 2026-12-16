@@ -196,6 +196,8 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       to: tag !== undefined && (await tagExists(git, tag)) ? tag : undefined,
       dryRun: false,
       fresh: false,
+      // `ship` never calls a voice plugin: only voice-overs already in the folder are mixed.
+      voiceOverReuseOnly: true,
     });
     ({ dir, bundle } = made);
     if (made.range.mode === "untagged") {
