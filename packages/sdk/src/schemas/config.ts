@@ -161,6 +161,29 @@ export const ModelConfig = z.object({
     }),
     {},
   ),
+  /**
+   * The `visible` list: words a user sees that a change's diff added (UI strings, routes,
+   * setting names), pulled by rules and put in the item-writing prompt as data. Read only when
+   * `send_diffs` is on, and its bytes count against `diff_limits`.
+   */
+  visible_text: z.prefault(
+    z.object({
+      enabled: z
+        .boolean()
+        .default(true)
+        .describe(
+          "With send_diffs on, pull the words a user sees (UI strings, routes, setting names) out of each change's diff and give them to the item-writing prompt as data. Default true; does nothing while send_diffs is off.",
+        ),
+      per_change: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .default(8)
+        .describe("The most visible-text entries kept for one change (1 to 50, default 8)."),
+    }),
+    {},
+  ),
   exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
   /** Per-run token cap. Over the cap, remaining work falls back to rules. */
   max_tokens: z.number().int().positive().optional(),

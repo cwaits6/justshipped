@@ -3,6 +3,7 @@ import type { Change, Config, Item, Override } from "@justshipped/sdk";
 import { z } from "zod";
 import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
+import type { PromptDiffs } from "../ai/diffs";
 import {
   BudgetExhaustedError,
   EstimateOnlyError,
@@ -127,6 +128,11 @@ export interface WriteInput {
    * model's earlier text is kept rather than replaced by the rules'.
    */
   keep?: ((path: string, fingerprint: string) => Promise<string | undefined>) | undefined;
+  /**
+   * The run's diffs, only when `model.send_diffs` and `model.visible_text` are both on: each
+   * shown change's `visible` list goes in the item-writing prompt. The diff text never does.
+   */
+  visible?: PromptDiffs | undefined;
   /** The same for an item's title and summary, by item id. */
   keepItem?:
     | ((id: string, fingerprint: string) => { title: string; summary: string } | undefined)
@@ -327,7 +333,14 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       ...(person?.summary === undefined ? {} : { summary: person.summary, fixedSummary: true }),
       kind: item.kind,
       importance: item.importance,
-      changes: shown.map((change) => ({ title: change.title, body: change.body })),
+      changes: shown.map((change) => {
+        const visible = input.visible?.visibleFor(change);
+        return {
+          title: change.title,
+          body: change.body,
+          ...(visible === undefined ? {} : { visible }),
+        };
+      }),
       ...(impact === undefined ? {} : { impact }),
       ...(start === undefined ? {} : { authorNotes: start.notes }),
     });

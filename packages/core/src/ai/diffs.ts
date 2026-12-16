@@ -4,12 +4,15 @@ import picomatch from "picomatch";
 import { COVERED_BY_PR_RULE } from "../collect/link";
 import type { GitRunner } from "../flow";
 import { BudgetExhaustedError } from "./errors";
+import { type VisibleEntry, visibleText } from "./visible";
 
 /**
  * Diffs for `model.send_diffs`: the changed lines of each change, read from the local
  * repository, filtered, capped, and handed to the classify and group prompts only. A diff is
  * never put on a change, so it can reach neither the write stage nor `release.json`; the bundle
- * records only whether one was sent and its size (`DiffRecord`).
+ * records only whether one was sent and its size (`DiffRecord`). With `model.visible_text` on,
+ * each diff also yields a short `visible` list (`visible.ts`) for the item-writing prompt, read
+ * from the hunks the diff sent and counted against the same caps.
  */
 
 /** The diff text of one change, as a prompt carries it. */
@@ -117,10 +120,25 @@ function hidesCommit(change: CollectedChange | Change): boolean {
  */
 export class PromptDiffs {
   readonly #diffs: ReadonlyMap<string, ChangeDiff>;
+  readonly #visible: ReadonlyMap<string, readonly VisibleEntry[]>;
   readonly #sent = new Set<string>();
 
-  constructor(diffs: ReadonlyMap<string, ChangeDiff>) {
+  constructor(
+    diffs: ReadonlyMap<string, ChangeDiff>,
+    visible: ReadonlyMap<string, readonly VisibleEntry[]> = new Map(),
+  ) {
     this.#diffs = diffs;
+    this.#visible = visible;
+  }
+
+  /**
+   * The `visible` list to put in the item-writing prompt for `change`, if its diff yielded one.
+   * Checked on the change as the prompt sees it, so a change the model made security never
+   * answers.
+   */
+  visibleFor(change: CollectedChange | Change): readonly VisibleEntry[] | undefined {
+    if (withholdsDiff(change)) return undefined;
+    return this.#visible.get(change.id);
   }
 
   /** The diff text to put in a prompt for `change`, if it has one it may send. */
@@ -327,6 +345,14 @@ export function formatDiff(
   files: readonly ChangeFile[],
   limits: { perFile: number; room: number },
 ): ChangeDiff | undefined {
+  return formatDiffSent(files, limits)?.diff;
+}
+
+/** `formatDiff`, with the files and hunks its text holds, in the order it holds them. */
+function formatDiffSent(
+  files: readonly ChangeFile[],
+  limits: { perFile: number; room: number },
+): { diff: ChangeDiff; sent: ChangeFile[] } | undefined {
   if (files.length === 0) return undefined;
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const additions = sorted.reduce((sum, file) => sum + file.additions, 0);
@@ -341,6 +367,7 @@ export function formatDiff(
   if (byteLength(text) > usable) return undefined;
   let cut = false;
   let left = 0;
+  const sent: ChangeFile[] = [];
   for (const file of sorted) {
     const room = Math.min(limits.perFile, usable - byteLength(text) - 1);
     const section = fileSection(file, room);
@@ -351,9 +378,10 @@ export function formatDiff(
     }
     text += `\n${section.text}`;
     cut ||= section.cut;
+    sent.push({ ...file, hunks: file.hunks.slice(0, section.hunks) });
   }
   if (left > 0) text += `\n[cut: ${left} more file(s) not sent]`;
-  return { text, bytes: byteLength(text), cut };
+  return { diff: { text, bytes: byteLength(text), cut }, sent };
 }
 
 function note(file: ChangeFile): string {
@@ -366,7 +394,10 @@ function note(file: ChangeFile): string {
  * One file's section within `cap` bytes: whole hunks only, with a marker when some are left
  * out. `undefined` when not even its first hunk fits.
  */
-function fileSection(file: ChangeFile, cap: number): { text: string; cut: boolean } | undefined {
+function fileSection(
+  file: ChangeFile,
+  cap: number,
+): { text: string; cut: boolean; hunks: number } | undefined {
   let text = `--- ${file.path}`;
   let sent = 0;
   for (const [index, hunk] of file.hunks.entries()) {
@@ -378,8 +409,8 @@ function fileSection(file: ChangeFile, cap: number): { text: string; cut: boolea
   }
   if (sent === 0) return undefined;
   const missing = file.hunks.length - sent;
-  if (missing === 0) return { text, cut: false };
-  return { text: `${text}\n[cut: ${missing} more hunk(s) not sent]`, cut: true };
+  if (missing === 0) return { text, cut: false, hunks: sent };
+  return { text: `${text}\n[cut: ${missing} more hunk(s) not sent]`, cut: true, hunks: sent };
 }
 
 export interface ReadDiffsOptions {
@@ -440,6 +471,8 @@ export async function readDiffs(
   };
 
   const diffs = new Map<string, ChangeDiff>();
+  const visible = new Map<string, readonly VisibleEntry[]>();
+  const visibleMax = config.model.visible_text.enabled ? config.model.visible_text.per_change : 0;
   let runLeft = limits.perRun;
   let skipped = 0;
   for (const change of changes) {
@@ -473,13 +506,19 @@ export async function readDiffs(
     }
     if (byPath.size === 0) continue;
     const room = Math.min(limits.perChange, runLeft);
-    const diff = formatDiff([...byPath.values()], { perFile: limits.perFile, room });
-    if (diff === undefined) {
+    const formatted = formatDiffSent([...byPath.values()], { perFile: limits.perFile, room });
+    if (formatted === undefined) {
       skipped++;
       continue;
     }
+    const { diff, sent } = formatted;
     diffs.set(change.id, diff);
-    runLeft -= diff.bytes;
+    // The list is read only from the hunks the diff sent, and its bytes come out of the same
+    // per_change and per_run room as the diff: entries that do not fit are dropped.
+    const list =
+      visibleMax > 0 ? fitVisible(visibleText(sent, { max: visibleMax }), room - diff.bytes) : [];
+    if (list.length > 0) visible.set(change.id, list);
+    runLeft -= diff.bytes + visibleBytes(list);
   }
   if (unreadable > 0) {
     warn(`git could not show ${unreadable} commit(s); their changes were sent without a diff.`);
@@ -489,5 +528,17 @@ export async function readDiffs(
       `${skipped} change(s) were sent without a diff: it did not fit model.diff_limits (per_change or per_run).`,
     );
   }
-  return new PromptDiffs(diffs);
+  return new PromptDiffs(diffs, visible);
+}
+
+/** What a `visible` list counts against the caps: the UTF-8 bytes of its JSON, 0 when empty. */
+export function visibleBytes(list: readonly VisibleEntry[]): number {
+  return list.length === 0 ? 0 : byteLength(JSON.stringify(list));
+}
+
+/** The first entries of `list` whose bytes fit in `room`. */
+export function fitVisible(list: readonly VisibleEntry[], room: number): VisibleEntry[] {
+  const kept = [...list];
+  while (kept.length > 0 && visibleBytes(kept) > room) kept.pop();
+  return kept;
 }
