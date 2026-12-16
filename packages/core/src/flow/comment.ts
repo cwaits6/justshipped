@@ -136,6 +136,11 @@ export interface PreviewGates {
   approveReview?: "off" | "all" | "named" | undefined;
   /** The ids of the pieces to approve (those that follow no other), for a ready command. */
   pieces?: readonly string[] | undefined;
+  /**
+   * `review.pull_request.require_revision`: only a line that names the revision approves, so
+   * a review without one is not offered.
+   */
+  requireRevision?: boolean | undefined;
 }
 
 /** What `review.studio_command.run` may be: plain words, so it is safe in a code span. */
@@ -486,24 +491,29 @@ function blockAdvice(errors: number, warnings: number, gates?: PreviewGates): st
  * piece, so it can be copied as it is.
  */
 function approveLine(gates?: PreviewGates, revision?: string): string {
-  const at = revision === undefined ? "" : ` rev=${shortRevision(revision)}`;
+  const required = gates?.requireRevision === true;
+  // A rehearsal knows no revision: with one required, the line still shows where it goes.
+  const at =
+    revision === undefined ? (required ? " rev=<sha>" : "") : ` rev=${shortRevision(revision)}`;
   const pieces = (gates?.pieces ?? []).filter((id) => COMMAND_PIECE.test(id));
   const every =
-    at !== "" && pieces.length > 0 && pieces.length <= COMMAND_PIECES_MAX
+    revision !== undefined && pieces.length > 0 && pieces.length <= COMMAND_PIECES_MAX
       ? ` (every piece: \`/justshipped approve ${pieces.join(" ")}${at}\`)`
       : "";
   const ways = [
     gates?.approveComment ? `comment \`/justshipped approve <piece>...${at}\`${every}` : "",
-    gates?.approveReview === "all"
+    gates?.approveReview === "all" && !required
       ? `approve the pull request (every piece, or the pieces a \`/justshipped approve <piece>...${at}\` line in the review names)`
-      : gates?.approveReview === "named"
+      : gates?.approveReview === "named" || gates?.approveReview === "all"
         ? `approve the pull request with a \`/justshipped approve <piece>...${at}\` line in the review`
         : "",
   ].filter(Boolean);
   if (ways.length === 0) return "";
   const held =
-    at === ""
-      ? ""
+    revision === undefined
+      ? required
+        ? " The line has to name the bundle revision (`rev=<sha>`) the preview comment shows."
+        : ""
       : ` \`${at.trim()}\` names the bundle revision shown here: an approval counts for this text only.`;
   return ` To approve pieces here, ${ways.join(", or ")}; it needs write access to the repository.${held}`;
 }

@@ -741,4 +741,31 @@ describe("the bundle revision a preview comment announces", () => {
     });
     expect(rehearsal).toContain("comment `/justshipped approve <piece>...`;");
   });
+
+  it("offers no review without a revision when require_revision is on", () => {
+    const optional = renderPreviewComment(bundle, {
+      ...options,
+      revision: sha,
+      findings: [],
+      gates: { approveReview: "all", pieces: ["changelog"] },
+    });
+    expect(optional).toContain("approve the pull request (every piece, or the pieces a");
+    const required = renderPreviewComment(bundle, {
+      ...options,
+      revision: sha,
+      findings: [],
+      gates: { approveReview: "all", requireRevision: true, pieces: ["changelog"] },
+    });
+    expect(required).not.toContain("every piece, or the pieces");
+    expect(required).toContain(
+      "approve the pull request with a `/justshipped approve <piece>... rev=1a2b3c4` line in the review",
+    );
+    const rehearsal = renderPreviewComment(bundle, {
+      ...options,
+      findings: [],
+      gates: { approveComment: true, requireRevision: true, pieces: ["changelog"] },
+    });
+    expect(rehearsal).toContain("comment `/justshipped approve <piece>... rev=<sha>`");
+    expect(rehearsal).toContain("has to name the bundle revision");
+  });
 });

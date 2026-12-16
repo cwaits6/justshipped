@@ -246,6 +246,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
         : {}),
       approveComment: config.review.pull_request.comment,
       approveReview: config.review.pull_request.review,
+      requireRevision: config.review.pull_request.require_revision,
       pieces: reviewPieces(generated.bundle.outputs, generated.bundle.translations, {
         feed: config.review.feed_approval,
       })
