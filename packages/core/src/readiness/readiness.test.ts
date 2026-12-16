@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { parsePublished, recordedImageUrls } from "../generate/published";
 import { imageAddressGaps } from "../outputs/public-images";
 import {
   checkReadiness,
@@ -691,6 +692,57 @@ describe("images-no-public-address", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("reads recorded addresses as publish does: only kept addresses, in either file shape", async () => {
+    const config = pebble({ public: "release" }, [buffer]);
+    const address = "https://github.com/example/pebble/releases/download/v1.2.0/social-x.png";
+    const gaps = async (file: unknown) => {
+      const dir = await mkdtemp(join(tmpdir(), "justshipped-readiness-recorded-"));
+      try {
+        await writeFile(join(dir, "published.json"), JSON.stringify(file));
+        // What publish would hand the target, through the same reader.
+        const handed = parsePublished(JSON.stringify(file));
+        const findings = (
+          await checkReadiness({
+            dir,
+            bundle: withImage(),
+            config,
+            plugins: [],
+            env: () => undefined,
+          })
+        ).filter((finding) => finding.id === "images-no-public-address");
+        return { findings, handed: Object.keys(recordedImageUrls(handed)).length };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    };
+    const entry = (images: unknown) => ({
+      publishedAt: "2026-05-04T12:00:00Z",
+      links: [],
+      ids: {},
+      images,
+    });
+    // A value publish drops (not a string, not a plain https address): nothing recorded.
+    for (const images of [
+      { "images/social-x.png": 42 },
+      { "images/social-x.png": "http://pebble.example.com/x.png" },
+    ]) {
+      const result = await gaps({ schemaVersion: 1, targets: { "github-release": entry(images) } });
+      expect(result.handed).toBe(0);
+      expect(result.findings).toHaveLength(1);
+    }
+    // A file written before schemaVersion keeps its targets at the top level: still read.
+    const legacy = await gaps({
+      "github-release": {
+        at: "2026-05-04T12:00:00Z",
+        links: [],
+        ids: {},
+        images: { "images/social-x.png": address },
+      },
+    });
+    expect(legacy.handed).toBe(1);
+    expect(legacy.findings).toEqual([]);
   });
 });
 
