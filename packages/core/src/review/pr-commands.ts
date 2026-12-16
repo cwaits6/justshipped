@@ -47,7 +47,7 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
   for (const raw of body.split(/\r?\n/)) {
     const line = raw.trim();
     // Four spaces or a tab before the text: an indented code block, or text running on.
-    const indented = /^(?: {4}| {0,3}\t)/.test(raw);
+    const indented = line !== "" && /^(?: {4}| {0,3}\t)/.test(raw);
     const marker = indented ? null : FENCE.exec(line);
     if (fence === undefined) {
       if (marker !== null) {

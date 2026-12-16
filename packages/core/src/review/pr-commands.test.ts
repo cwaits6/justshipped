@@ -45,6 +45,10 @@ describe("parseApproveCommands", () => {
       "/justshipped approve post",
     ];
     expect(parseApproveCommands(ended.join("\n")).pieces).toEqual(["post"]);
+    for (const blank of ["    ", "\t"]) {
+      const spaced = ["> Example", blank, "/justshipped approve post"];
+      expect(parseApproveCommands(spaced.join("\n")).pieces).toEqual(["post"]);
+    }
     const emptied = ["> Earlier text", ">", "/justshipped approve post"];
     expect(parseApproveCommands(emptied.join("\n")).pieces).toEqual(["post"]);
     const code = ["    > example", "/justshipped approve post"];
