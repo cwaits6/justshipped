@@ -314,7 +314,13 @@ export async function makeVoiceOver(input: MakeVoiceOverInput): Promise<MadeVoic
       );
     }
   }
-  const price = selected.plugin.estimateUsd?.(result.sent.characters, selected.settings as never);
+  // A plugin's price that throws is no price: the audio already made is still written.
+  let price: unknown;
+  try {
+    price = selected.plugin.estimateUsd?.(result.sent.characters, selected.settings as never);
+  } catch {
+    price = undefined;
+  }
   result.costUsd = typeof price === "number" && Number.isFinite(price) && price >= 0 ? price : null;
   return result;
 }

@@ -33,14 +33,20 @@ export class CostLimitError extends Error {
   readonly estimate: number;
   readonly limit: number;
 
-  constructor(estimate: number, limit: number) {
+  /** `voiceUsd`: the priced voice-over's part of `estimate`, when it has one. */
+  constructor(estimate: number, limit: number, voiceUsd = 0) {
     // A limit may be far below a cent: it is printed as it was set, not as $0.0000.
     const usd = (value: number) =>
       value >= 0.0001
         ? `$${value.toFixed(value < 1 ? 4 : 2)}`
         : `$${value.toFixed(8).replace(/0+$/, "")}`;
     super(
-      `The estimated cost of the rest of this run is up to ${usd(estimate)}, over the limit of ${usd(limit)} (model.max_estimated_cost), so the model was not asked to write anything and nothing was written. The bundle is as it was. Raise the limit, pass --max-estimated-cost for one run, or run with --no-ai.`,
+      `The estimated cost of the rest of this run is up to ${usd(estimate)}, over the limit of ${usd(limit)} (model.max_estimated_cost), so the model was not asked to write anything and nothing was written. The bundle is as it was. ${
+        // A run without a model is not held to the limit and still makes the voice-over.
+        voiceUsd > 0
+          ? `Raise the limit, pass --max-estimated-cost for one run, or leave out outputs.video.voice_over (${usd(voiceUsd)} of the estimate) and run with --no-ai.`
+          : "Raise the limit, pass --max-estimated-cost for one run, or run with --no-ai."
+      }`,
     );
     this.estimate = estimate;
     this.limit = limit;

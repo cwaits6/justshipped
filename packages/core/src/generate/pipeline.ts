@@ -465,7 +465,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     const voiceUsd = pass.voiceOver?.costUsd ?? 0;
     const heldUsd = (estimate.cost?.high ?? 0) + voiceUsd;
     if (limit !== undefined && heldUsd > limit) {
-      throw new CostLimitError(heldUsd, limit);
+      throw new CostLimitError(heldUsd, limit, voiceUsd);
     }
     const result = await compose(prepared);
     return {

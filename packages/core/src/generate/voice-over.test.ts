@@ -285,6 +285,17 @@ describe("makeVoiceOver", () => {
     expect(estimate.sent).toEqual({ items: 2, characters: 80 });
   });
 
+  it("a price that throws is no price, and the audio made is kept", async () => {
+    const voice = fakeVoice();
+    voice.estimateUsd = () => {
+      throw new Error("no price table");
+    };
+    const made = await makeVoiceOver(input({ plugins: [voice] }).input);
+    expect(made.costUsd).toBeNull();
+    expect(made.made).toBe(2);
+    expect(Object.keys(made.files)).toHaveLength(4);
+  });
+
   it("fit lengthen sends up to max_characters", async () => {
     const voice = fakeVoice();
     const { input: given } = input({
