@@ -455,3 +455,116 @@ describe("readDiffs", () => {
     ]);
   });
 });
+
+describe("the visible list", () => {
+  const BUTTON = patch("src/habits/NewHabit.tsx", [
+    "@@ -2 +2 @@",
+    "-  return <button>Add habit</button>;",
+    "+  return <button>Create habit</button>;",
+  ]);
+  const change = collected(`commit:${SHA_A}`, ["src/habits/NewHabit.tsx"]);
+
+  it("comes with the diff, and never answers for a change held back", async () => {
+    const diffs = await readDiffs([change], {
+      git: fakeGit({ [SHA_A]: BUTTON }),
+      config,
+      warn: () => {},
+    });
+    expect(diffs.visibleFor(change)).toEqual([{ kind: "text", text: "Create habit" }]);
+    for (const flag of ["security", "embargoed", "excluded"] as const) {
+      expect(diffs.visibleFor(ruled(change, { [flag]: true }))).toBeUndefined();
+    }
+  });
+
+  it("is not built when model.visible_text is off", async () => {
+    const off = Config.parse({
+      app: { name: "Pebble" },
+      model: { send_diffs: true, visible_text: { enabled: false } },
+    });
+    const diffs = await readDiffs([change], {
+      git: fakeGit({ [SHA_A]: BUTTON }),
+      config: off,
+      warn: () => {},
+    });
+    expect(diffs.textFor(change)).toContain("Create habit");
+    expect(diffs.visibleFor(change)).toBeUndefined();
+  });
+
+  it("is never built for a security, embargoed or excluded change", async () => {
+    const hidden = [
+      ruled(collected(`commit:${SHA_A}`, ["src/habits/NewHabit.tsx"]), { security: true }),
+      ruled(collected(`commit:${SHA_B}`, ["src/habits/NewHabit.tsx"]), { embargoed: true }),
+      ruled(collected(`commit:${SHA_C}`, ["src/habits/NewHabit.tsx"]), { excluded: true }),
+    ];
+    const git = fakeGit({ [SHA_A]: BUTTON, [SHA_B]: BUTTON, [SHA_C]: BUTTON });
+    const diffs = await readDiffs(hidden, { git, config, warn: () => {} });
+    expect(git.calls).toEqual([]);
+    // Not even asked for as the collected change, before any rule.
+    for (const one of hidden)
+      expect(diffs.visibleFor(collected(one.id, one.paths))).toBeUndefined();
+  });
+
+  it("counts against per_change: entries that do not fit beside the diff are dropped", async () => {
+    const labels = ["One", "Two", "Three", "Four"];
+    const many = patch(
+      "src/a.tsx",
+      labels.map((label, i) => `@@ -${i + 1} +${i + 1} @@\n+<b>${label}</b>`),
+    );
+    const one = collected(`commit:${SHA_A}`, ["src/a.tsx"]);
+    const roomy = await readDiffs([one], {
+      git: fakeGit({ [SHA_A]: many }),
+      config,
+      warn: () => {},
+    });
+    const full = roomy.visibleFor(one) ?? [];
+    expect(full.map((entry) => entry.text)).toEqual(labels);
+    const bytes = new TextEncoder().encode(roomy.textFor(one) ?? "").length;
+    // Room for the diff and the first two entries only.
+    const two = new TextEncoder().encode(JSON.stringify(full.slice(0, 2))).length;
+    const tight = Config.parse({
+      app: { name: "Pebble" },
+      model: { send_diffs: true, diff_limits: { per_change: bytes + two } },
+    });
+    const cut = await readDiffs([one], {
+      git: fakeGit({ [SHA_A]: many }),
+      config: tight,
+      warn: () => {},
+    });
+    expect(cut.textFor(one)).toBe(roomy.textFor(one));
+    expect(cut.visibleFor(one)?.map((entry) => entry.text)).toEqual(["One", "Two"]);
+  });
+
+  it("counts against per_run: a later change gets less room", async () => {
+    const first = collected(`commit:${SHA_A}`, ["src/habits/NewHabit.tsx"]);
+    const second = collected(`commit:${SHA_B}`, ["src/habits/NewHabit.tsx"]);
+    const git = () => fakeGit({ [SHA_A]: BUTTON, [SHA_B]: BUTTON });
+    const alone = await readDiffs([first], { git: git(), config, warn: () => {} });
+    const bytes = new TextEncoder().encode(alone.textFor(first) ?? "").length;
+    const list = new TextEncoder().encode(JSON.stringify(alone.visibleFor(first))).length;
+    // The first change's diff and list, then room for the second's: a whole diff needs the
+    // room a cut marker would take as well, and that is less than this list.
+    const markerRoom = "\n[cut: 999999 more file(s) not sent]".length;
+    expect(markerRoom).toBeLessThan(list);
+    const runCap = (withList: boolean) =>
+      Config.parse({
+        app: { name: "Pebble" },
+        model: {
+          send_diffs: true,
+          diff_limits: { per_run: bytes + list + bytes + (withList ? list : markerRoom) },
+        },
+      });
+    const both = await readDiffs([first, second], {
+      git: git(),
+      config: runCap(true),
+      warn: () => {},
+    });
+    expect(both.visibleFor(second)).toEqual(alone.visibleFor(first));
+    const short = await readDiffs([first, second], {
+      git: git(),
+      config: runCap(false),
+      warn: () => {},
+    });
+    expect(short.textFor(second)).toBe(alone.textFor(first));
+    expect(short.visibleFor(second)).toBeUndefined();
+  });
+});

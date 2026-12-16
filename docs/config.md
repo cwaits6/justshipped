@@ -172,6 +172,9 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 | `model.diff_limits.per_file` | integer | `4000` | more than 0 |
 | `model.diff_limits.per_change` | integer | `12000` | more than 0 |
 | `model.diff_limits.per_run` | integer | `100000` | more than 0 |
+| `model.visible_text` | object | | |
+| `model.visible_text.enabled` | boolean | `true` | |
+| `model.visible_text.per_change` | integer | `8` | 1 to 50 |
 | `model.exclude_paths` | list of string | `[".env*","**/secrets/**"]` | |
 | `model.max_tokens` | integer | | more than 0 |
 | `model.timeout_ms` | integer | | more than 0 |

@@ -220,3 +220,50 @@ describe("generate with model.send_diffs off", () => {
     for (const req of model.calls) expect(req.prompt).not.toContain("Create habit");
   });
 });
+
+const ON = BASE.replace("provider: anthropic\n", "provider: anthropic\n  send_diffs: true\n");
+const HIDDEN_LABELS = ["Revoke leaked invite", "Freeze streak", "Track mood secretly"];
+const isItems = (req: { prompt: string }) =>
+  req.prompt.startsWith("Output: item titles and summaries");
+
+describe("generate with model.send_diffs on", () => {
+  it("names the renamed button's new label in the item-writing prompt, as data", async () => {
+    const { model, result } = await run(ON);
+    const items = model.calls.filter(isItems);
+    expect(items).toHaveLength(1);
+    const prompt = items[0]?.prompt ?? "";
+    expect(prompt).toContain('A change may have "visible"');
+    const block = prompt.slice(prompt.indexOf('<data name="items">'));
+    expect(block).toContain('"visible": [');
+    expect(block).toContain('"text": "Create habit"');
+    // The list, never the diff, reaches the writer, and the bundle records neither.
+    expect(prompt).not.toContain("<button");
+    expect(JSON.stringify(result.bundle)).not.toContain("Create habit");
+  });
+
+  it("never pulls words from a security, embargoed or skipped change", async () => {
+    const { model, result } = await run(ON);
+    const classification = (sha: string) =>
+      result.bundle.changes.find((change) => change.id === `commit:${sha}`)?.classification;
+    expect(classification(shas.security)?.security).toBe(true);
+    expect(classification(shas.embargoed)?.embargoed).toBe(true);
+    expect(classification(shas.skipped)?.excluded).toBe(true);
+    for (const req of model.calls) {
+      for (const label of HIDDEN_LABELS) {
+        expect(req.prompt).not.toContain(label);
+        expect(req.system).not.toContain(label);
+      }
+    }
+  });
+
+  it("with model.visible_text off, writes from the same prompts as with diffs off", async () => {
+    const golden: { system: string; prompt: string }[] = JSON.parse(await readFile(GOLDEN, "utf8"));
+    const off = ON.replace(
+      "send_diffs: true\n",
+      "send_diffs: true\n  visible_text:\n    enabled: false\n",
+    );
+    const { model } = await run(off);
+    const notClassify = (req: { prompt: string }) => !req.prompt.startsWith("Classify");
+    expect(prompts(model).filter(notClassify)).toEqual(golden.filter(notClassify));
+  });
+});
