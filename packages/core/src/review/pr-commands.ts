@@ -67,12 +67,14 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
       }
       continue;
     }
-    if (line === "") {
+    if (indented) continue;
+    // A blank line, or a quote line with nothing after its `>`, ends what a quote runs on to.
+    if (line === "" || /^>\s*$/.test(line)) {
       quoted = false;
       continue;
     }
     if (line.startsWith(">")) quoted = true;
-    if (quoted || indented) continue;
+    if (quoted) continue;
     const command = COMMAND_LINE.exec(line);
     if (command === null) continue;
     const words = (command[1] ?? "").split(/\s+/).filter((word) => word !== "");

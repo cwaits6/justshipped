@@ -45,6 +45,10 @@ describe("parseApproveCommands", () => {
       "/justshipped approve post",
     ];
     expect(parseApproveCommands(ended.join("\n")).pieces).toEqual(["post"]);
+    const emptied = ["> Earlier text", ">", "/justshipped approve post"];
+    expect(parseApproveCommands(emptied.join("\n")).pieces).toEqual(["post"]);
+    const code = ["    > example", "/justshipped approve post"];
+    expect(parseApproveCommands(code.join("\n")).pieces).toEqual(["post"]);
     const fenced = ["> Quoted", "```", "/justshipped approve changelog", "```"];
     expect(parseApproveCommands(fenced.join("\n"))).toMatchObject({ found: false, pieces: [] });
   });
