@@ -1,11 +1,11 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "See progress while it works",
-    "summary": "One clear line per stage, plus options to show more, show less or keep a log.",
+    "title": "See progress while the model works",
+    "summary": "Commands now print one line per stage, with new flags to go verbose, quiet or log to a file.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "panel",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -16,11 +16,11 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "See progress while it works",
-        "summary": "One clear line per stage, plus options to show more, show less or keep a log.",
+        "title": "See progress while the model works",
+        "summary": "Commands now print one line per stage, with new flags to go verbose, quiet or log to a file.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "poster",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:246"
@@ -28,29 +28,29 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Rehearse a release without sending anything",
-        "summary": "Preview and ship locally to see what each target would do before it happens.",
+        "title": "Just Shipped 0.4.0",
+        "summary": "Setup questions, local rehearsals, rename once and a launch checklist of what still needs a person.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Rehearse preview and ship locally",
+        "item1": "init asks what to set up",
         "item2": "Progress, verbose output and a log file",
-        "item3": "init asks what to set up",
-        "variant": "spotlight",
+        "item3": "Request changes and approve whole kits from the CLI",
+        "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:244"
+      "itemId": "item:pr:github:247"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Setup now asks what you need",
-        "summary": "Four quick questions, or take the defaults and go.",
+        "title": "Rehearse preview and ship locally",
+        "summary": "Write the comment to a file or see each target's plan without sending anything.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:247"
+      "itemId": "item:pr:github:244"
     }
   ]
 }
