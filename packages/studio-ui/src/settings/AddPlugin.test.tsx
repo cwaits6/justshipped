@@ -122,3 +122,46 @@ test("shows the server's refusal and adds nothing", async () => {
   expect(targets.getByText(/name an environment variable, such as PEBBLE_TOKEN/)).toBeTruthy();
   expect(targets.queryByRole("group", { name: "webhook" })).toBeNull();
 });
+
+test("keeps an unsaved edit to the same list when adding to it, and saves it next", async () => {
+  const one = { plugin: "webhook", id: "one", url: "https://hooks.pebble.example.com/one" };
+  const two = { plugin: "webhook", id: "two", url: "https://hooks.pebble.example.com/two" };
+  const loaded = config();
+  loaded.targets = [one];
+  vi.mocked(api.getConfig).mockResolvedValue(loaded);
+  const added = config();
+  added.targets = [one, two];
+  vi.mocked(api.addPlugin).mockResolvedValue(added);
+  vi.mocked(api.patchConfig).mockResolvedValue(added);
+
+  const user = userEvent.setup();
+  render(<Settings announce={announce} />);
+  await screen.findByRole("textbox", { name: "App name" });
+  const targets = within(screen.getByRole("region", { name: "Places to share" }));
+  const url = within(targets.getByRole("group", { name: "webhook (one)" })).getByRole("textbox", {
+    name: /^Url/,
+  });
+  await user.clear(url);
+  await user.type(url, "https://hooks.pebble.example.com/edited");
+
+  await user.click(targets.getByRole("button", { name: "Add a place to share" }));
+  await user.selectOptions(targets.getByRole("combobox", { name: "Plugin" }), "webhook");
+  // The add form's field comes after the listed entries' own.
+  const urls = targets.getAllByRole("textbox", { name: /^Url/ });
+  await user.type(urls[urls.length - 1] as HTMLElement, "https://hooks.pebble.example.com/two");
+  await user.click(targets.getByRole("button", { name: "Add" }));
+  expect(await targets.findByRole("group", { name: "webhook (two)" })).toBeTruthy();
+  expect(
+    (
+      within(targets.getByRole("group", { name: "webhook (one)" })).getByRole("textbox", {
+        name: /^Url/,
+      }) as HTMLInputElement
+    ).value,
+  ).toBe("https://hooks.pebble.example.com/edited");
+
+  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
+    targets: [{ ...one, url: "https://hooks.pebble.example.com/edited" }, two],
+  });
+});

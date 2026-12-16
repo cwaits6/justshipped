@@ -627,9 +627,18 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
               envStatus={loaded.env}
               announce={announce}
               onAdded={(config) => {
-                // Written at once: this list is taken as saved, unsaved edits in other sections stay.
+                // Written at once. Only the new entry (the saved list's last) joins the draft, so
+                // unsaved edits here and in other sections stay and the next Save still sends them.
                 setLoaded((current) => (current ? { ...current, config } : current));
-                setDraft((current) => ({ ...current, [key]: draftOf(config)[key] }));
+                setDraft((current) => {
+                  const saved = draftOf(config)[key];
+                  const added = Array.isArray(saved) ? saved.at(-1) : undefined;
+                  const listed = current[key];
+                  if (added === undefined || !Array.isArray(listed)) {
+                    return { ...current, [key]: saved };
+                  }
+                  return { ...current, [key]: [...listed, added] };
+                });
                 onSaved?.(config);
                 void getEnvStatus()
                   .then((env) => setLoaded((current) => (current ? { ...current, env } : current)))
