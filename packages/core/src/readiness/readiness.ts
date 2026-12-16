@@ -613,23 +613,22 @@ function filesToRead(bundle: ReleaseBundle): string[] {
 export async function checkReadiness(options: CheckReadinessOptions): Promise<Finding[]> {
   const { bundle, config } = options;
   const { files, approved, accepted } = await readForCheck(options);
+  // `publish --to`: only the chosen targets' own findings count.
+  const selected = (target: string) =>
+    !options.targetIds?.length || options.targetIds.includes(target);
   return readinessFindings({
     bundle,
     config,
     files,
     approved,
     accepted,
-    targets: targetReadiness(config, options.plugins, options.env).filter(
-      (_, index) =>
-        !options.targetIds?.length ||
-        options.targetIds.includes(
-          config.targets[index]?.id ?? config.targets[index]?.plugin ?? "",
-        ),
+    targets: targetReadiness(config, options.plugins, options.env).filter((_, index) =>
+      selected(config.targets[index]?.id ?? config.targets[index]?.plugin ?? ""),
     ),
     imageGaps: imageAddressGaps(
       config,
       options.plugins.filter((plugin) => plugin.kind === "target"),
-    ),
+    ).filter((gap) => selected(gap.target)),
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });

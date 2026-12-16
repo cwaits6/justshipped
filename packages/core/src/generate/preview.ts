@@ -184,14 +184,19 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           expectedTip: restored?.tip ?? null,
           warn: options.warn,
         });
-  const findings = await checkReadiness({
-    dir: generated.dir,
-    bundle: generated.bundle,
-    config,
-    plugins: options.targets ?? [],
-    env: options.env,
-    acceptedFrom: { cwd, configFile },
-  });
+  const readiness = (strict?: boolean) =>
+    checkReadiness({
+      dir: generated.dir,
+      bundle: generated.bundle,
+      config,
+      plugins: options.targets ?? [],
+      env: options.env,
+      acceptedFrom: { cwd, configFile },
+      ...(strict ? { strict } : {}),
+    });
+  const findings = await readiness();
+  // `ship` checks with `strict`, so the comment's word on it counts by the same severities.
+  const shipFindings = config.publish.check === "off" ? [] : await readiness(true);
   const body = renderPreviewComment(generated.bundle, {
     kept: generated.kept,
     behind: generated.editedFiles,
@@ -228,6 +233,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     findings,
     gates: {
       ship: config.publish.check,
+      shipErrors: shipFindings.filter((finding) => finding.severity === "error").length,
       ...(config.review.status.enabled
         ? {
             status: { context: config.review.status.context, failOn: config.review.status.fail_on },
@@ -268,12 +274,13 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
   }
   const { apiUrl, ...rest } = api;
   const comment = await upsertComment({ ...rest, body, ...(apiUrl ? { apiUrl } : {}) });
+  // Read again after the comment: an approval saved meanwhile counts in the status.
   const status = config.review.status.enabled
     ? await postReadinessStatus({
         access: { fetch: options.fetch, repo, token: api.token, apiUrl },
         sha: headSha(options.event.payload),
         config,
-        findings,
+        findings: await readiness(),
         targetUrl: comment.url,
         warn: options.warn,
       })

@@ -35,6 +35,29 @@ describe("parseApproveCommands", () => {
     expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [], malformed: 0 });
   });
 
+  it("skips the lines a quote runs on to, until a blank line ends it", () => {
+    const body = ["> Example command:", "/justshipped approve changelog"].join("\n");
+    expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [] });
+    const ended = [
+      "> Example command:",
+      "/justshipped approve changelog",
+      "",
+      "/justshipped approve post",
+    ];
+    expect(parseApproveCommands(ended.join("\n")).pieces).toEqual(["post"]);
+    const fenced = ["> Quoted", "```", "/justshipped approve changelog", "```"];
+    expect(parseApproveCommands(fenced.join("\n"))).toMatchObject({ found: false, pieces: [] });
+  });
+
+  it("skips indented code, and still reads a command indented less than four spaces", () => {
+    for (const body of ["    /justshipped approve changelog", "\t/justshipped approve changelog"]) {
+      expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [], malformed: 0 });
+    }
+    expect(parseApproveCommands("   /justshipped approve post").pieces).toEqual(["post"]);
+    const indentedFence = ["    ```", "/justshipped approve post"];
+    expect(parseApproveCommands(indentedFence.join("\n")).pieces).toEqual(["post"]);
+  });
+
   it("closes a fence only on a matching fence: same character, as long, nothing after", () => {
     for (const inner of ["```", "~~~~", "````text"]) {
       const body = ["````", inner, "/justshipped approve changelog", "````"].join("\n");

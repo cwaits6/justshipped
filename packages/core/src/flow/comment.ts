@@ -95,6 +95,11 @@ export interface PreviewCommentOptions {
 
 export interface PreviewGates {
   ship?: "off" | "errors" | "warnings" | undefined;
+  /**
+   * The errors `ship` finds, which checks with `strict`: a file a person edited that is behind
+   * the release is an error there. Left out, the findings' own count is used.
+   */
+  shipErrors?: number | undefined;
   status?: { context: string; failOn: "errors" | "warnings" } | undefined;
   approveComment?: boolean | undefined;
   approveReview?: "off" | "all" | "named" | undefined;
@@ -421,13 +426,15 @@ function contextSpan(context: string): string {
 
 /** What the findings block, by the gates the config turns on. */
 function blockAdvice(errors: number, warnings: number, gates?: PreviewGates): string {
-  const blocks = (level: "errors" | "warnings" | "off" | undefined) =>
-    level === "warnings" ? errors + warnings > 0 : level === "errors" ? errors > 0 : false;
+  const blocks = (level: "errors" | "warnings" | "off" | undefined, errorCount = errors) =>
+    level === "warnings" ? errors + warnings > 0 : level === "errors" ? errorCount > 0 : false;
   const blocked = [
     gates?.status !== undefined && blocks(gates.status.failOn)
       ? `the ${contextSpan(gates.status.context)} status fails, so a branch rule that requires it blocks the merge`
       : "",
-    blocks(gates?.ship) ? "`ship` stops before it sends anything (`publish.check`)" : "",
+    blocks(gates?.ship, gates?.shipErrors ?? errors)
+      ? "`ship` stops before it sends anything (`publish.check`)"
+      : "",
   ].filter(Boolean);
   if (blocked.length > 0) return ` Blocked: ${blocked.join("; ")}.`;
   return errors > 0

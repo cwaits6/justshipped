@@ -333,6 +333,25 @@ describe("parseRegenerateChecklist", () => {
     // It comes first, before the changelog.
     expect(listed.indexOf("Is it ready?")).toBeLessThan(listed.indexOf("### Changelog"));
   });
+
+  it("says `ship` stops on what it counts as an error, which a strict check can raise", () => {
+    const behind = {
+      id: "edited-file-missing-items" as const,
+      severity: "warning" as const,
+      message: "changelog.md does not mention 1 item.",
+      where: "changelog.md: bring it up to date by hand",
+    };
+    const advice = (shipErrors?: number) =>
+      renderPreviewComment(bundle, {
+        ...options,
+        findings: [behind],
+        gates: { ship: "errors", ...(shipErrors === undefined ? {} : { shipErrors }) },
+      });
+    expect(advice()).toContain("1 warning. Nothing is blocked.");
+    expect(advice(1)).toContain(
+      "1 warning. Blocked: `ship` stops before it sends anything (`publish.check`).",
+    );
+  });
 });
 
 describe("kept files that are behind the release", () => {

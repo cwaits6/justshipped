@@ -150,7 +150,7 @@ Every command takes `--help`.
 | Finish the job: the Release body, the zip and every other target | `ship`, in CI when the release is published (or by hand with `workflow_dispatch`) | `publish` |
 | Stop a ship that is not ready | `ship --check errors` (or `publish.check`) | `publish --check errors`, or `check --strict` first |
 
-`ship` and `publish` send the same targets. `ship` also takes the bundle from the bundle branch, puts the Release first and deletes the branch afterwards, which is why it needs the release's GitHub event; `publish` sends the bundle folder you give it. There is no third way to send. See [Release flow](docs/release-flow.md#which-command-when).
+`ship` and `publish` send the configured targets. `ship` also sends the GitHub Release when no Release target is configured, puts the Release first, takes the bundle from the bundle branch and deletes the branch afterwards, which is why it needs the release's GitHub event; `publish` sends the bundle folder you give it. There is no third way to send. See [Release flow](docs/release-flow.md#which-command-when).
 
 Options every command takes, before or after the command's name:
 

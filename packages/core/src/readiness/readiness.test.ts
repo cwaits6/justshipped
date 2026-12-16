@@ -3,7 +3,12 @@ import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { imageAddressGaps } from "../outputs/public-images";
-import { readinessFindings, type TargetReadiness, targetReadiness } from "./readiness";
+import {
+  checkReadiness,
+  readinessFindings,
+  type TargetReadiness,
+  targetReadiness,
+} from "./readiness";
 
 const fake = (id: string, settings: z.ZodType) =>
   defineTargetPlugin({
@@ -564,6 +569,24 @@ describe("images-no-public-address", () => {
       targets: [],
     });
     expect(unasked.map((finding) => finding.id)).not.toContain("images-no-public-address");
+  });
+
+  it("leaves out a target that `publish --to` did not choose", async () => {
+    const config = pebble({}, [buffer, { id: "notes", plugin: "folder", path: "out" }]);
+    const ids = async (targetIds?: string[]) =>
+      (
+        await checkReadiness({
+          dir: "/nonexistent/pebble-bundle",
+          bundle: withImage(),
+          config,
+          plugins: [],
+          env: () => undefined,
+          ...(targetIds === undefined ? {} : { targetIds }),
+        })
+      ).map((finding) => finding.id);
+    expect(await ids()).toContain("images-no-public-address");
+    expect(await ids(["notes"])).not.toContain("images-no-public-address");
+    expect(await ids(["buffer"])).toContain("images-no-public-address");
   });
 });
 

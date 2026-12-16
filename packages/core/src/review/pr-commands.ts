@@ -28,8 +28,9 @@ export interface ParsedApproval {
 /**
  * Reads `/justshipped approve <piece>...` lines from a comment or review body. A line counts
  * only when, trimmed, it is exactly the command followed by 1 to 32 names of lower-case
- * letters, digits and dashes. Quoted lines (`>`) and lines inside a fenced code block are
- * skipped, so quoting someone's command does not repeat it.
+ * letters, digits and dashes. Quoted lines (`>`), the lines that run on from a quote until a
+ * blank line, lines indented four spaces or more (a code block) and lines inside a fenced code
+ * block are skipped, so quoting someone's command does not repeat it.
  */
 export function parseApproveCommands(body: unknown): ParsedApproval {
   const none: ParsedApproval = { found: false, pieces: [], malformed: 0, tooLong: false };
@@ -41,12 +42,17 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
   // The open fence, when inside a block: only a line of the same character, at least as
   // long and with nothing after it, closes it (as GitHub reads Markdown).
   let fence: string | undefined;
+  // Inside a quote: a line that is not blank runs on from it, quoted too, without its `>`.
+  let quoted = false;
   for (const raw of body.split(/\r?\n/)) {
     const line = raw.trim();
-    const marker = FENCE.exec(line);
+    // Four spaces or a tab before the text: an indented code block, or text running on.
+    const indented = /^(?: {4}| {0,3}\t)/.test(raw);
+    const marker = indented ? null : FENCE.exec(line);
     if (fence === undefined) {
       if (marker !== null) {
         fence = marker[1];
+        quoted = false;
         continue;
       }
     } else {
@@ -61,7 +67,12 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
       }
       continue;
     }
-    if (line.startsWith(">")) continue;
+    if (line === "") {
+      quoted = false;
+      continue;
+    }
+    if (line.startsWith(">")) quoted = true;
+    if (quoted || indented) continue;
     const command = COMMAND_LINE.exec(line);
     if (command === null) continue;
     const words = (command[1] ?? "").split(/\s+/).filter((word) => word !== "");
