@@ -13,7 +13,7 @@
   const MAX_QUERY = 200;
   const FILTERS = ["area", "version", "month"];
   const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
-  const lang = document.documentElement.getAttribute("lang") || undefined;
+  const lang = usableLocale(document.documentElement.getAttribute("lang") || undefined);
   const wanted = new Set(listOf(list.getAttribute("data-filters") || ""));
 
   /** An element with attributes and text children, never parsed as HTML. */
@@ -27,6 +27,15 @@
       if (child !== undefined && child !== null) node.append(child);
     }
     return node;
+  }
+
+  /** The page's language if `Intl` knows it; a tag such as `en-abc` passes the config but throws. */
+  function usableLocale(tag) {
+    try {
+      return tag && Intl.getCanonicalLocales(tag).length ? tag : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   function lower(value) {

@@ -276,6 +276,18 @@ describe("the changelog site's search", () => {
     expect(location.search).toBe("?q=pebble+2.0.0");
   });
 
+  it("still searches when the site's language is a valid tag Intl does not know", () => {
+    document.documentElement.setAttribute("lang", "en-abc");
+    try {
+      const { query, select } = load();
+      expect(select("month")?.options.length).toBeGreaterThan(1);
+      type(query, "CALENDAR");
+      expect(shown()).toEqual({ "2.1.0": ["Calendar export"], "1.9.0": ["Calendar view"] });
+    } finally {
+      document.documentElement.setAttribute("lang", "en");
+    }
+  });
+
   it("combines the search and the filters", () => {
     const { query, select } = load();
     choose(select("area"), "streaks");
