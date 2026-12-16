@@ -169,25 +169,31 @@ const COVERABLE_ID = /^(?:commit|ticket|issue):/;
 
 /**
  * The changes in bundle order, each commit, ticket or issue linked to a pull or merge request
- * in the bundle moved under the first such request. Every change appears exactly once.
+ * in the bundle moved under the first such request in bundle order. Every change appears once.
  */
 export function nestCovered(changes: readonly Change[]): { change: Change; children: Change[] }[] {
-  const requests = new Map<string, { change: Change; children: Change[] }>();
-  for (const change of changes) {
+  const requests = new Map<string, { change: Change; children: Change[]; position: number }>();
+  for (const [position, change] of changes.entries()) {
     if (REQUEST_ID.test(change.id) && !requests.has(change.id)) {
-      requests.set(change.id, { change, children: [] });
+      requests.set(change.id, { change, children: [], position });
     }
   }
   const groups: { change: Change; children: Change[] }[] = [];
   for (const change of changes) {
     const request = REQUEST_ID.test(change.id) ? requests.get(change.id) : undefined;
     if (request?.change === change) {
-      groups.push(request);
+      groups.push({ change: request.change, children: request.children });
       continue;
     }
-    const parent = COVERABLE_ID.test(change.id)
-      ? change.linked.map((id) => requests.get(id)).find((found) => found !== undefined)
-      : undefined;
+    let parent: { change: Change; children: Change[]; position: number } | undefined;
+    if (COVERABLE_ID.test(change.id)) {
+      for (const id of change.linked) {
+        const found = requests.get(id);
+        if (found !== undefined && (parent === undefined || found.position < parent.position)) {
+          parent = found;
+        }
+      }
+    }
     if (parent === undefined) groups.push({ change, children: [] });
     else parent.children.push(change);
   }

@@ -786,7 +786,8 @@ describe("the Classification table", () => {
       excluded: true,
     }),
     change("commit:b", "chore: bump the linter", { audience: "internal" }),
-    linked("ticket:linear:PEB-1", "Remind before a streak ends", ["pr:github:12", "pr:github:13"]),
+    // Linked to both, the later one listed first: it sits under the earlier one in the bundle.
+    linked("ticket:linear:PEB-1", "Remind before a streak ends", ["pr:github:13", "pr:github:12"]),
     linked("pr:github:13", "Fix sync", ["commit:c"]),
     linked("commit:c", "fix: sync", ["pr:github:13"], { excluded: true }),
     linked("commit:d", "fix: orphan", ["pr:github:99"]),
