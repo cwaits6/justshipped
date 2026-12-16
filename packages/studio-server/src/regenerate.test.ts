@@ -117,6 +117,15 @@ describe("regenerate", () => {
     expect((await regenerate({ target: "launch:hacker-news:title:x" })).status).toBe(400);
   });
 
+  it("takes an instruction with Windows line breaks", async () => {
+    const model = fakeModel((req) =>
+      req.schema ? { object: { items: [] } } : { text: "## Pebble 1.1.0\n\nShort.\n" },
+    );
+    studio = await withModel(model);
+    const instruction = "Make this shorter.\r\nKeep the heading.";
+    expect((await regenerate({ target: "email", instruction })).status).toBe(204);
+  });
+
   it("turns a preset into its sentence", async () => {
     const model = fakeModel((req) =>
       req.schema ? { object: { items: [] } } : { text: "## Pebble 1.1.0\n\nShort.\n" },
@@ -125,6 +134,18 @@ describe("regenerate", () => {
     expect((await regenerate({ target: "email", instruction: "shorter" })).status).toBe(204);
     expect(model.calls.at(-1)?.prompt).toContain("Make this text shorter.");
     expect(await readFile(join(studio.dir, "email.md"), "utf8")).toBe("## Pebble 1.1.0\n\nShort.");
+  });
+
+  it("rewrites the post when asked for it by name, whatever the release's importance", async () => {
+    const model = fakeModel((req) =>
+      req.schema ? { object: { items: [] } } : { text: "# Pebble 1.1.0\n\nA new post.\n" },
+    );
+    studio = await testStudio({
+      plugins: [{ ...model, id: "ai-sdk" }],
+      configInput: { model: { provider: "ollama" }, outputs: { post: { min_importance: 5 } } },
+    });
+    expect((await regenerate({ target: "post" })).status).toBe(204);
+    expect(await readFile(join(studio.dir, "post.md"), "utf8")).toContain("A new post.");
   });
 
   it("rewrites one block of the changelog", async () => {
@@ -310,6 +331,7 @@ describe("regenerate", () => {
       [{ target: "social:../x" }, 400],
       [{ target: "feed" }, 400],
       [{ target: "post", instruction: "x".repeat(501) }, 400],
+      [{ target: "email", instruction: "shorter\u0000please" }, 400],
       [{}, 400],
     ] as const) {
       expect((await regenerate(body)).status, JSON.stringify(body)).toBe(status);

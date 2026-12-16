@@ -39,6 +39,11 @@ export interface CollectedPairs {
   leftOut: number;
   /** Pairs never sent: they repeat a security or embargoed change, or hold a credential. */
   withheld: number;
+  /**
+   * The item titles of the bundles read (a person's renames included), so a proposal never
+   * asks to avoid a word the app's own features are called by. Untrusted: never sent anywhere.
+   */
+  titles: string[];
 }
 
 export class VoiceLearnError extends Error {
@@ -55,6 +60,8 @@ export interface CollectPairsOptions {
   since?: string | undefined;
   /** The config's `outputs.languages`: edits in any but the first are not learned from. */
   languages?: readonly string[] | undefined;
+  /** Told when a bundle's hand-written item rename does not fit and is left out of the read. */
+  warn?: ((message: string) => void) | undefined;
 }
 
 /** A language tag, as the config schema checks it; no bundle folder of the first language is one. */
@@ -124,7 +131,12 @@ export async function collectEditPairs(
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     // A folder that is not a readable bundle has nothing to learn from.
-    const bundle = await existingBundle(join(bundleDir, entry.name)).catch(() => undefined);
+    const warn = options.warn;
+    // The folder's name is printed: control characters and bidi overrides become spaces.
+    const label = entry.name.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
+    const bundle = await existingBundle(join(bundleDir, entry.name), {
+      ...(warn === undefined ? {} : { warn: (message: string) => warn(`${label}: ${message}`) }),
+    }).catch(() => undefined);
     if (bundle === undefined) continue;
     if (options.app !== undefined && bundle.app !== options.app) continue;
     bundles.push(bundle);
@@ -143,8 +155,17 @@ export async function collectEditPairs(
     from = Date.parse(start.generatedAt);
   }
 
-  const result: CollectedPairs = { pairs: [], leftOut: 0, withheld: 0 };
+  const result: CollectedPairs = { pairs: [], leftOut: 0, withheld: 0, titles: [] };
   let total = 0;
+  // Every bundle's titles are protected, an older one's too: `since` limits the edits only.
+  for (const bundle of bundles) {
+    result.titles.push(
+      ...bundle.items.map((item) => item.title),
+      ...bundle.overrides.flatMap((override) =>
+        override.kind === "item" && override.title !== undefined ? [override.title] : [],
+      ),
+    );
+  }
   for (const bundle of bundles) {
     if (Date.parse(bundle.generatedAt) < from) continue;
     const marks = hiddenMarks(bundle);
@@ -259,17 +280,48 @@ function note(raw: string, cap: number): string | undefined {
 const HEADER =
   "# Voice profile\n\nHow the owner writes, learned from their edits. Change anything here: Just Shipped follows this file each time it writes.";
 
+export interface RenderVoiceOptions {
+  /**
+   * Text whose words are the app's own: its name and its items' titles. A word or phrase to
+   * avoid that appears in any of them, whole words and any case, is dropped: it is likely a
+   * feature's name, which the notes have to use.
+   */
+  protectedText?: readonly string[] | undefined;
+  /** Told how many words to avoid were dropped for that. */
+  onProtected?: ((dropped: number) => void) | undefined;
+}
+
+/** Whether `phrase` appears in `text` as whole words, in any case. */
+function appearsIn(phrase: string, text: string): boolean {
+  const words = phrase.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  if (words === null) return false;
+  const haystack = ` ${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+  return haystack.includes(` ${words.join(" ")} `);
+}
+
 /**
  * The reply as Markdown: one section per list that has notes. Notes past the size cap are
  * dropped from the end of the longest list until the profile fits; a note that is a link,
- * credential-shaped or too long is dropped. Undefined when nothing is left.
+ * credential-shaped or too long is dropped, and so is a word to avoid that is the app's own
+ * (see {@link RenderVoiceOptions}). Undefined when nothing is left.
  */
-export function renderVoiceProfile(reply: VoiceReply): string | undefined {
+export function renderVoiceProfile(
+  reply: VoiceReply,
+  options: RenderVoiceOptions = {},
+): string | undefined {
+  const guarded = (options.protectedText ?? []).filter((text) => text.trim() !== "");
+  let dropped = 0;
   const lists = SECTIONS.map(([key, title]) => {
     const cap = key === "words_to_use" || key === "words_to_avoid" ? 60 : NOTE_CAP;
-    const notes = [...new Set(reply[key].flatMap((raw) => note(raw, cap) ?? []))].slice(0, 12);
-    return { title, notes };
+    let notes = [...new Set(reply[key].flatMap((raw) => note(raw, cap) ?? []))];
+    if (key === "words_to_avoid" && guarded.length > 0) {
+      const kept = notes.filter((n) => !guarded.some((text) => appearsIn(n, text)));
+      dropped += notes.length - kept.length;
+      notes = kept;
+    }
+    return { title, notes: notes.slice(0, 12) };
   });
+  if (dropped > 0) options.onProtected?.(dropped);
   const render = () => {
     const sections = lists
       .filter((list) => list.notes.length > 0)
@@ -292,12 +344,16 @@ export interface LearnVoiceInput {
   pairs: readonly EditPair[];
   /** The profile kept now, already checked; it shapes the proposal. */
   current?: string | undefined;
+  /** The app's name and item titles: never proposed as words to avoid. Never sent. */
+  protectedText?: readonly string[] | undefined;
 }
 
 export interface LearnVoiceResult {
   /** The proposed profile, or undefined when the reply held no usable note. */
   proposal: string | undefined;
   usage: Usage;
+  /** Words to avoid the reply held that were the app's own, and so were dropped. */
+  protectedDropped: number;
 }
 
 /**
@@ -313,6 +369,15 @@ export async function learnVoice(input: LearnVoiceInput): Promise<LearnVoiceResu
     prompt: voiceLearnPrompt(input.pairs, input.current),
     schema: VoiceReply,
   });
-  const proposal = reply.object === undefined ? undefined : renderVoiceProfile(reply.object);
-  return { proposal, usage: reply.usage };
+  let protectedDropped = 0;
+  const proposal =
+    reply.object === undefined
+      ? undefined
+      : renderVoiceProfile(reply.object, {
+          protectedText: input.protectedText,
+          onProtected: (dropped) => {
+            protectedDropped = dropped;
+          },
+        });
+  return { proposal, usage: reply.usage, protectedDropped };
 }

@@ -78,6 +78,19 @@ export const VoiceConfig = z.object({
    */
   profile: z.string().min(1).optional(),
   /**
+   * The fewest edits `justshipped voice learn` needs before it proposes a profile. Below it
+   * nothing is sent to the model and the command says how many edits it has.
+   */
+  learn_min_edits: z
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .default(5)
+    .describe(
+      "The fewest edits voice learn needs before it proposes a profile (default 5). Below it the command says there are too few edits to learn from yet, and calls no model.",
+    ),
+  /**
    * Checks for each language after the first, by language tag: its own banned words and
    * glossary, used beside the ones above.
    */
@@ -373,6 +386,13 @@ export const OutputsConfig = z.object({
   ),
   email: z.boolean().default(false),
   /**
+   * How many characters over its hard limit a model's text may still be, after its rewrites,
+   * to be trimmed by rule to fit: whole trailing sentences are dropped, or else it is cut at a
+   * word with "…", and a last line of only a link or hashtags is kept. The run says which file
+   * it trimmed. Text further over is kept with the checker's warning. `0` never trims.
+   */
+  trim_over_limit: z.number().int().min(0).max(1000).default(20),
+  /**
    * Announcement copy for a Slack workspace (`chat/slack.md`, Slack mrkdwn) and a Discord server
    * (`chat/discord.md`, Discord Markdown, within 2000 characters). Copy only: no target posts
    * them, since neither service has drafts. Off by default.
@@ -524,6 +544,12 @@ export const OutputsConfig = z.object({
       release_body: z.boolean().default(true),
       changelog: z.boolean().default(false),
       social: z.boolean().default(false),
+      maintainers_only: z
+        .enum(["skip", "always"])
+        .default("skip")
+        .describe(
+          "The Release body's credits line when everyone it would thank is a known owner or maintainer of the repository: skip (default) leaves it out, always keeps it. An author whose role the source does not say is thanked either way.",
+        ),
     }),
     {},
   ),
@@ -775,6 +801,14 @@ export const ReviewConfig = z.object({
    */
   item_renames: z.enum(["rewrite", "mark"]).default("rewrite"),
   /**
+   * What a run does with a piece nobody edited whose inputs did not change since the model
+   * wrote it: the items it covers (ids, titles, summaries, order), the settings and voice that
+   * shape it, and the prompt version. `keep` keeps its text and makes no model call for it.
+   * `rewrite` asks the model again on every run. A file a person edited is kept either way.
+   * `--unchanged-pieces` on `generate` overrides it for one run; `--fresh` rewrites everything.
+   */
+  unchanged_pieces: z.enum(["keep", "rewrite"]).default("keep"),
+  /**
    * How the Site feed (`feed.xml`, `whats-new.json`) is approved. `changelog`: it follows the
    * changelog's approval, since it is made from the same notes and has nothing of its own to
    * refine; approving the changelog approves the feed as it is then, and a later change to
@@ -892,6 +926,20 @@ const LogFilePath = z
  * of the configured secret variables and strings shaped like a credential are removed. Other
  * sensitive text in a prompt is not, so a log made with `log.prompts` is sensitive.
  */
+export const RoundupConfig = z.object({
+  /**
+   * What places a release in a roundup's period. `release`: its tag's date, else the publish
+   * date its forge Release recorded, else when its bundle was made (`generatedAt`), and the
+   * roundup says which releases were placed by that fallback. `bundle`: `generatedAt` only.
+   */
+  place_by: z
+    .enum(["release", "bundle"])
+    .default("release")
+    .describe(
+      "What places a release in a roundup's period: release (default: its tag's date, else its Release's publish date, else when its bundle was made, which the roundup names) or bundle (when its bundle was made, always).",
+    ),
+});
+
 export const CliConfig = z.object({
   /**
    * One line on standard error as each stage of `generate`, `preview`, `ship` and `roundup`
@@ -945,6 +993,7 @@ export const Config = z
     publish: z.prefault(PublishConfig, {}),
     claims: z.prefault(ClaimsConfig, {}),
     cli: z.prefault(CliConfig, {}),
+    roundup: z.prefault(RoundupConfig, {}),
   })
   .refine(
     ({ outputs: { docs }, targets }) =>

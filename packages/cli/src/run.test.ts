@@ -37,4 +37,26 @@ describe("cli", () => {
       expect(result.stderr).toContain(`Unknown command: ${name}`);
     },
   );
+
+  it("lists voice as a command with learn as its subcommand", async () => {
+    const { stdout } = await run([]);
+    expect(stdout).toMatch(/\n {2}voice <command>\s+\S/);
+    expect(stdout).toMatch(/\n {4}learn\s+Propose a voice profile/);
+    expect(stdout).not.toMatch(/\n {2}voice learn/);
+  });
+
+  it("suggests the words apart when a command and its subcommand come as one argument", async () => {
+    const result = await run(["voice learn", "--help"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Unknown command: voice learn");
+    expect(result.stderr).toContain("Type the words apart: justshipped voice learn");
+    expect((await run(["voice", "learn", "--help"])).code).toBe(0);
+    expect((await run(["nope"])).stderr).not.toContain("Type the words apart");
+    expect((await run(["nope at all"])).stderr).not.toContain("Type the words apart");
+  });
+
+  it("prints an unknown command without terminal escapes", async () => {
+    const result = await run(["voice\u001b[31m learn"]);
+    expect(result.stderr).not.toContain("\u001b");
+  });
 });

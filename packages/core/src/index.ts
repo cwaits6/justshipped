@@ -106,12 +106,28 @@ export {
   type UnplacedOverride,
   validItemOverrides,
 } from "./write/item-overrides";
-export { appSection, voiceProfileSection } from "./write/prompts";
+export { appSection, PROMPT_VERSION, voiceProfileSection } from "./write/prompts";
+export {
+  forRewrite,
+  instructionText,
+  launchTarget,
+  type PieceTarget,
+  pieceTarget,
+  REWRITE_INSTRUCTION_MAX,
+  REWRITE_PRESETS,
+  RewriteError,
+  type RewriteErrorKind,
+  type RewritePieceInput,
+  rewritePiece,
+  targetOfPath,
+} from "./write/rewrite";
+export { type Trimmed, trimToLimit } from "./write/trim";
 export {
   type ItemRenameNote,
   type ItemRenames,
   MAX_REWRITES,
   type WriteInput,
   type WriteResult,
+  type WrittenBy,
   writeRelease,
 } from "./write/write";

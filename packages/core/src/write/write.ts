@@ -35,6 +35,7 @@ import {
   replacedNamesIn,
 } from "./check";
 import { roughly } from "./counts";
+import { fingerprint } from "./fingerprint";
 import { itemImpact } from "./impact";
 import {
   type ItemField,
@@ -55,6 +56,7 @@ import {
   type Voice,
   type WrittenItem,
 } from "./prompts";
+import { trimToLimit } from "./trim";
 import { readVoiceExamples } from "./voice";
 
 /** How many times a text that fails the checker is sent back. */
@@ -117,7 +119,21 @@ export interface WriteInput {
    * and only reports each rename as not applied.
    */
   itemRenames?: ItemRenamesMode | undefined;
+  /**
+   * Asked before the model writes a piece, with its bundle path and fingerprint: the text to
+   * keep instead, or `undefined` to write it. A kept piece makes no model call. Pass it only
+   * when a model is configured: it is asked even when the token cap left no session, so the
+   * model's earlier text is kept rather than replaced by the rules'.
+   */
+  keep?: ((path: string, fingerprint: string) => Promise<string | undefined>) | undefined;
+  /** The same for an item's title and summary, by item id. */
+  keepItem?:
+    | ((id: string, fingerprint: string) => { title: string; summary: string } | undefined)
+    | undefined;
 }
+
+/** Who wrote the tool's text of a piece. */
+export type WrittenBy = "ai" | "rules";
 
 /** One item a person renamed, as a run reports it. Titles are shown as text only. */
 export interface ItemRenameNote {
@@ -171,6 +187,27 @@ export interface WriteResult {
    * which no check holds against a text.
    */
   nameRules: NameRules;
+  /**
+   * Who wrote each piece this run wrote (not the kept ones): the model, or a rules-only
+   * renderer because there was no session, a call failed or the token cap was reached. A
+   * piece with nothing to say is not listed.
+   */
+  writtenBy: Record<string, WrittenBy>;
+  /**
+   * The fingerprint of each piece (by path) and each item (by id) the model wrote this run.
+   * Kept ones are not listed: their earlier record stands.
+   */
+  fingerprints: { files: Record<string, string>; items: Record<string, string> };
+  /** The pieces `keep` answered for, and the items `keepItem` answered for: no call was made. */
+  kept: string[];
+  keptItems: string[];
+  /** The pieces whose model text was trimmed by rule to fit their limit. */
+  trimmed: string[];
+  /**
+   * Who wrote the items' titles and summaries, which the changelog is made from: the model,
+   * unless an item to word has none of its words (no session, a failed call, the token cap).
+   */
+  itemsBy: WrittenBy;
 }
 
 function isModelFailure(error: unknown): error is Error {
@@ -208,7 +245,10 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
         ? config.rules.security.line
         : null;
 
-  const read = session
+  // A model is configured, though the token cap may have left no session: earlier model text
+  // can still be kept, so its prompts are built as a run with a session builds them.
+  const modelRun = session !== undefined || input.keep !== undefined;
+  const read = modelRun
     ? await readVoiceExamples(input.cwd, config.voice.examples)
     : { examples: [], warnings: [] };
   warnings.push(...read.warnings);
@@ -220,8 +260,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     glossary: config.voice.glossary,
     bannedWords: config.voice.banned_words,
     examples: read.examples,
-    ...(session && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
-    ...(session && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
+    ...(modelRun && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
+    ...(modelRun && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
   };
   // Set once the items are written: the renamed items whose earlier name a text must not use.
   let fixedNames: FixedName[] = [];
@@ -332,6 +372,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   };
   const failingItems = () =>
     [...written].flatMap(([id, text]) => {
+      if (keptItems.has(id)) return [];
       // A person's own words are not checked: only what the model wrote beside them.
       const rules = {
         ...rulesFor(undefined),
@@ -355,8 +396,32 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     );
   };
 
-  if (session && forWriting.length > 0) {
-    const prompt = itemsPrompt(voice, forWriting, input.toolNotes);
+  // Each item's words are kept when what they are written from is unchanged: the item's own
+  // entry, the voice, the names it must not go back to and the words the checker lets through.
+  const itemPrints: Record<string, string> = {};
+  const keptItems = new Set<string>();
+  const toWrite: ItemForWriting[] = [];
+  for (const entry of forWriting) {
+    if (!modelRun) break;
+    const print = fingerprint({
+      item: itemsPrompt(voice, [entry], undefined),
+      model,
+      system,
+      earlierNames,
+      ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
+    });
+    const kept = input.keepItem?.(entry.id, print);
+    if (kept === undefined) {
+      itemPrints[entry.id] = print;
+      toWrite.push(entry);
+      continue;
+    }
+    written.set(entry.id, kept);
+    keptItems.add(entry.id);
+  }
+
+  if (session && toWrite.length > 0) {
+    const prompt = itemsPrompt(voice, toWrite, input.toolNotes);
     try {
       const first = await callModel(session, {
         stage: "write",
@@ -365,7 +430,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
         prompt,
         schema: ItemsReply,
       });
-      accept(first.object?.items ?? [], new Set(forWriting.map((item) => item.id)));
+      accept(first.object?.items ?? [], new Set(toWrite.map((item) => item.id)));
       let failing = failingItems();
       for (let round = 0; failing.length > 0 && round < MAX_REWRITES; round++) {
         try {
@@ -517,6 +582,12 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   });
   const nothingToSay = promptItems.length === 0 && genericLine === null && securityLine === null;
 
+  const writtenBy: Record<string, WrittenBy> = {};
+  const filePrints: Record<string, string> = {};
+  const kept: string[] = [];
+  const trimmed: string[] = [];
+  const margin = config.outputs.trim_over_limit;
+
   const ask = async (stage: Stage, prompt: string): Promise<string> => {
     if (!session) throw new ModelError(`No model session for the ${stage} call.`);
     const reply = await callModel(session, { stage, model, system, prompt });
@@ -543,24 +614,46 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     limit: number | undefined,
     finish: (text: string) => string = (text) => text,
     extraBanned: readonly string[] = [],
-  ): Promise<string | null> => {
+    extra: unknown = null,
+  ): Promise<{ text: string; kept: boolean } | null> => {
     if (nothingToSay) return null;
+    const rules = rulesFor(limit, extraBanned);
+    const promptWith = (toolNotes: string | undefined) =>
+      outputPrompt(output, {
+        voice: { ...voice, bannedWords: rules.bannedWords },
+        limit,
+        app,
+        version,
+        site,
+        items: promptItems,
+        genericLine,
+        securityLine,
+        toolNotes,
+      });
+    // The release tool's notes grow with every commit, so they are left out: with them in, no
+    // piece would ever be kept.
+    const print = fingerprint({
+      path,
+      prompt: promptWith(undefined),
+      model,
+      system,
+      rules,
+      trim: margin,
+      extra,
+    });
+    if (input.keep !== undefined) {
+      const before = await input.keep(path, print);
+      if (before !== undefined) {
+        kept.push(path);
+        return { text: before, kept: true };
+      }
+    }
     if (rulesOnly) {
       if (modelFailed) byRules.push(path);
+      writtenBy[path] = "rules";
       return null;
     }
-    const rules = rulesFor(limit, extraBanned);
-    const prompt = outputPrompt(output, {
-      voice: { ...voice, bannedWords: rules.bannedWords },
-      limit,
-      app,
-      version,
-      site,
-      items: promptItems,
-      genericLine,
-      securityLine,
-      toolNotes: input.toolNotes,
-    });
+    const prompt = promptWith(input.toolNotes);
     let text: string;
     try {
       text = finish(await ask("write", prompt));
@@ -568,6 +661,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       if (!isModelFailure(error)) throw error;
       fail(error);
       if (modelFailed) byRules.push(path);
+      writtenBy[path] = "rules";
       return null;
     }
     let violations = checkText(text, rules);
@@ -585,12 +679,31 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       }
       violations = checkText(text, rules);
     }
+    // A text a little over its hard limit is cut by rule rather than kept over it.
+    if (
+      limit !== undefined &&
+      violations.length > 0 &&
+      violations.every((violation) => violation.kind === "length")
+    ) {
+      const over = graphemeLength(text) - limit;
+      const cut = over <= margin ? trimToLimit(text, limit) : undefined;
+      if (cut !== undefined && checkText(cut.text, rules).length === 0) {
+        warnings.push(
+          `${path} was ${over} ${over === 1 ? "character" : "characters"} over its limit of ${limit} after the model's attempts, so it was trimmed by rule at a ${cut.cut} boundary.`,
+        );
+        text = cut.text;
+        violations = [];
+        trimmed.push(path);
+      }
+    }
     if (violations.length > 0) {
       warnings.push(
         `${path} was kept with problems the checker found: ${violations.map((v) => v.message).join(" ")}`,
       );
     }
-    return text;
+    writtenBy[path] = "ai";
+    filePrints[path] = print;
+    return { text, kept: false };
   };
 
   // The post.
@@ -598,7 +711,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     config.outputs.post.enabled &&
     promptItems.some((item) => item.importance >= config.outputs.post.min_importance)
   ) {
-    const text = await checkedText("post.md", { kind: "post" }, undefined);
+    const text = (await checkedText("post.md", { kind: "post" }, undefined))?.text ?? null;
     if (text !== null) texts["post.md"] = text;
     else if (session && session.estimate === undefined)
       warnings.push("post.md was left out: the post has no rules-only version.");
@@ -622,8 +735,21 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       if (limit === undefined) {
         warnings.push(`${path} has no length check: the channel's limit is not known.`);
       }
+      const piece = await checkedText(
+        path,
+        { kind: "social", channel },
+        limit,
+        undefined,
+        undefined,
+        credits,
+      );
+      // A kept text is the file as written, credits and all.
+      if (piece?.kept === true) {
+        texts[path] = piece.text;
+        continue;
+      }
       let text =
-        (await checkedText(path, { kind: "social", channel }, limit)) ??
+        piece?.text ??
         renderSocialFallback(
           { app, version, items: shownItems, site },
           limit ?? Number.POSITIVE_INFINITY,
@@ -646,7 +772,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       if (!on) continue;
       const limit = STORE_LIMITS[store];
       texts[path] =
-        (await checkedText(path, { kind: "store", store }, limit)) ??
+        (await checkedText(path, { kind: "store", store }, limit))?.text ??
         renderStoreText({ items: shownItems, genericLine, securityLine }, limit);
     }
   }
@@ -654,7 +780,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   // The email snippet.
   if (config.outputs.email) {
     texts["email.md"] =
-      (await checkedText("email.md", { kind: "email" }, undefined)) ??
+      (await checkedText("email.md", { kind: "email" }, undefined))?.text ??
       renderEmailSnippet({ app, version, items: shownItems, genericLine, url: site });
   }
 
@@ -665,9 +791,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       if (!config.outputs.chat[platform]) continue;
       const path = CHAT_PATHS[platform];
       texts[path] =
-        (await checkedText(path, { kind: "chat", platform }, CHAT_LIMITS[platform], (text) =>
-          finishChat(platform, text),
-        )) ??
+        (
+          await checkedText(path, { kind: "chat", platform }, CHAT_LIMITS[platform], (text) =>
+            finishChat(platform, text),
+          )
+        )?.text ??
         renderChatFallback(platform, { app, version, items: shownItems, genericLine, url: site });
     }
   }
@@ -686,13 +814,15 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       for (const { part, path, limit } of LAUNCH_PARTS[channel]) {
         if (input.launchPath !== undefined && input.launchPath !== path) continue;
         texts[path] =
-          (await checkedText(
-            path,
-            { kind: "launch", channel, part },
-            limit,
-            (text) => finishLaunch(channel, part, text),
-            LAUNCH_BANNED_WORDS[channel],
-          )) ??
+          (
+            await checkedText(
+              path,
+              { kind: "launch", channel, part },
+              limit,
+              (text) => finishLaunch(channel, part, text),
+              LAUNCH_BANNED_WORDS[channel],
+            )
+          )?.text ??
           renderLaunchFallback(channel, part, {
             app,
             version,
@@ -717,5 +847,19 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       ...(fixedNames.length === 0 ? {} : { fixedNames }),
       ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
     },
+    writtenBy,
+    fingerprints: {
+      files: filePrints,
+      items: Object.fromEntries(Object.entries(itemPrints).filter(([id]) => written.has(id))),
+    },
+    kept,
+    keptItems: [...keptItems],
+    trimmed,
+    // With no session, the items are the model's only when every one kept its earlier words.
+    itemsBy:
+      forWriting.every((entry) => written.has(entry.id)) &&
+      (session !== undefined || (modelRun && forWriting.length > 0))
+        ? "ai"
+        : "rules",
   };
 }

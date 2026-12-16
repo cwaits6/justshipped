@@ -84,7 +84,9 @@ function fakeGitHub(pullsBySha: Map<string, unknown[]>) {
     const path = url.pathname.replace(`/repos/${REPO}`, "");
     requests.push({ method, path });
     const body =
-      typeof init?.body === "string" ? (JSON.parse(init.body) as { body: string }) : null;
+      typeof init?.body === "string"
+        ? (JSON.parse(init.body) as { body: string; name?: string })
+        : null;
 
     const pulls = /^\/commits\/([0-9a-f]+)\/pulls$/.exec(path);
     if (pulls) return json(pullsBySha.get(pulls[1] ?? "") ?? []);
@@ -113,6 +115,16 @@ function fakeGitHub(pullsBySha: Map<string, unknown[]>) {
       return json(release);
     }
     if (path === "/releases/7001/assets" && method === "GET") return json(release.assets);
+    const asset = /^\/releases\/assets\/(\d+)$/.exec(path);
+    if (asset && method === "DELETE") {
+      release.assets = release.assets.filter((a) => a.id !== Number(asset[1]));
+      return new Response(null, { status: 204 });
+    }
+    const renamed = asset ? release.assets.find((a) => a.id === Number(asset[1])) : undefined;
+    if (renamed && method === "PATCH" && body?.name !== undefined) {
+      renamed.name = body.name;
+      return json(renamed);
+    }
     if (url.hostname === "uploads.github.com" && method === "POST") {
       const asset = { id: 500 + uploads.length, name: url.searchParams.get("name") ?? "" };
       uploads.push({

@@ -349,6 +349,47 @@ describe("gitlabReleaseTarget", () => {
     expectNeverCreatesOrPublishes(gitlab.calls);
   });
 
+  it("merge_layout collapse folds the release tool's notes, once across runs", async () => {
+    const gitlab = fakeGitLab({ description: TOOL_NOTES });
+    const collapse = settings({ merge_layout: "collapse" });
+    await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, collapse);
+    await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, collapse);
+
+    const body = gitlab.release?.description ?? "";
+    expect(
+      body.startsWith(
+        "<!-- justshipped:developer:start -->\n<details>\n<summary>Developer changelog</summary>\n\n",
+      ),
+    ).toBe(true);
+    expect(body).toContain(`${TOOL_NOTES}\n\n</details>\n`);
+    expect(count(body, "<details>")).toBe(1);
+    expect(count(body, START)).toBe(1);
+    expect(body.endsWith(END)).toBe(true);
+  });
+
+  it("merge_layout public_first puts ours first, once across runs", async () => {
+    const gitlab = fakeGitLab({ description: TOOL_NOTES });
+    const first = settings({ merge_layout: "public_first" });
+    await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, first);
+    await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, first);
+
+    const body = gitlab.release?.description ?? "";
+    expect(body.startsWith(START)).toBe(true);
+    expect(body.endsWith(`${END}\n\n${TOOL_NOTES}`)).toBe(true);
+    expect(count(body, START)).toBe(1);
+  });
+
+  it("credits_maintainers_only defaults to skip and takes always", () => {
+    expect(settings()).toMatchObject({
+      merge_layout: "append",
+      developer_notes_title: "Developer changelog",
+      credits_maintainers_only: "skip",
+    });
+    expect(settings({ credits_maintainers_only: "always" }).credits_maintainers_only).toBe(
+      "always",
+    );
+  });
+
   it("merge mode keeps a release tool's notes across runs", async () => {
     const gitlab = fakeGitLab({ description: TOOL_NOTES });
     await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, settings());

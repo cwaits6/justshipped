@@ -65,6 +65,7 @@ How the text should sound. Only used when a model writes.
 | `voice.glossary` | map of string to list of string | `{}` | |
 | `voice.examples` | list of string | `[]` | |
 | `voice.profile` | string | | not empty |
+| `voice.learn_min_edits` | integer | `5` | 1 to 1000 |
 | `voice.languages` | map of string to object | | |
 <!-- generated:voice:end -->
 
@@ -83,9 +84,12 @@ The voice profile is a short Markdown file of notes on how you write: tone, word
 justshipped voice learn                  # print a proposed profile, save nothing
 justshipped voice learn --write          # save it to the profile's path
 justshipped voice learn --since 1.4.0    # learn only from bundles made since 1.4.0
+justshipped voice learn --min-edits 3    # learn from as few as 3 edits, this run only
 ```
 
 `voice learn` reads every bundle of this app under `bundle_dir`, takes each edit you made to a Markdown or text file together with the text the tool wrote before it, and sends them to the configured write model in one call, counted against `model.max_tokens`. It prints the proposal, and saves it only with `--write`; the studio's Settings → Voice does the same with **Learn from my edits** and saves only when you choose **Save**. With `--no-ai`, or with no model set up, it says so and does nothing. A rewrite the studio's model made for you is not learned from, and neither is an edit that repeats a security or embargoed change's title or link, or holds anything shaped like a credential.
+
+A rule drawn from one or two edits is a guess, so `voice learn` needs `voice.learn_min_edits` edits (default 5; `--min-edits <n>` for one run). Below that it says there are too few edits to learn from yet and how many it has, sends nothing to the model and saves nothing; the studio shows the same as a warning. The count is of the edits it could send, before the size cap; withheld edits do not count. A word or phrase to avoid that is the app's name (`app.name`) or appears, as whole words in any case, in the title of an item of the bundles it read (a person's rename included) is dropped from the proposal, since it is likely the name of one of the app's features; the summary says how many were dropped. The titles are only compared with the reply: they are not sent to the model.
 
 An edit's "before" text is kept in `release.json` beside the edit (`overrides[].generated`). An edit saved in the studio records the text it replaced at once. An edit made in any other editor (or kept from an older version of Just Shipped) records it the next time `generate` runs, as what the tool writes for that file in that run; until then it is skipped.
 
@@ -214,6 +218,7 @@ With the fallback on:
 
 - A file an earlier run wrote with the model **keeps that text**. Only a file that has no such text yet is written by rules, and the run names each one (`Written by rules (the model call failed): ...`, `Kept the existing text of ...`). Nothing is removed on such a run. The one exception: when a change the earlier bundle showed has since become a security, embargoed or excluded one, no earlier text is kept, the rules write every file, and files the release no longer has are removed as on any other run.
 - `release.json` lists the rules-written files under `model.rulesWritten`. While it is there, `justshipped check` and the preview comment show the `written-without-model` warning, and the preview comment says at its top that rules wrote the text and why. Run `generate` again once the model works to have them written by it.
+- `release.json` also records who wrote each text file, `writtenBy`: `ai` or `rules` (a failed call with the fallback on, or the token cap). `justshipped check` and the studio's "Is it ready?" list name the files written by rules while a model is set up (`written-without-model`). `justshipped generate --retry-fallbacks` (the studio's **Try the model again**, the MCP `generate` tool's `retry_fallbacks`) then calls the model only for those files and keeps every other file as it is; with none, it says there is nothing to retry and calls nothing. It cannot be combined with `--fresh` or `--no-ai`. A file a person edited is never retried.
 - `release.json`'s classification and items are the failed run's own, so on such a run they can differ from the kept text.
 
 With no model set up (`--no-ai`, or no key and no `model.provider`), rules-only output is the normal result and the run exits 0, as before.
@@ -433,6 +438,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.feed.json` | boolean | `false` | |
 | `outputs.feed.rss` | boolean | `false` | |
 | `outputs.email` | boolean | `false` | |
+| `outputs.trim_over_limit` | integer | `20` | 0 to 1000 |
 | `outputs.chat` | object | | |
 | `outputs.chat.slack` | boolean | `false` | |
 | `outputs.chat.discord` | boolean | `false` | |
@@ -467,6 +473,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.credits.release_body` | boolean | `true` | |
 | `outputs.credits.changelog` | boolean | `false` | |
 | `outputs.credits.social` | boolean | `false` | |
+| `outputs.credits.maintainers_only` | string | `"skip"` | `skip`, `always` |
 | `outputs.screenshots` | object | | plus the plugin's own settings |
 | `outputs.screenshots.plugin` | string | | required; not empty |
 | `outputs.screenshots.id` | string | | not empty |
@@ -517,6 +524,7 @@ Whether the bundle folder is committed is your choice, and `justshipped init` as
 - `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters). `store.locales` maps a language to each store's locale code (`fr: { app_store: fr-FR, play: fr-FR }`), which the `app-store` and `play` targets write that language's text to.
 - `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
 - `email` writes a newsletter snippet.
+- `trim_over_limit` (default `20`, `0` to turn it off) is how many characters over its hard limit a model's text may still be, after the model's two rewrites, to be trimmed by rule instead of kept over the limit: whole trailing sentences are dropped, or else the text is cut at a word with "…", and a last line of only a link or hashtags is kept. The run says which file it trimmed (`... was 1 character over its limit of 300 after the model's attempts, so it was trimmed by rule at a word boundary.`). A text further over is kept with the checker's warning, as before.
 - `chat.slack` and `chat.discord` write announcement copy to paste into a Slack workspace (`chat/slack.md`) and a Discord server (`chat/discord.md`), each in its own formatting. Copy only: nothing is ever posted to either. See [Slack and Discord](outputs.md#slack-and-discord).
 
 The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, Slack and Discord, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
@@ -526,6 +534,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
   - `keep.pr.branch` (default `justshipped-bundles/{version}`) and `keep.pr.base` (default: the repository's default branch) name the pull request's branches. `keep.pr.host` (`github`, `gitlab`, `gitea`), `keep.pr.repo`, `keep.pr.api_url` (https) and `keep.pr.token_env` (the **name** of the variable holding the token) default to the forge the run is on and its usual token variable.
 - `site.from_releases` builds the changelog site from the bundle zips on your forge's Releases as well as the bundles on disk, for a repository that keeps none (the same as `justshipped site --from-releases`). Off by default: the site then fetches nothing. `site.releases_limit` is how many of the newest Releases are looked at (default 100). See [Changelog site](site.md#where-the-bundles-come-from).
 - `credits` says where contributors are thanked.
+  - `credits.maintainers_only`: `skip` (the default) leaves the Release body's credits line out when everyone it would thank is a known owner or maintainer of the repository; `always` keeps it. Only the `github` source says who is a maintainer; an author whose role is unknown is thanked either way. See [Forge releases](targets.md#forge-releases).
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
 - `docs` (off by default) drafts edits to the pages of your own docs that the release affects, as one draft pull request: `paths` is the docs folder (Markdown and MDX, default `docs`), `target` the id of the `pull-request` target that opens it (required when on), `max_pages` the most pages edited in one run. Needs a model. See [Docs updates](outputs.md#docs-updates).
@@ -566,6 +575,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 | `review.share_on_branch` | boolean | `false` | |
 | `review.edited_files` | string | `"keep"` | `keep`, `append` |
 | `review.item_renames` | string | `"rewrite"` | `rewrite`, `mark` |
+| `review.unchanged_pieces` | string | `"keep"` | `keep`, `rewrite` |
 | `review.feed_approval` | string | `"changelog"` | `changelog`, `own`, `none` |
 | `review.mcp` | string | `"full"` | `full`, `read_only` |
 | `review.left_out` | object | | |
@@ -592,6 +602,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
 - `item_renames` decides what the next run does with an item a person renamed (`justshipped item edit`, or **Rename** in the studio). `rewrite` (the default) writes every generated piece with the person's title and summary. `mark` keeps the rename on record but writes with the tool's own words, and the run and `justshipped check` (`item-rename-not-applied`) say it is not applied yet, so no piece carries two names; run `generate --item-renames rewrite` to apply it. Either way a file a person edited is kept whole and named when it still uses the old title (`edited-file-old-item-name`). `--item-renames rewrite` or `--item-renames mark` on `generate`, `preview` and `ship` overrides the setting for one run. See [Renaming an item](outputs.md#renaming-an-item).
+- `unchanged_pieces` decides what a run does with a piece nobody edited whose inputs did not change since the model wrote it: the items it covers (their ids, titles, summaries and order), the settings and voice that shape it, and the prompt version. `keep` (the default) keeps its text and makes no model call for it, so a post a person read and liked is not reworded by the next merge; an item's title and summary are kept the same way while its changes are. `rewrite` asks the model again for every piece on every run. A file a person edited is kept either way, and costs no call once the text it replaced is on record. `--unchanged-pieces keep` or `--unchanged-pieces rewrite` on `generate` overrides the setting for one run, and `--fresh` rewrites everything. `release.json` records what each piece was made from as `fingerprints`; a bundle from before has none, so its pieces are written once and then kept. The release tool's own notes are not part of a fingerprint (they grow with every commit). Classify and group still ask the model on every run.
 - `left_out` and `unsure` are the two lists a reviewer reads before trusting the notes: what did not reach them, and what was a close call ([Left out and unsure](outputs.md#left-out-and-unsure)). Both are always recorded in `release.json` and shown in the studio; these settings decide where else they appear.
   - `left_out.comment` and `unsure.comment` show each list in the [preview comment](release-flow.md#what-the-preview-comment-shows). With both `false`, the comment is laid out as it was before the lists existed.
   - `left_out.max_rows` and `unsure.max_rows` (1 to 50, default 10) are the most rows the comment shows before "And N more". The comment has a size limit, so a list also stops at about 6,000 characters.
@@ -757,3 +768,23 @@ cli:
 - `log.prompts: true` records the full text of each prompt in the log file, as `--log-prompts` does for one run. Off, the log has each prompt's size and stage. Prompts hold your commit messages, pull request text and tickets.
 
 Every line shown or logged is redacted first, prompts included. Redaction removes the values of the secret variables the config names, the provider keys and strings shaped like a credential. Other sensitive text in a commit message, pull request or ticket is not removed, so treat a log made with `log.prompts` as sensitive. See [Logs and verbose output](security.md#logs-and-verbose-output).
+
+## `roundup`
+
+How `justshipped roundup` picks the releases of a month, a quarter or a date range. See [Roundups](outputs.md#roundups).
+
+<!-- generated:roundup:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `roundup` | object | | |
+| `roundup.place_by` | string | `"release"` | `release`, `bundle` |
+<!-- generated:roundup:end -->
+
+```yaml
+roundup:
+  place_by: release   # or bundle
+```
+
+- `place_by: release` (the default) places each release by the date it was released: the date of its tag in the local repository (the tagger date of an annotated tag, the commit date of a lightweight one), looked up by the tag its range ends at, then by its version with or without a `v`; else the publish date a `github-release`, `gitlab-release` or `gitea-release` target recorded in its `published.json`; else, as a fallback, when its bundle was made (`generatedAt`). The roundup's report names the releases placed by that fallback ("Placed by when its bundle was made"), and `--json` lists them in `placedByBundleDate`. A CI checkout without tags (`fetch-depth: 1`) has no tag dates: fetch them (`fetch-depth: 0`) for a roundup in CI.
+- `place_by: bundle` places every release by when its bundle was made, as before this setting. Bundles for older releases generated on one day then all land in that day's month.
+- `roundup --place-by release|bundle` chooses for one run.

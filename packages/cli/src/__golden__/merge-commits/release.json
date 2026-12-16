@@ -191,6 +191,9 @@
     "changelog.md": "9b91b86f816aafcb2fdbb293d4b93b2609695cb31ed33a1ad16a87769da0fcc9"
   },
   "overrides": [],
+  "writtenBy": {
+    "changelog.md": "rules"
+  },
   "leftOut": [
     {
       "changeId": "commit:6b2e32148ab0462e66f596f1dd0d99a127355c0a",

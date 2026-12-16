@@ -36,7 +36,34 @@ export function useReadiness(version: string, enabled: boolean, files: unknown) 
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-export function ReadinessList({ findings }: { findings: readonly Finding[] }) {
+/**
+ * The list. With `onRetry`, the finding for files written by rules offers to ask the model
+ * again for those files only; the rest of the kit stays as it is.
+ */
+export function ReadinessList({
+  findings,
+  onRetry,
+}: {
+  findings: readonly Finding[];
+  onRetry?: (() => Promise<void>) | undefined;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const [retryNote, setRetryNote] = useState<string>();
+  const retry = async () => {
+    if (onRetry === undefined) return;
+    setRetrying(true);
+    setRetryNote(undefined);
+    try {
+      await onRetry();
+      setRetryNote("Asked the model again for the files the rules wrote.");
+    } catch (error) {
+      setRetryNote(
+        `Could not try again: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setRetrying(false);
+    }
+  };
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const warnings = findings.length - errors;
   return (
@@ -71,6 +98,20 @@ export function ReadinessList({ findings }: { findings: readonly Finding[] }) {
                 <span>
                   <b>{finding.severity === "error" ? "Fix" : "Look"}:</b> {finding.message}{" "}
                   <span className="where">Where: {finding.where}</span>
+                  {finding.id === "written-without-model" && onRetry !== undefined && (
+                    <>
+                      {" "}
+                      <button type="button" disabled={retrying} onClick={() => void retry()}>
+                        {retrying ? "Trying the model again..." : "Try the model again"}
+                      </button>
+                      {retryNote !== undefined && (
+                        <span className="sub" role="status">
+                          {" "}
+                          {retryNote}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </span>
               </li>
             ))}

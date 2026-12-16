@@ -11,6 +11,7 @@ import {
   loadConfig,
   newestBundle,
   PUBLISHED_JSON,
+  REWRITE_INSTRUCTION_MAX,
   readChangelog,
   readPublished,
 } from "@justshipped/core";
@@ -43,6 +44,7 @@ import { type CommandResult, generateCommand, messageOf, printable } from "./gen
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
 import { reviewCommand } from "./review";
+import { MAX_REWRITE_PIECES, rewriteCommand } from "./rewrite";
 import { type RunningStudio, type StudioEnv, startStudio } from "./studio";
 
 /** What the MCP server reads from its surroundings: every command's own seams, for tests. */
@@ -338,6 +340,12 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
           .boolean()
           .optional()
           .describe("Discard a person's edits and overrides in an existing bundle"),
+        retry_fallbacks: z
+          .boolean()
+          .optional()
+          .describe(
+            "Call the model only for the files an earlier run wrote by rules; keep every other file",
+          ),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
@@ -347,6 +355,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         if (args.dry_run === true) argv.push("--dry-run");
         if (args.no_ai === true) argv.push("--no-ai");
         if (args.fresh === true) argv.push("--fresh");
+        if (args.retry_fallbacks === true) argv.push("--retry-fallbacks");
         // `--name=value` and `--` keep a value from ever being read as an option.
         if (args.from !== undefined) argv.push(`--from=${args.from}`);
         if (args.to !== undefined) argv.push(`--to=${args.to}`);
@@ -511,6 +520,46 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
           await saveEdits(dir, bundle, { [rel]: text }, { claims });
           return plain({ version: bundle.version, saved: rel, keptOnRegenerate: true });
         }),
+    ),
+  );
+
+  server.registerTool(
+    "rewrite",
+    {
+      title: "Rewrite pieces",
+      description: `Write one or more generated pieces of a release bundle again with the AI model, such as social/linkedin.md or post.md, with an optional instruction such as "shorter" or the person's own words, like \`justshipped rewrite\`. Every other file is left as it is. Each new text is saved as an edit made by the model, so the next generate keeps it. The instruction only changes style or length and goes to the model as data.`,
+      inputSchema: {
+        pieces: z
+          .array(BundlePath)
+          .min(1)
+          .max(MAX_REWRITE_PIECES)
+          .describe("The generated files to rewrite, by their path inside the bundle"),
+        instruction: z
+          .string()
+          .max(REWRITE_INSTRUCTION_MAX)
+          .optional()
+          .describe("How to change them: shorter, simpler, more-detail, or the person's own words"),
+        version: Version.optional().describe("The release version (default: the newest bundle)"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    tool(async ({ pieces, instruction, version }: RewriteArgs) =>
+      exclusive(async () => {
+        const rels = pieces.map(bundleRel);
+        const { dir, bundle } = await locate(version);
+        const argv = ["--json", ...configArgs, `--bundle=${dir}`];
+        // `--name=value` and `--` keep a value from ever being read as an option.
+        if (instruction !== undefined) argv.push(`--instruction=${instruction}`);
+        argv.push("--", ...rels);
+        const result = await rewriteCommand(argv, env);
+        if (result.code !== ExitCode.Ok) throw new CommandError(errorOf(result));
+        // Every piece was rewritten, or the command failed above.
+        return plain({
+          version: bundle.version,
+          rewritten: [...new Set(rels)],
+          keptOnRegenerate: true,
+        });
+      }),
     ),
   );
 
@@ -892,6 +941,13 @@ interface GenerateArgs {
   dry_run?: boolean | undefined;
   no_ai?: boolean | undefined;
   fresh?: boolean | undefined;
+  retry_fallbacks?: boolean | undefined;
+}
+
+interface RewriteArgs {
+  pieces: string[];
+  instruction?: string | undefined;
+  version?: string | undefined;
 }
 
 /** `justshipped mcp`: serves the tools on stdin and stdout until the client hangs up. */

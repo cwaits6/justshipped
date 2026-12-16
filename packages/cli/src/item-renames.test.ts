@@ -300,6 +300,34 @@ describe("a renamed item, rules only", () => {
     expect(JSON.stringify(await textFiles(dir))).not.toContain(secret);
     expect((await release(dir)).overrides).toEqual([]);
   });
+
+  it("drops an over-long hand-written rename, keeps a valid one, and names the item", async () => {
+    const dir = await pebble(config());
+    await generate(dir, ["--no-ai"]);
+    const bundle = await release(dir);
+    const [first, second] = bundle.items;
+    expect(second).toBeDefined();
+    const longTitle = `Streak reminders ${"x".repeat(104)}`;
+    expect(longTitle.length).toBe(121);
+    const valid = { kind: "item", itemId: first?.id, changeIds: first?.changeIds, title: TITLE };
+    const raw = {
+      ...bundle,
+      overrides: [
+        valid,
+        { kind: "item", itemId: second?.id, changeIds: second?.changeIds, title: longTitle },
+      ],
+    };
+    await writeFile(join(bundleDir(dir), "release.json"), JSON.stringify(raw));
+
+    const again = await generate(dir, ["--no-ai"]);
+    expect(again.code).toBe(0);
+    expect(again.stderr).toContain(`The rename of item ${JSON.stringify(second?.id)}`);
+    expect(again.stdout + again.stderr).not.toContain(longTitle);
+    const kept = (await release(dir)).overrides.filter((override) => override.kind === "item");
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ itemId: first?.id, title: TITLE });
+    expect(await read(dir, "changelog.md")).toContain(TITLE);
+  });
 });
 
 function block<T>(prompt: string, name: string): T | undefined {

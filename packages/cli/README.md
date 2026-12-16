@@ -21,6 +21,7 @@ Needs Node 22 or newer. Single-file executables and a Docker image are on the [r
 | `brand` | Find the app's logo, colors and fonts in the repo |
 | `generate [range]` | Collect, classify and write a release bundle |
 | `render [bundle]` | Re-render images from their sidecars |
+| `rewrite <piece>...` | Write one or more pieces again, leaving the rest as they are |
 | `review [bundle]` | Show which pieces are approved |
 | `studio` | Open the local web app to refine a bundle; `--from-branch <version>` first fetches a preview's bundle from its branch |
 | `preview` | Show a release PR its notes: bundle branch and comment; `--local` rehearses it, writing the comment to a file and pushing nothing |

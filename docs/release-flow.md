@@ -165,7 +165,7 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 
 | Id | Kind | When |
 | --- | --- | --- |
-| `written-without-model` | warning | A model was set up, its call failed, and the run was allowed to write by rules (`--allow-rules-fallback`): `release.json` lists files the rules wrote. Run `generate` again once the model works. |
+| `written-without-model` | warning | A model was set up and the rules wrote some files instead: a call failed and the run was allowed to write by rules (`--allow-rules-fallback`), or the token cap was reached. `release.json` records who wrote each file (`writtenBy`, or `model.rulesWritten` in an older bundle); a file a person edited since is not counted. Run `generate --retry-fallbacks` once the model works: it asks the model only for those files. |
 | `top-item-no-screenshot` | warning | `outputs.screenshots` is on and the most important item has no screenshot. Add a `screenshot: /path` line to its pull request. |
 | `top-item-no-image` | warning | Screenshots are off, images are on, and no image features the most important item. |
 | `unchecked-claims` | warning | A file holds a sentence the [claim check](outputs.md#sentences-to-check) flagged, still in the text, and nobody has approved that piece since. Cleared by approving the piece (`justshipped review approve <piece>`, or in the studio), by `justshipped claims add "<sentence>"` for a sentence that is true in every release, or by editing the sentence. A sentence you wrote yourself is not flagged. Never raised with `claims.level: off`. |

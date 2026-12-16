@@ -7,7 +7,12 @@ import {
   publicImagePaths,
   readReleaseImages,
 } from "@justshipped/core/public-images";
-import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
+import {
+  DEFAULT_DEVELOPER_NOTES_TITLE,
+  MERGE_LAYOUTS,
+  mergeReleaseBody,
+  renderReleaseBody,
+} from "@justshipped/core/release-body";
 import {
   type Ctx,
   defineTargetPlugin,
@@ -16,6 +21,7 @@ import {
 } from "@justshipped/sdk";
 import { z } from "zod";
 import {
+  type Asset,
   createDraftRelease,
   deleteAsset,
   findDraftByTag,
@@ -26,6 +32,7 @@ import {
   listAssets,
   missingRelease,
   type Release,
+  renameAsset,
   updateReleaseBody,
   uploadAsset,
 } from "./api";
@@ -61,6 +68,24 @@ const GitHubReleaseSettings = z.object({
   credits: z.boolean().default(true),
   /** `rules.internal_authors`, passed by the caller. */
   internal_authors: z.array(z.string()).default([]),
+  merge_layout: z
+    .enum(MERGE_LAYOUTS)
+    .default("append")
+    .describe(
+      "How merge mode lays out a body that holds a release tool's notes: append (default) puts ours after them, collapse folds them into a closed <details> block above ours, public_first puts ours first and them after.",
+    ),
+  developer_notes_title: z
+    .string()
+    .min(1)
+    .max(200)
+    .default(DEFAULT_DEVELOPER_NOTES_TITLE)
+    .describe("The title of the collapsed block of the collapse merge layout."),
+  credits_maintainers_only: z
+    .enum(["skip", "always"])
+    .default("skip")
+    .describe(
+      "outputs.credits.maintainers_only, passed by the caller: skip leaves the credits line out when everyone it would thank is a known owner or maintainer.",
+    ),
   create_draft_release: z
     .boolean()
     .default(false)
@@ -139,7 +164,11 @@ export const githubReleaseTarget = defineTargetPlugin({
     const ours = renderReleaseBody(
       bundle,
       { [path]: await readChangelog(handle.dir, path) },
-      { credits: settings.credits, internalAuthors: settings.internal_authors },
+      {
+        credits: settings.credits,
+        internalAuthors: settings.internal_authors,
+        maintainersOnly: settings.credits_maintainers_only,
+      },
     );
     // Built before any write, so a bundle that can't be zipped changes nothing.
     const zip = settings.attach_zip ? await zipBundle(handle.dir) : undefined;
@@ -157,30 +186,27 @@ export const githubReleaseTarget = defineTargetPlugin({
       ctx,
       client,
       release.id,
-      mergeReleaseBody(release.body, ours, settings.mode),
+      mergeReleaseBody(release.body, ours, settings.mode, {
+        layout: settings.merge_layout,
+        developerNotesTitle: settings.developer_notes_title,
+      }),
     );
     const ids: Record<string, string> = { release: String(release.id) };
     const assets =
       zip !== undefined || pictures !== undefined ? await listAssets(ctx, client, release.id) : [];
     if (zip !== undefined) {
-      const name = assetName(bundle);
-      for (const asset of assets.filter((asset) => asset.name === name)) {
-        await deleteAsset(ctx, client, asset.id);
-      }
-      ids.asset = String((await uploadAsset(ctx, client, release, name, zip)).id);
+      const saved = await replaceAsset(ctx, client, release, assets, assetName(bundle), zip);
+      ids.asset = String(saved.id);
     }
     let images: UploadedImages | undefined;
     if (pictures !== undefined) {
       const urls: Record<string, string> = {};
       for (const picture of pictures) {
-        // GitHub refuses a second asset of a name, so the earlier one goes first.
-        for (const asset of assets.filter((asset) => asset.name === picture.name)) {
-          await deleteAsset(ctx, client, asset.id);
-        }
-        const saved = await uploadAsset(
+        const saved = await replaceAsset(
           ctx,
           client,
           release,
+          assets,
           picture.name,
           picture.bytes,
           picture.type,
@@ -253,6 +279,50 @@ function clientFor(ctx: Ctx, settings: Settings): GitHubClient {
     token: ctx.env(settings.token_env) || undefined,
     tokenEnv: settings.token_env,
   };
+}
+
+/** The name a replacement is uploaded under until the asset it replaces is gone. */
+function uploadName(name: string): string {
+  return `justshipped-upload-${name}`;
+}
+
+/**
+ * Puts `bytes` on the release as `name`. With no asset of the name yet, it uploads under the
+ * name. Otherwise it uploads under a temporary name first, and only once that upload has
+ * succeeded deletes the earlier asset and renames the new one: GitHub refuses a second asset
+ * of a name, and a failed upload must not take down an address an earlier run handed on.
+ * A temporary asset an earlier run left behind is removed, so a re-run repairs a failed
+ * rename.
+ */
+async function replaceAsset(
+  ctx: Ctx,
+  client: GitHubClient,
+  release: Release,
+  assets: readonly Asset[],
+  name: string,
+  bytes: Uint8Array,
+  type?: string,
+): Promise<Asset> {
+  const temporary = uploadName(name);
+  const earlier = assets.filter((asset) => asset.name === name);
+  const leftover = assets.filter((asset) => asset.name === temporary);
+  if (earlier.length === 0) {
+    const saved = await uploadAsset(ctx, client, release, name, bytes, type);
+    for (const asset of leftover) await deleteAsset(ctx, client, asset.id);
+    return saved;
+  }
+  for (const asset of leftover) await deleteAsset(ctx, client, asset.id);
+  const uploaded = await uploadAsset(ctx, client, release, temporary, bytes, type);
+  for (const asset of earlier) await deleteAsset(ctx, client, asset.id);
+  try {
+    return await renameAsset(ctx, client, uploaded.id, name);
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    const reason = error instanceof Error ? error.message : "unknown error";
+    throw new Error(
+      `The new ${name} was uploaded as ${temporary} and the earlier ${name} removed, but renaming it failed: ${reason} Run publish again: it replaces ${temporary} and uploads ${name}.`,
+    );
+  }
 }
 
 /**
