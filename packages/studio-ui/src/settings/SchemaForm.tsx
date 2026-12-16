@@ -57,8 +57,13 @@ function FieldRow({ field, value, onChange, path, errors, envStatus }: FieldRowP
 
   if (field.kind === "object") {
     return (
-      <fieldset>
+      <fieldset aria-describedby={hint ? `${id}-hint` : undefined}>
         <legend>{label}</legend>
+        {hint && (
+          <p className="hint" id={`${id}-hint`}>
+            {hint}
+          </p>
+        )}
         <SchemaForm
           schema={schema}
           value={isPlain(value) ? value : {}}

@@ -84,6 +84,7 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
     id: "publer",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     settings: PublerSettings,
     capabilities: { drafts: true, approval: false, media: "upload", channels: CHANNELS },
     async plan(_ctx, bundle, settings) {

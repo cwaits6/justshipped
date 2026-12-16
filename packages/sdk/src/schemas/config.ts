@@ -161,6 +161,29 @@ export const ModelConfig = z.object({
     }),
     {},
   ),
+  /**
+   * The `visible` list: words a user sees that a change's diff added (UI strings, routes,
+   * setting names), pulled by rules and put in the item-writing prompt as data. Read only when
+   * `send_diffs` is on, and its bytes count against `diff_limits`.
+   */
+  visible_text: z.prefault(
+    z.object({
+      enabled: z
+        .boolean()
+        .default(true)
+        .describe(
+          "With send_diffs on, pull the words a user sees (UI strings, routes, setting names) out of each change's diff and give them to the item-writing prompt as data. Default true; does nothing while send_diffs is off.",
+        ),
+      per_change: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .default(8)
+        .describe("The most visible-text entries kept for one change (1 to 50, default 8)."),
+    }),
+    {},
+  ),
   exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
   /** Per-run token cap. Over the cap, remaining work falls back to rules. */
   max_tokens: z.number().int().positive().optional(),
@@ -371,6 +394,23 @@ const KeepBranch = z
     "must be a plain branch name, such as justshipped/bundles",
   );
 
+/** The kinds of piece the launch kit page can show (`outputs.kit.pieces`). */
+export const KIT_PIECE_KINDS = [
+  "changelog",
+  "post",
+  "email",
+  "social",
+  "store",
+  "chat",
+  "launch",
+  "feed",
+  "developer",
+  "video",
+  "support",
+] as const;
+export const KitPieceKind = z.enum(KIT_PIECE_KINDS);
+export type KitPieceKind = z.infer<typeof KitPieceKind>;
+
 export const OutputsConfig = z.object({
   bundle_dir: z.string().default("releases"),
   /**
@@ -530,6 +570,52 @@ export const OutputsConfig = z.object({
         }),
         {},
       ),
+    }),
+    {},
+  ),
+  /**
+   * The launch kit page `justshipped kit` builds from one release bundle: every piece as it
+   * will go out, its images, the readiness findings and the launch checklist, as a folder of
+   * static files to look over. Read-only, and never part of the changelog site: a release's
+   * drafts are not public before it ships.
+   */
+  kit: z.prefault(
+    z.object({
+      /**
+       * The folder to write, relative to the repository (`justshipped kit --out` for one run).
+       * Never the changelog site's folder, and not inside the bundle folder.
+       */
+      out: z
+        .string()
+        .min(1)
+        .refine((value) => !value.includes("\0"), "must not contain a NUL byte")
+        .default("launch-kit")
+        .describe(
+          "The folder justshipped kit writes the launch kit page to, relative to the repository (default launch-kit). Never the changelog site's folder or one inside the bundle folder.",
+        ),
+      /**
+       * Show the pieces under `internal/` (the support memo) on the page too, marked as for the
+       * team only. Off by default (`justshipped kit --internal` for one run).
+       */
+      internal: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Show the pieces under internal/ (the support memo) on the launch kit page, marked as for the team only. Off by default.",
+        ),
+      /**
+       * The kinds of piece the page shows, in the bundle's order (`justshipped kit --pieces` for
+       * one run): `changelog`, `post`, `email`, `social`, `store`, `chat`, `launch`, `feed`,
+       * `developer`, `video` and `support` (shown only with `internal` on too).
+       */
+      pieces: z
+        .array(KitPieceKind)
+        .min(1)
+        .refine((list) => new Set(list).size === list.length, "must not repeat a kind")
+        .default([...KIT_PIECE_KINDS])
+        .describe(
+          "The kinds of piece the launch kit page shows: changelog, post, email, social, store, chat, launch, feed, developer, video and support (support only with internal on). Default: every kind.",
+        ),
     }),
     {},
   ),

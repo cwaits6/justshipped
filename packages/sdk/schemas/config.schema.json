@@ -311,6 +311,24 @@
             }
           }
         },
+        "visible_text": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "description": "With send_diffs on, pull the words a user sees (UI strings, routes, setting names) out of each change's diff and give them to the item-writing prompt as data. Default true; does nothing while send_diffs is off.",
+              "type": "boolean"
+            },
+            "per_change": {
+              "default": 8,
+              "description": "The most visible-text entries kept for one change (1 to 50, default 8).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        },
         "exclude_paths": {
           "default": [
             ".env*",
@@ -901,6 +919,57 @@
                     ]
                   }
                 }
+              }
+            }
+          }
+        },
+        "kit": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "out": {
+              "default": "launch-kit",
+              "description": "The folder justshipped kit writes the launch kit page to, relative to the repository (default launch-kit). Never the changelog site's folder or one inside the bundle folder.",
+              "type": "string",
+              "minLength": 1
+            },
+            "internal": {
+              "default": false,
+              "description": "Show the pieces under internal/ (the support memo) on the launch kit page, marked as for the team only. Off by default.",
+              "type": "boolean"
+            },
+            "pieces": {
+              "default": [
+                "changelog",
+                "post",
+                "email",
+                "social",
+                "store",
+                "chat",
+                "launch",
+                "feed",
+                "developer",
+                "video",
+                "support"
+              ],
+              "description": "The kinds of piece the launch kit page shows: changelog, post, email, social, store, chat, launch, feed, developer, video and support (support only with internal on). Default: every kind.",
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "changelog",
+                  "post",
+                  "email",
+                  "social",
+                  "store",
+                  "chat",
+                  "launch",
+                  "feed",
+                  "developer",
+                  "video",
+                  "support"
+                ]
               }
             }
           }

@@ -133,6 +133,32 @@ export interface PreviewCommentOptions {
    * request covers under it; `flat` lists every change as a row of its own.
    */
   changeTable?: "nested" | "flat" | undefined;
+  /**
+   * The workflow run's address, when the run also builds the launch kit page as an artifact
+   * (the action's `launch-kit` input): a line links its artifacts. Built from the CI's own run
+   * values by `launchKitLink`, never from collected text, and shown only when it is one.
+   */
+  kitLink?: string | undefined;
+}
+
+/** A workflow run's artifacts on a GitHub host: `https://<host>/<owner>/<repo>/actions/runs/<id>#artifacts`. */
+const RUN_ARTIFACTS =
+  /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+\/actions\/runs\/\d{1,20}#artifacts$/;
+
+/**
+ * The link to this workflow run's artifacts, when the run builds the launch kit
+ * (`JUSTSHIPPED_LAUNCH_KIT` is `true`): from GitHub's own `GITHUB_SERVER_URL`,
+ * `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` only. `undefined` when it is off or any value is not
+ * the shape GitHub gives.
+ */
+export function launchKitLink(env: (name: string) => string | undefined): string | undefined {
+  if (env("JUSTSHIPPED_LAUNCH_KIT") !== "true") return undefined;
+  const server = env("GITHUB_SERVER_URL")?.replace(/\/+$/, "");
+  const repo = env("GITHUB_REPOSITORY");
+  const run = env("GITHUB_RUN_ID");
+  if (server === undefined || repo === undefined || run === undefined) return undefined;
+  const link = `${server}/${repo}/actions/runs/${run}#artifacts`;
+  return RUN_ARTIFACTS.test(link) && !repo.split("/").includes("..") ? link : undefined;
 }
 
 export interface PreviewGates {
@@ -387,6 +413,11 @@ export function renderPreviewComment(
       ? `, or open it in the studio: \`${options.studioCommand} studio --from-branch ${name}${config}\``
       : "";
   tail.push(`Edit the bundle on [\`${inline(options.branch)}\`](${branchUrl})${studio}.`);
+  if (options.kitLink !== undefined && RUN_ARTIFACTS.test(options.kitLink)) {
+    tail.push(
+      `Look it over without running anything: the launch kit page is in [this run's artifacts](${options.kitLink}). It is for the team: the drafts are not public before the release ships.`,
+    );
+  }
 
   const body = () => [...head, ...sections, ...tail].join("\n\n");
   for (let last = sections.length - 1; last >= 0 && body().length > BODY_MAX; last--) {

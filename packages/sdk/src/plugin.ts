@@ -41,6 +41,12 @@ export interface PluginBase<S extends z.ZodType> {
   version: string;
   /** The studio draws a settings form from this schema's JSON Schema. */
   settings: S;
+  /**
+   * Not yet run against its live service: built and tested only against recorded payloads.
+   * A label only, shown by `justshipped plugins` and in the docs. The host never treats an
+   * experimental plugin differently. A person removes it after a live smoke test passes.
+   */
+  experimental?: boolean;
 }
 
 /**

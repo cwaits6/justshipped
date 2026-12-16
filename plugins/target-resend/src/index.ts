@@ -152,6 +152,7 @@ export function createResendTarget() {
     id: "resend",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "url", channels: [] },
     settings: ResendSettings,
     async plan(ctx, handle, settings) {

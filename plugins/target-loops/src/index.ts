@@ -138,6 +138,7 @@ export function createLoopsTarget() {
     id: "loops",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "none", channels: [] },
     settings: LoopsSettings,
     metricsLimit: METRICS_LIMIT,

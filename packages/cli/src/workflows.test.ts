@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -261,19 +261,66 @@ describe("this repository's own workflow", () => {
     for (const step of steps(workflow)) expect(step.run ?? "").not.toContain(EXPRESSION);
   });
 
-  it("previews and ships from source with least permissions and pinned actions", () => {
+  it("previews and ships through its own Action with least permissions and pinned actions", () => {
     expect(workflow.permissions).toEqual({});
     expect(workflow.jobs.preview?.permissions).toEqual({
       contents: "write",
       "pull-requests": "write",
     });
     expect(workflow.jobs.ship?.permissions).toEqual({ contents: "write" });
-    expect(workflow.jobs.preview?.steps.at(-1)?.run).toBe("bun run dev -- preview");
-    expect(workflow.jobs.ship?.steps.at(-1)?.run).toBe("bun run dev -- ship");
+    for (const [job, args] of [
+      ["preview", "preview"],
+      ["ship", "ship"],
+    ] as const) {
+      const last = workflow.jobs[job]?.steps.at(-1);
+      expect(last?.uses).toBe("./");
+      expect(last?.with).toEqual({
+        args,
+        version: `${EXPRESSION} steps.pinned.outputs.version }}`,
+      });
+    }
     for (const step of steps(workflow)) {
-      if (step.uses !== undefined) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+      if (step.uses !== undefined && step.uses !== "./")
+        expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
     }
   });
+
+  it("runs only on the release pull request's manifest change", () => {
+    const on = workflow.on as Record<string, { paths?: string[] } | undefined>;
+    expect(on.pull_request?.paths).toEqual([".release-please-manifest.json"]);
+  });
+
+  // The step is run as Actions runs it, in a folder holding only action/checksums/.
+  it.skipIf(process.platform === "win32")(
+    "runs the newest stable release recorded in action/checksums/, and fails with none",
+    () => {
+      const scripts = ["preview", "ship"].map(
+        (job) => workflow.jobs[job]?.steps.find((step) => step.run !== undefined)?.run ?? "",
+      );
+      expect(scripts[0]).not.toBe("");
+      expect(scripts[1]).toBe(scripts[0]);
+      const pick = (files: string[]) => {
+        const dir = mkdtempSync(join(tmpdir(), "justshipped-pick-step-"));
+        try {
+          mkdirSync(join(dir, "action", "checksums"), { recursive: true });
+          for (const file of files) writeFileSync(join(dir, "action", "checksums", file), "");
+          const output = join(dir, "output");
+          writeFileSync(output, "");
+          const done = spawnSync("bash", ["-e", "-c", scripts[0] ?? ""], {
+            cwd: dir,
+            env: { PATH: process.env.PATH ?? "", GITHUB_OUTPUT: output },
+          });
+          return { status: done.status, output: read(output) };
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      expect(
+        pick(["0.2.0.sha256", "0.10.0.sha256", "0.9.1.sha256", "1.0.0-rc.1.sha256", "README"]),
+      ).toEqual({ status: 0, output: "version=0.10.0\n" });
+      expect(pick([])).toEqual({ status: 1, output: "" });
+    },
+  );
 
   it("runs one preview for each update of the release pull request", () => {
     expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request", "release"]);

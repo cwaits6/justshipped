@@ -113,6 +113,7 @@ export function createAppStoreTarget(options: { now?: () => number } = {}) {
     id: "app-store",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "none", channels: [] },
     settings: AppStoreSettings,
     async plan(ctx, handle, settings) {

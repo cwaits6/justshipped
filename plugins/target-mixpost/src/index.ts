@@ -84,6 +84,7 @@ export const mixpostTarget = defineTargetPlugin({
   id: "mixpost",
   kind: "target",
   version: "0.0.0",
+  experimental: true,
   settings: MixpostSettings,
   capabilities: {
     drafts: true,

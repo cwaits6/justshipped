@@ -839,6 +839,8 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     ...(pastPosts === undefined ? {} : { pastPosts }),
     overrides,
     itemRenames: itemRenamesMode,
+    // Diffs are read only with send_diffs on; with visible_text off too, the prompts are unchanged.
+    ...(diffs !== undefined && config.model.visible_text.enabled ? { visible: diffs } : {}),
     ...keep,
   });
   for (const warning of written.warnings) options.warn(warning);

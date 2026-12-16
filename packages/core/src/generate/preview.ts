@@ -9,6 +9,7 @@ import {
   createGitRunner,
   type Detection,
   detectRelease,
+  launchKitLink,
   type PushBundleResult,
   parseRegenerateChecklist,
   pushBundle,
@@ -230,6 +231,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     repo,
     ...(detection.inferred === undefined ? {} : { inferred: detection.inferred }),
     changeTable: config.review.change_table,
+    kitLink: launchKitLink(options.env),
     // The commit the comment shows: an approval written after the comment named it is for it.
     ...(push !== undefined && /^[0-9a-f]{40,64}$/.test(push.commit)
       ? { revision: push.commit }

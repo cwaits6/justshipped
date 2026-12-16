@@ -73,6 +73,8 @@ npx justshipped studio --open
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
+The pin is updated a few minutes after each release. A copy of this file from that gap pins the release before; for the newest pin, read [this README on `main`](https://github.com/cwaits6/justshipped/blob/main/README.md#quick-start).
+
 `preview` comments the notes on your release pull request and keeps them on a branch you can edit; `ship` writes the Release body, attaches the bundle, and creates drafts in your scheduler. [`examples/workflows/`](examples/workflows/) has complete workflows for release-please, Changesets, semantic-release, tag pushes, manual runs and untagged deploys. For GitLab and other CI, see [Docs](#docs).
 
 ## What it makes
@@ -177,6 +179,7 @@ They act on `generate`, `preview`, `ship` and `roundup`, the commands that call 
 | [Studio](docs/studio.md) | The local web app |
 | [Outputs](docs/outputs.md) | Every file in a bundle |
 | [Changelog site](docs/site.md) | The static site, `llms.txt` and the "What's new" widget |
+| [Launch kit page](docs/kit.md) | One release's drafts as a read-only page to look over, in CI or on your machine |
 | [MCP server](docs/mcp.md) | Using Just Shipped from a coding agent |
 | [Targets](docs/targets.md), [schedulers](docs/schedulers.md), [webhook](docs/webhook.md) | Where a bundle can be sent |
 | [GitHub Action](docs/action.md), [GitLab CI/CD](docs/gitlab.md), [any CI](docs/ci.md) | Running in CI |

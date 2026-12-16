@@ -465,26 +465,31 @@ function normalizeBasePath(value: string): string {
   return path;
 }
 
-function isInside(folder: string, path: string): boolean {
+export function isInside(folder: string, path: string): boolean {
   const rel = relative(folder, path);
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** The site folder may hold no bundle and sit in none: a build must never write over one. */
-function refuseOverlap(outDir: string, bundleDir: string, cwd: string): void {
+export function refuseOverlap(
+  outDir: string,
+  bundleDir: string,
+  cwd: string,
+  what: { name: string; example: string } = { name: "the site", example: "site/" },
+): void {
   if (isInside(bundleDir, outDir)) {
     throw new SiteError(
-      `Refusing to write the site to ${shownFolder(cwd, outDir)}: it is inside the bundle folder. Choose a folder outside it, such as site/.`,
+      `Refusing to write ${what.name} to ${shownFolder(cwd, outDir)}: it is inside the bundle folder. Choose a folder outside it, such as ${what.example}.`,
     );
   }
   if (isInside(outDir, bundleDir)) {
     throw new SiteError(
-      `Refusing to write the site to ${shownFolder(cwd, outDir)}: the bundle folder is inside it. Choose a folder of its own, such as site/.`,
+      `Refusing to write ${what.name} to ${shownFolder(cwd, outDir)}: the bundle folder is inside it. Choose a folder of its own, such as ${what.example}.`,
     );
   }
 }
 
-function shownFolder(cwd: string, dir: string): string {
+export function shownFolder(cwd: string, dir: string): string {
   const rel = relative(cwd, dir);
   return rel === "" ? "." : rel.startsWith("..") || isAbsolute(rel) ? dir : rel;
 }
@@ -618,7 +623,7 @@ function entryOf(release: PageRelease, lang: PageLanguage, url: string | undefin
  * The brand's colors, and its logo and font files copied into the site's `assets/`. A file path
  * is relative to the repository and confined to it, as for the images.
  */
-async function brandFiles(
+export async function brandFiles(
   cwd: string,
   config: Config,
   files: Map<string, string | Uint8Array>,
@@ -683,18 +688,36 @@ async function repoFile(cwd: string, path: string, what: string): Promise<Uint8A
   return new Uint8Array(await readFile(real));
 }
 
+/** Which record a folder of built files keeps, and the command named when it is not one. */
+export interface BuiltFolder {
+  /** The record's file name at the folder's root. */
+  manifest: string;
+  /** The command that writes the folder, as a person types it: `justshipped site`. */
+  command: string;
+  /** What the folder is, in an error: "the site". */
+  name: string;
+}
+
+const SITE_FOLDER: BuiltFolder = {
+  manifest: SITE_MANIFEST,
+  command: "justshipped site",
+  name: "the site",
+};
+
 /**
  * Writes the site: only into a new or empty folder, or one an earlier build wrote (it holds
  * `.justshipped-site.json`), never through a symlink. Files the earlier build wrote that this one
  * does not are removed; nothing else in the folder is touched. Returns the removed paths.
+ * `folder` names another record for another kind of built folder (the launch kit).
  */
 export async function writeSite(
   outDir: string,
   files: Map<string, string | Uint8Array>,
   write: (path: string, data: string | Uint8Array) => Promise<void> = writeFile,
+  folder: BuiltFolder = SITE_FOLDER,
 ): Promise<string[]> {
   const exists = await refuseLinkedFolder(outDir);
-  const previous = exists ? await previousFiles(outDir) : [];
+  const previous = exists ? await previousFiles(outDir, folder) : [];
   await mkdir(outDir, { recursive: true });
   const keys = [...files.keys()].sort();
   for (const key of keys) {
@@ -704,7 +727,7 @@ export async function writeSite(
   }
   // Recorded before any page is written, the earlier build's files and this one's together, so a
   // build that stops partway leaves a folder the next build recognizes, resumes and cleans up.
-  await writeManifest(outDir, [...new Set([...previous, ...keys])].sort());
+  await writeManifest(outDir, [...new Set([...previous, ...keys])].sort(), folder.manifest);
   for (const key of keys) {
     const path = safeJoin(outDir, key);
     await mkdir(dirname(path), { recursive: true });
@@ -713,7 +736,7 @@ export async function writeSite(
   const removed: string[] = [];
   const kept = new Set(keys);
   for (const key of previous) {
-    if (kept.has(key) || key === SITE_MANIFEST) continue;
+    if (kept.has(key) || key === folder.manifest) continue;
     let path: string;
     try {
       path = safeJoin(outDir, key);
@@ -726,28 +749,32 @@ export async function writeSite(
     removed.push(key);
     await removeEmptyFolders(outDir, dirname(key));
   }
-  await writeManifest(outDir, keys);
+  await writeManifest(outDir, keys, folder.manifest);
   return removed.sort();
 }
 
-async function writeManifest(outDir: string, files: readonly string[]): Promise<void> {
-  await refuseSymlinks(outDir, SITE_MANIFEST);
+async function writeManifest(
+  outDir: string,
+  files: readonly string[],
+  name: string,
+): Promise<void> {
+  await refuseSymlinks(outDir, name);
   const manifest = { generator: "justshipped", files };
-  await writeFile(safeJoin(outDir, SITE_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  await writeFile(safeJoin(outDir, name), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 /** What the earlier build wrote; a folder with other files and no record is refused. */
-async function previousFiles(outDir: string): Promise<string[]> {
+async function previousFiles(outDir: string, folder: BuiltFolder): Promise<string[]> {
   const names = await readdir(outDir);
   if (names.length === 0) return [];
-  const path = join(outDir, SITE_MANIFEST);
+  const path = join(outDir, folder.manifest);
   let text: string;
   try {
     if (!(await lstat(path)).isFile()) throw new Error("not a file");
     text = await readFile(path, "utf8");
   } catch {
     throw new SiteError(
-      `Refusing to write the site to ${outDir}: it holds files an earlier "justshipped site" did not write. Choose a new or empty folder.`,
+      `Refusing to write ${folder.name} to ${outDir}: it holds files an earlier "${folder.command}" did not write. Choose a new or empty folder.`,
     );
   }
   let raw: unknown;
@@ -759,7 +786,7 @@ async function previousFiles(outDir: string): Promise<string[]> {
   const parsed = SiteManifest.safeParse(raw);
   if (!parsed.success) {
     throw new SiteError(
-      `Refusing to write the site to ${outDir}: ${SITE_MANIFEST} is not one it wrote.`,
+      `Refusing to write ${folder.name} to ${outDir}: ${folder.manifest} is not one it wrote.`,
     );
   }
   return parsed.data.files;

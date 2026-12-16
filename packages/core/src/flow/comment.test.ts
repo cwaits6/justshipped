@@ -3,6 +3,7 @@ import { ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import {
   announcedRevision,
+  launchKitLink,
   PREVIEW_MARKER,
   parseRegenerateChecklist,
   renderPreviewComment,
@@ -905,5 +906,56 @@ describe("the inferred version line", () => {
       inferred: { ...inferred, from: "web@<b>|`1`" },
     });
     expect(body).toContain("since web@&lt;b&gt;\\|'1' (");
+  });
+});
+
+describe("the launch kit line in the preview comment", () => {
+  const options = { kept: [], branch: "justshipped/1.2.0", repo: "example/pebble" };
+  const RUN = "https://github.com/example/pebble/actions/runs/123456789#artifacts";
+  const env =
+    (values: Record<string, string>) =>
+    (name: string): string | undefined =>
+      values[name];
+  const github = {
+    JUSTSHIPPED_LAUNCH_KIT: "true",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REPOSITORY: "example/pebble",
+    GITHUB_RUN_ID: "123456789",
+  };
+
+  it("links the run's artifacts from GitHub's own run values when the kit is built", () => {
+    expect(launchKitLink(env(github))).toBe(RUN);
+    expect(launchKitLink(env({ ...github, GITHUB_SERVER_URL: "https://ghe.example.com/" }))).toBe(
+      "https://ghe.example.com/example/pebble/actions/runs/123456789#artifacts",
+    );
+    const body = renderPreviewComment(bundle, { ...options, kitLink: RUN });
+    expect(body.trimEnd().split("\n").at(-1)).toBe(
+      `Look it over without running anything: the launch kit page is in [this run's artifacts](${RUN}). It is for the team: the drafts are not public before the release ships.`,
+    );
+  });
+
+  it("has no line when the kit is off or a run value is not the shape GitHub gives", () => {
+    expect(launchKitLink(env({ ...github, JUSTSHIPPED_LAUNCH_KIT: "false" }))).toBeUndefined();
+    expect(launchKitLink(env({ ...github, JUSTSHIPPED_LAUNCH_KIT: "" }))).toBeUndefined();
+    for (const bad of [
+      { GITHUB_SERVER_URL: "http://github.com" },
+      { GITHUB_SERVER_URL: "javascript:alert(1)//" },
+      { GITHUB_REPOSITORY: "example/pebble) [x](https://pebble.example.com" },
+      { GITHUB_REPOSITORY: "../pebble" },
+      { GITHUB_REPOSITORY: "example" },
+      { GITHUB_RUN_ID: "12a" },
+      { GITHUB_RUN_ID: "" },
+    ]) {
+      expect(launchKitLink(env({ ...github, ...bad }))).toBeUndefined();
+    }
+    const { GITHUB_RUN_ID: _, ...noRun } = github;
+    expect(launchKitLink(env(noRun))).toBeUndefined();
+    for (const kitLink of [
+      undefined,
+      "https://pebble.example.com/kit",
+      "http://github.com/a/b/actions/runs/1#artifacts",
+    ]) {
+      expect(renderPreviewComment(bundle, { ...options, kitLink })).not.toContain("launch kit");
+    }
   });
 });
