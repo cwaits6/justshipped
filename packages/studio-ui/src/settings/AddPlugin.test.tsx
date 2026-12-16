@@ -132,7 +132,9 @@ test("keeps an unsaved edit to the same list when adding to it, and saves it nex
   loaded.targets = [one];
   vi.mocked(api.getConfig).mockResolvedValue(loaded);
   const added = config();
-  added.targets = [one, other, two];
+  // Another writer also set a setting of the entry edited here: it stays.
+  const oneSaved = { ...one, secret_env: "PEBBLE_HOOK_SECRET" };
+  added.targets = [oneSaved, other, two];
   vi.mocked(api.addPlugin).mockResolvedValue(added);
   vi.mocked(api.patchConfig).mockResolvedValue(added);
 
@@ -164,6 +166,6 @@ test("keeps an unsaved edit to the same list when adding to it, and saves it nex
   await user.click(screen.getByRole("button", { name: "Save settings" }));
   await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
-    targets: [{ ...one, url: "https://hooks.pebble.example.com/edited" }, other, two],
+    targets: [{ ...oneSaved, url: "https://hooks.pebble.example.com/edited" }, other, two],
   });
 });

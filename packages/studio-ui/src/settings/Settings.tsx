@@ -250,7 +250,8 @@ const entryName = (entry: unknown) => (isPlain(entry) ? (entry.id ?? entry.plugi
 
 /**
  * The list `saved` with the unsaved edits made to `before` in `edited` laid over it, matched by
- * entry name: an entry edited keeps the edit, one removed stays out, and one `before` lacks
+ * entry name: an entry edited keeps the settings edited (and the saved value of the rest), one
+ * removed stays out, and one `before` lacks
  * (the entry just added, or one another writer added) is taken as saved. With no edit, or with
  * names that do not tell entries apart, it is `saved`.
  */
@@ -267,8 +268,22 @@ function withEdits(before: unknown, edited: unknown, saved: unknown): unknown {
     if (at < 0) return [entry];
     const mine = edited[editedNames.indexOf(names[at])];
     if (mine === undefined) return [];
-    return [diff(before[at], mine) === undefined ? entry : mine];
+    // Only the settings edited here are laid over the saved entry, so a setting another writer
+    // changed meanwhile stays.
+    return [applyPatch(entry, diff(before[at], mine))];
   });
+}
+
+/** `value` with a patch from `diff` applied: `null` removes a key, an object goes deeper. */
+function applyPatch(value: unknown, patch: unknown): unknown {
+  if (patch === undefined) return value;
+  if (!isPlain(patch) || !isPlain(value)) return patch;
+  const next: Plain = { ...value };
+  for (const [key, change] of Object.entries(patch)) {
+    if (change === null) delete next[key];
+    else next[key] = applyPatch(value[key], change);
+  }
+  return next;
 }
 
 function draftOf(config: Config): Plain {
