@@ -181,6 +181,33 @@ describe("restoreBundleBranch", () => {
     expect(existsSync(join(dir, "video", "voice", "pr-4.mp3"))).toBe(false);
   });
 
+  it("counts local audio it would delete beside a sidecar as an edit, unless replacing", async () => {
+    const branch = "justshipped/1.3.2";
+    const push = createGitRunner(editor, env);
+    const bundle = join(editor, "releases", "1.3.2");
+    await mkdir(join(bundle, "video", "voice"), { recursive: true });
+    await writeFile(join(bundle, "release.json"), '{ "version": "1.3.2" }\n');
+    // A sidecar whose audio was left off the branch when it was pushed.
+    await writeFile(join(bundle, "video", "voice", "pr-5.json"), '{ "text": "Streaks" }\n');
+    await push(["add", "--all"]);
+    await push(["commit", "--quiet", "-m", "chore(release): preview 1.3.2"]);
+    await push(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]);
+
+    const dir = join(work, "releases", "1.3.2");
+    const local = join(dir, "video", "voice", "pr-5.wav");
+    await mkdir(join(dir, "video", "voice"), { recursive: true });
+    await writeFile(local, wavPayload(400));
+    await expect(restoreBundleBranch({ git, dir, branch, localEdits: "refuse" })).rejects.toThrow(
+      /video\/voice\/pr-5\.wav/,
+    );
+    expect(existsSync(local)).toBe(true);
+    const kept = await restoreBundleBranch({ git, dir, branch, localEdits: "keep" });
+    expect(kept?.kept).toEqual(["video/voice/pr-5.wav"]);
+    expect(existsSync(local)).toBe(true);
+    await restoreBundleBranch({ git, dir, branch, localEdits: "replace" });
+    expect(existsSync(local)).toBe(false);
+  });
+
   it("never writes a picture through a linked folder", async () => {
     const dir = join(work, "releases", "1.3.0-linked");
     const elsewhere = join(root, "elsewhere");

@@ -222,7 +222,30 @@ async function compareWithBranch(options: {
   let same = 0;
   const scratch = await mkdtemp(join(tmpdir(), "justshipped-compare-"));
   try {
-    for (const { rel, blob } of await branchEntries(git, tip, prefix)) {
+    const entries = await branchEntries(git, tip, prefix);
+    const onBranch = new Set(entries.map((entry) => entry.rel));
+    // Local audio beside a voice-over sidecar the branch holds without its audio is deleted by
+    // `writeTreeFiles`: an edit unless it is a copy the branch once held.
+    for (const { rel } of entries) {
+      const match = VOICE_SIDECAR.exec(rel);
+      if (match === null) continue;
+      for (const ext of ["mp3", "wav"]) {
+        const audio = `${match[1]}.${ext}`;
+        if (onBranch.has(audio)) continue;
+        let target: string;
+        try {
+          target = safeJoin(dir, audio);
+        } catch {
+          continue;
+        }
+        const stat = await lstat(target).catch(() => undefined);
+        if (stat === undefined || !stat.isFile()) continue;
+        const local = (await git(["hash-object", "--no-filters", "--", target])).trim();
+        differing++;
+        if (!(await wasOnBranch(git, tip, `${prefix}/${audio}`, local))) edits.push(audio);
+      }
+    }
+    for (const { rel, blob } of entries) {
       let target: string;
       try {
         target = safeJoin(dir, rel);
