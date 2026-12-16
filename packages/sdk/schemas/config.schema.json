@@ -854,6 +854,32 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 500
+            },
+            "search": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "filters": {
+                  "default": [
+                    "area",
+                    "version",
+                    "month"
+                  ],
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "area",
+                      "version",
+                      "month"
+                    ]
+                  }
+                }
+              }
             }
           }
         },

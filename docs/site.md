@@ -23,13 +23,14 @@ With no release to show, `justshipped site` writes nothing and exits 1: see [Whe
 | `llms.txt` | An index for language models ([llmstxt.org](https://llmstxt.org)): links to `changelog.md`, `whats-new.json` and `feed.xml`, in each language. |
 | `support/changelog.md` | Only when you turn on `outputs.site.support`: each release's support memo, newest first. Off by default. |
 | `widget/whats-new.js` | The widget's script. |
+| `assets/search.js` | The [search box and filters](#search-and-filters) on each index, while `outputs.site.search.enabled` is on. |
 | `assets/site.css`, `assets/logo.*`, `assets/fonts/*` | The stylesheet made from your [`brand`](config.md#brand): its `ink`, `paper` and `accent` (else `primary`) colors, its logo, and its heading and body font files. Without them, plain colors and the system font. |
 | `404.html` | The page a host shows for a missing path. |
 | `<tag>/...` | The same pages, feeds, `whats-new.json` and `changelog.md` for each language of [`outputs.languages`](config.md#outputs) after the first. A release made before that language was added is left out of it. |
 | `.nojekyll` | Tells GitHub Pages to serve the folder as is. |
 | `.justshipped-site.json` | What this build wrote, so the next build can remove pages it no longer makes. |
 
-Every link between pages is relative, so the folder works from any path, and from your disk. The pages need no JavaScript, carry a Content Security Policy that allows only their own stylesheet, fonts and pictures, and load nothing from another host: no web fonts, no analytics.
+Every link between pages is relative, so the folder works from any path, and from your disk. The pages need no JavaScript, carry a Content Security Policy that allows only their own stylesheet, fonts and pictures (and, on an index with search, the site's own `assets/search.js`), and load nothing from another host: no web fonts, no analytics.
 
 Pages are in the language of each folder (`<html lang>`), and a release links to itself in the other languages. The few words the site adds around your notes ("All releases", "Atom feed") are in English.
 
@@ -42,6 +43,8 @@ Pages are in the language of each folder (`<html lang>`), and a release links to
 | `outputs.site.support` | | Publish each release's support memo (`internal/support.md`, from [`outputs.versions.support`](config.md#outputs)) as `support/changelog.md`, listed in `llms.txt`, for a support bot. Anyone who can reach the site can read it, so turn it on only for a site your team alone can reach, or when the memo is fine to be public. Default `false`. |
 | `outputs.site.from_releases` | `--from-releases`, `--no-from-releases` | Also read the bundle zips attached to your forge's Releases. Default `false`: nothing is fetched. |
 | `outputs.site.releases_limit` | | How many of the newest Releases are looked at for a bundle zip. Default `100`, at most `500`. |
+| `outputs.site.search.enabled` | `--search`, `--no-search` | Put a [search box and filters](#search-and-filters) on each index. Default `true`. |
+| `outputs.site.search.filters` | | The filters beside the search box, in this order: any of `area`, `version`, `month`. Default all three; `[]` shows the search box alone. A filter is repeated at most once. |
 | | `--allow-empty` | Build a site with no release in it, for a first deploy. Without it, a build with no release fails. |
 | | `--out` | The folder to write, default `site/`. |
 
@@ -102,6 +105,32 @@ The site is a public place, so it follows the same rules as the targets:
 - Nothing is fetched while building, unless you ask for the Releases (`--from-releases`); then only your forge is asked, for the list of releases and their bundle zips.
 
 The command writes only into a new or empty folder, or one it wrote before. It refuses a folder inside the bundle folder or one that holds it, and refuses to write through a symlink. A file you add to the folder yourself (a `CNAME`, say) is left alone.
+
+## Search and filters
+
+Each language's `index.html` has a search box and filters, so a reader who wants "what changed in sync" or "what shipped in October" does not scroll every release:
+
+- **Search** matches every word typed, in any case, against a release's title (`Pebble 2.1.0`) and its items' titles and summaries. A release whose title matches is shown whole; otherwise only its matching items are.
+- **Area** shows only the items that touch one area of [`app.areas`](config.md#app), by the name you gave it (else its id), and the releases that have one. It is the same rule as the widget's [`only`](#show-each-person-their-news), from the same code.
+- **Version** shows one release line, such as `2.x`. A version that is not `<number>.<...>` is its own choice.
+- **Month** shows the releases of one month, named in the page's language.
+
+The filters show in the order `filters` lists them. A filter with fewer than two choices on the page is not shown, unless a linked address picks its one choice or a finer release line (`?version=1.1` on a site whose releases are all 1.x). A status line under the controls says how many releases match ("2 of 9 releases match"), and screen readers hear it as it changes. Every control is a native, labelled field, in reading order.
+
+**A view can be linked.** The choice is kept in the page's address and read back when the page opens:
+
+```text
+https://pebble.example.com/changelog/index.html?area=sync&month=2026-10
+https://pebble.example.com/changelog/index.html?q=streak+freeze&version=2
+```
+
+`q` is the search (at most 200 characters), `area` an area id, `version` a release line (`2`), or a finer one at a dot (`2.1` holds 2.1.0, not 2.10.0), `month` is `YYYY-MM`. A value the page has no release for, a malformed one, a key given twice, or one for a filter you turned off is ignored, and dropped from the address. Changing a control rewrites the address in place: no page load, no history entry.
+
+**Without JavaScript the page reads as it does without search.** The script builds the controls itself; the page carries only data it does not show (`data-` attributes and an inert `<template>` naming the areas). With the script blocked or switched off, every release and item is listed as before.
+
+**Nothing leaves the reader's browser.** The script is the site's own small file, `assets/search.js`, with no dependency and nothing fetched: it works over the releases the index already lists, so it does not even read `whats-new.json` (which holds only the newest 20). It keeps nothing (no cookie, no storage), sends nothing, and sets text from the address or your notes only as text, never as HTML. On an index with search the Content Security Policy adds exactly `script-src 'self'` and `require-trusted-types-for 'script'`: no inline script, no `eval`, no connection to anywhere (`connect-src` stays `'none'`). Release pages and `404.html` load no script and keep the policy above.
+
+The control words ("Search", "All areas", "Clear") are in English, like the other words the site adds. Turn search off with `outputs.site.search.enabled: false`, or for one build with `--no-search`; the next build removes `assets/search.js`.
 
 ## The Markdown changelog and llms.txt
 

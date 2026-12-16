@@ -3,7 +3,13 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { buildScriptModule, generatedPath, scriptPath } from "../scripts/gen-script";
+import {
+  areasPath,
+  buildScript,
+  buildScriptModule,
+  generatedPath,
+  scriptPath,
+} from "../scripts/gen-script";
 import { WIDGET_ELEMENT, WIDGET_SCRIPT } from "./index";
 
 const SRC = "https://pebble.example.com/changelog/whats-new.json";
@@ -88,7 +94,15 @@ describe("the widget's script", () => {
       readFileSync(generatedPath, "utf8") === buildScriptModule(),
       "src/script.generated.ts is stale: run `bun run gen:script` in packages/widget",
     ).toBe(true);
-    expect(WIDGET_SCRIPT).toBe(readFileSync(scriptPath, "utf8"));
+    expect(WIDGET_SCRIPT).toBe(buildScript(scriptPath));
+  });
+
+  it("carries the area rules it shares with the site's search, once", () => {
+    expect(readFileSync(scriptPath, "utf8")).toContain("// @include areas.js");
+    expect(WIDGET_SCRIPT).not.toContain("@include");
+    expect(WIDGET_SCRIPT.match(/function listOf\(/g)).toHaveLength(1);
+    expect(WIDGET_SCRIPT.match(/function touches\(/g)).toHaveLength(1);
+    expect(readFileSync(areasPath, "utf8")).toContain("function touches(");
   });
 
   it("is under 10 KB gzipped", () => {

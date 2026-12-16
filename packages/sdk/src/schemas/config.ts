@@ -487,6 +487,28 @@ export const OutputsConfig = z.object({
       from_releases: z.boolean().default(false),
       /** How many of the newest Releases are looked at for a bundle zip. */
       releases_limit: z.number().int().min(1).max(500).default(100),
+      /**
+       * A search box and filters on each language's index, run in the reader's browser by the
+       * site's own small script (`assets/search.js`) over the releases that page already lists.
+       * Nothing is fetched, kept or sent. Without JavaScript the page reads as it would without
+       * search.
+       */
+      search: z.prefault(
+        z.object({
+          /** Add the search box and filters (`justshipped site --no-search` turns it off once). */
+          enabled: z.boolean().default(true),
+          /**
+           * The filters shown beside the search box, in this order: `area` (the `app.areas` an
+           * item touches), `version` (the release line, such as 2.x) and `month`. An empty list
+           * shows the search box alone.
+           */
+          filters: z
+            .array(z.enum(["area", "version", "month"]))
+            .refine((list) => new Set(list).size === list.length, "must not repeat a filter")
+            .default(["area", "version", "month"]),
+        }),
+        {},
+      ),
     }),
     {},
   ),
