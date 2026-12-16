@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Change, Config, type Ctx, type Item } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { fakeVoice, mp3Payload, wavPayload } from "../testing/fake-voice";
 import {
   charactersFor,
@@ -168,6 +169,17 @@ describe("selectVoicePlugin", () => {
     expect(await selectVoicePlugin(config(), [voice])).toMatchObject({ plugin: voice });
     expect(await selectVoicePlugin(config(), [], async () => voice)).toMatchObject({
       plugin: voice,
+    });
+  });
+
+  it("a settings schema that throws is one problem, not a failed run", async () => {
+    const voice = fakeVoice();
+    voice.settings = z.object({}).refine(() => {
+      throw new Error("refinement blew up");
+    });
+    expect(await selectVoicePlugin(config(), [voice])).toEqual({
+      problem:
+        "outputs.video.voice_over.settings could not be checked by the voice plugin, so the clips are made without voice-over.",
     });
   });
 

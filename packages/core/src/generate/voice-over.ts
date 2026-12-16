@@ -137,7 +137,16 @@ export async function selectVoicePlugin(
   if (plugin === undefined || plugin.kind !== "voice" || typeof plugin.speak !== "function") {
     return unavailable("is not available");
   }
-  const parsed = plugin.settings.safeParse(entry.settings);
+  // A plugin's schema may throw from a refinement: that is settings it refuses, not a failed run.
+  let parsed: ReturnType<VoicePlugin["settings"]["safeParse"]>;
+  try {
+    parsed = plugin.settings.safeParse(entry.settings);
+  } catch {
+    return {
+      problem:
+        "outputs.video.voice_over.settings could not be checked by the voice plugin, so the clips are made without voice-over.",
+    };
+  }
   if (!parsed.success) {
     const where = parsed.error.issues
       .map((issue) => `outputs.video.voice_over.settings.${issue.path.join(".") || "(settings)"}`)
