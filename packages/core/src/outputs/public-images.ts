@@ -416,15 +416,22 @@ export interface ImageAddressGap {
  * one: `outputs.images.public` is `none`, or `site` with no https `outputs.site.url`, or
  * `release` with no forge Release target configured to upload them (one whose own entry says
  * `image_assets: false` uploads none). Reads the config only.
+ *
+ * With `run.targetIds` (`publish --to`), under `release` only the chosen Release targets
+ * upload this run: when none of them does, the addresses an earlier run recorded
+ * (`run.recorded`) are what the drafts get, and with none recorded each chosen target that
+ * takes addresses is a gap.
  */
 export function imageAddressGaps(
   config: Config,
   plugins: readonly Pick<TargetPlugin, "id" | "kind" | "capabilities">[] = [],
+  run: { targetIds?: readonly string[] | undefined; recorded?: boolean | undefined } = {},
 ): ImageAddressGap[] {
   if (!config.outputs.images.enabled) return [];
   const mode = config.outputs.images.public;
   let reason: string;
   let turnedOff = false;
+  let notChosen = false;
   if (mode === "none") {
     reason = `${IMAGES_PUBLIC_SETTING} is none`;
   } else if (mode === "site") {
@@ -432,13 +439,20 @@ export function imageAddressGaps(
     reason = `${IMAGES_PUBLIC_SETTING} is site but outputs.site.url is not set to an https address`;
   } else {
     const forges = config.targets.filter((target) => RELEASE_TARGET_IDS.has(target.plugin));
-    if (forges.some((target) => (target as Record<string, unknown>).image_assets !== false)) {
-      return [];
-    }
-    turnedOff = forges.length > 0;
-    reason = turnedOff
-      ? `${IMAGES_PUBLIC_SETTING} is release but every forge Release target has image_assets: false`
-      : `${IMAGES_PUBLIC_SETTING} is release but no forge Release target (github-release, gitlab-release, gitea-release) is configured`;
+    const uploading = forges.filter(
+      (target) => (target as Record<string, unknown>).image_assets !== false,
+    );
+    const chosen = (target: { id?: string | undefined; plugin: string }) =>
+      !run.targetIds?.length || run.targetIds.includes(target.id ?? target.plugin);
+    if (uploading.some(chosen)) return [];
+    notChosen = uploading.length > 0;
+    if (notChosen && run.recorded) return [];
+    turnedOff = !notChosen && forges.length > 0;
+    reason = notChosen
+      ? `${IMAGES_PUBLIC_SETTING} is release but this run sends to no forge Release target that uploads them, and no earlier run recorded their addresses`
+      : turnedOff
+        ? `${IMAGES_PUBLIC_SETTING} is release but every forge Release target has image_assets: false`
+        : `${IMAGES_PUBLIC_SETTING} is release but no forge Release target (github-release, gitlab-release, gitea-release) is configured`;
   }
   return config.targets.flatMap((entry, index) => {
     const setting = needsPublicImages(entry, plugins);
@@ -449,7 +463,9 @@ export function imageAddressGaps(
         ? `set ${IMAGES_PUBLIC_SETTING} to release or site, or ${setting} on the target`
         : mode === "site"
           ? `set outputs.site.url, or ${setting} on the target`
-          : `${turnedOff ? "remove image_assets: false from one" : "add one"}, set ${IMAGES_PUBLIC_SETTING} to site, or set ${setting} on the target`;
+          : notChosen
+            ? `run the Release target first (or name it in --to), set ${IMAGES_PUBLIC_SETTING} to site, or set ${setting} on the target`
+            : `${turnedOff ? "remove image_assets: false from one" : "add one"}, set ${IMAGES_PUBLIC_SETTING} to site, or set ${setting} on the target`;
     return [
       {
         target,

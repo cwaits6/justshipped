@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -587,6 +590,57 @@ describe("images-no-public-address", () => {
     expect(await ids()).toContain("images-no-public-address");
     expect(await ids(["notes"])).not.toContain("images-no-public-address");
     expect(await ids(["buffer"])).toContain("images-no-public-address");
+  });
+
+  it("with --to, counts only a chosen Release target, or addresses an earlier run recorded", async () => {
+    const config = pebble({ public: "release" }, [
+      { plugin: "github-release" },
+      buffer,
+      { id: "notes", plugin: "folder", path: "out" },
+    ]);
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-readiness-images-"));
+    try {
+      const gaps = async (targetIds?: string[]) =>
+        (
+          await checkReadiness({
+            dir,
+            bundle: withImage(),
+            config,
+            plugins: [],
+            env: () => undefined,
+            ...(targetIds === undefined ? {} : { targetIds }),
+          })
+        ).filter((finding) => finding.id === "images-no-public-address");
+      // Every target, or the Release with it: the Release uploads the images first.
+      expect(await gaps()).toEqual([]);
+      expect(await gaps(["github-release", "buffer"])).toEqual([]);
+      // Buffer alone, and nothing recorded: its drafts would carry no image.
+      const alone = await gaps(["buffer"]);
+      expect(alone).toHaveLength(1);
+      expect(alone[0]?.message).toContain("this run sends to no forge Release target");
+      expect(alone[0]?.message).toContain("name it in --to");
+      // An earlier run's Release recorded the addresses: publish hands those to buffer.
+      await writeFile(
+        join(dir, "published.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          targets: {
+            "github-release": {
+              publishedAt: "2026-05-04T12:00:00Z",
+              links: [],
+              ids: {},
+              images: {
+                "images/social-x.png":
+                  "https://github.com/example/pebble/releases/download/v1.2.0/social-x.png",
+              },
+            },
+          },
+        }),
+      );
+      expect(await gaps(["buffer"])).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

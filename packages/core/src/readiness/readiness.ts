@@ -9,6 +9,7 @@ import picomatch from "picomatch";
 import { KEY_ENV, KNOWN_SECRET_ENV } from "../ai/select";
 import { isInternalPath } from "../bundle/internal";
 import { insideBundle } from "../bundle/links";
+import { safeJoin } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
 import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepted";
 import { editedFileGaps, gapSentence } from "../generate/edited";
@@ -628,10 +629,34 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     imageGaps: imageAddressGaps(
       config,
       options.plugins.filter((plugin) => plugin.kind === "target"),
+      options.targetIds?.length
+        ? { targetIds: options.targetIds, recorded: await recordedImageAddresses(options.dir) }
+        : {},
     ).filter((gap) => selected(gap.target)),
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });
+}
+
+/**
+ * Whether an earlier run's Release target recorded image addresses in the bundle's
+ * `published.json`, which `publish` hands a target when no Release target runs with it.
+ * A file that is missing or cannot be read counts as none.
+ */
+async function recordedImageAddresses(dir: string): Promise<boolean> {
+  try {
+    const file: unknown = JSON.parse(await readFile(safeJoin(dir, "published.json"), "utf8"));
+    const targets =
+      typeof file === "object" && file !== null && "targets" in file ? file.targets : undefined;
+    if (typeof targets !== "object" || targets === null) return false;
+    return Object.values(targets).some((entry: unknown) => {
+      const images =
+        typeof entry === "object" && entry !== null && "images" in entry ? entry.images : undefined;
+      return typeof images === "object" && images !== null && Object.keys(images).length > 0;
+    });
+  } catch {
+    return false;
+  }
 }
 
 /**
