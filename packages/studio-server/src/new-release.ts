@@ -95,6 +95,14 @@ function versionOf(request: NewReleaseRequest): string | undefined {
   return request.version?.replace(/^v/, "");
 }
 
+/** One request's version and range, to match a run with the estimate made for it. */
+function estimateKey(request: NewReleaseRequest): string {
+  return JSON.stringify([versionOf(request) ?? null, request.from ?? null, request.to ?? null]);
+}
+
+/** The field a refusal for want of an estimate names, so the page can show the estimate step. */
+export const ESTIMATE_FIRST = "estimate";
+
 /** The bundle folder for `version`, checked to stay inside the bundle folder. */
 function bundleFolder(studio: Studio, version: string): string {
   const root = studio.bundleDir();
@@ -239,6 +247,7 @@ export async function estimateNewRelease(
       rest?.cost == null || sorted === null
         ? null
         : { low: sorted + rest.cost.low, high: sorted + rest.cost.high };
+    studio.newReleaseEstimated = estimateKey(request);
     return { version: result.range.version, cost, calls: rest?.calls ?? 0 };
   });
 }
@@ -269,7 +278,20 @@ export async function startNewRelease(
   let version = asked;
   try {
     const made = await studio.exclusive(async () => {
-      await freshConfig(studio, "no release was made");
+      const fresh = await freshConfig(studio, "no release was made");
+      // Asked for in the config, the estimate comes before a run that may cost money, whatever
+      // the page showed when it loaded (a model set up since then included).
+      if (
+        fresh.studio.new_release.estimate === "always" &&
+        hasModel(studio, fresh) &&
+        studio.newReleaseEstimated !== estimateKey(request)
+      ) {
+        throw new HttpError(
+          409,
+          "This release is written with your AI model, which may cost money. Estimate the cost first.",
+          [{ path: ESTIMATE_FIRST, message: "Estimate the cost first." }],
+        );
+      }
       if (version === undefined) {
         // The version the run will make, so an existing bundle is refused, not added to.
         const config = studio.config;
@@ -298,6 +320,8 @@ export async function startNewRelease(
           },
         },
       });
+      // A later run asks for an estimate of its own.
+      studio.newReleaseEstimated = undefined;
       return result.bundle.version;
     });
     studio.newRelease = {
@@ -316,6 +340,7 @@ export async function startNewRelease(
       error: message,
       finishedAt: studio.now().toISOString(),
     };
-    throw new HttpError(error instanceof HttpError ? error.status : 409, message);
+    if (error instanceof HttpError) throw new HttpError(error.status, message, error.issues);
+    throw new HttpError(409, message);
   }
 }

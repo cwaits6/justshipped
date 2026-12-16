@@ -178,3 +178,22 @@ test("does not open the release when the page was left before it was made", asyn
   await waitFor(() => expect(elsewhere).toHaveBeenCalledWith("1.4.0"));
   expect(onMade).not.toHaveBeenCalled();
 });
+
+test("offers the estimate when the server asks for it, as for a model set up after the page loaded", async () => {
+  vi.mocked(api.newReleaseDraft)
+    .mockResolvedValueOnce({ detected: DETECTED, model: false, estimate: "always" })
+    .mockResolvedValue({ detected: DETECTED, model: true, estimate: "always" });
+  vi.mocked(api.startNewRelease).mockRejectedValueOnce(
+    new api.ApiError(
+      409,
+      "This release is written with your AI model, which may cost money. Estimate the cost first.",
+      [{ path: "estimate", message: "Estimate the cost first." }],
+    ),
+  );
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "Generate" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Estimate the cost first");
+  await user.click(await screen.findByRole("button", { name: "Estimate cost" }));
+  expect(await screen.findByText("About $0.04 to $0.31.")).toBeTruthy();
+  expect(onMade).not.toHaveBeenCalled();
+});

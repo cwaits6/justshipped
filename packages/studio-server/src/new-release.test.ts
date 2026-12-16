@@ -231,6 +231,26 @@ describe("POST /api/releases/new/estimate", () => {
     expect(estimate.cost).toBeNull();
   });
 
+  it("refuses a run that calls a model before its own estimate, whatever the page showed", async () => {
+    const model = sorter();
+    const { cwd, post } = await open(AI_CONFIG, [model]);
+    const unasked = await post("/api/releases/new", { to: "v1.1.0" });
+    expect(unasked.status).toBe(409);
+    expect(await unasked.json()).toMatchObject({
+      error: expect.stringContaining("Estimate the cost first"),
+      issues: [{ path: "estimate" }],
+    });
+    expect(model.calls).toEqual([]);
+
+    // An estimate for another range does not stand for this one.
+    expect((await post("/api/releases/new/estimate", { to: "v1.1.0" })).status).toBe(200);
+    const calls = model.calls.length;
+    const other = await post("/api/releases/new", { from: "v1.0.0", to: "v1.1.0" });
+    expect(other.status).toBe(409);
+    expect(model.calls.length).toBe(calls);
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  });
+
   it("is refused with no model, and with studio.new_release.estimate: never", async () => {
     const none = await open();
     expect((await none.post("/api/releases/new/estimate", { to: "v1.1.0" })).status).toBe(409);

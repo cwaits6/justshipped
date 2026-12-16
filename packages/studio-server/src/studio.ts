@@ -142,6 +142,11 @@ export interface Studio {
   adoptConfig(config: Config): void;
   /** How the studio's **New release** run is going. */
   newRelease: NewReleaseStatus;
+  /**
+   * The version and range of the last cost estimate made, so a run that calls a model with
+   * `studio.new_release.estimate: always` is made only after its estimate. Never sent out.
+   */
+  newReleaseEstimated?: string | undefined;
 }
 
 /**

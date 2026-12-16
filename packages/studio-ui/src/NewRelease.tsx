@@ -4,6 +4,7 @@
 // estimate the cost first, and it always asks before the run starts.
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
+  ApiError,
   estimateNewRelease,
   type NewReleaseDraft,
   type NewReleaseEstimate,
@@ -153,6 +154,16 @@ export function NewRelease({ announce, onMade, onMadeElsewhere }: Props) {
       if (!live.current) return;
       setError(errorMessage(caught));
       announce("The release was not made.");
+      // A model set up since the page loaded: the server asks for the estimate first, so the
+      // page reads the set-up again and offers it.
+      if (caught instanceof ApiError && caught.issues.some((issue) => issue.path === "estimate")) {
+        setEstimate(undefined);
+        void newReleaseDraft()
+          .then((loaded) => {
+            if (live.current) setDraft(loaded);
+          })
+          .catch(() => {});
+      }
     } finally {
       if (live.current) setRunning(false);
     }
