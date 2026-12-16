@@ -261,10 +261,12 @@ describe("launchChecklist", () => {
 });
 
 describe("safeLink", () => {
-  it("accepts http and https only, without credentials", () => {
+  it("accepts plain https only, without credentials", () => {
     expect(safeLink("https://typefully.com/?d=d1")).toBe("https://typefully.com/?d=d1");
-    expect(safeLink("http://localhost:3000/x")).toBe("http://localhost:3000/x");
     for (const url of [
+      "http://localhost:3000/x",
+      "https://pebble.example.com/a b",
+      "https://pebble.example.com/\u202e",
       "javascript:alert(1)",
       "data:text/html,<script>alert(1)</script>",
       "file:///etc/passwd",

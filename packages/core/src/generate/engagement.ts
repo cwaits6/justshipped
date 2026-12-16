@@ -60,6 +60,11 @@ export interface EngagementEntry {
    * draft, or gone) cannot hold the front of the queue and keep the others from being read.
    */
   asked?: AskedPost[];
+  /**
+   * The networks the numbers cover: the plugin's `metricsCovers` (an email service: `email`),
+   * else the channels asked about. A service that counts only some networks says so here.
+   */
+  covers?: string[];
 }
 
 /** One post a refresh asked about, and when. */
@@ -186,9 +191,17 @@ export function parseEngagement(text: string): EngagementFile | undefined {
         ? []
         : [{ channel, postId, at }];
     });
+    const covers = (Array.isArray(entry.covers) ? entry.covers : []).flatMap(
+      (name) => plainText(name) ?? [],
+    );
     // Assigned as an own property, so a "__proto__" id stays plain data.
     Object.defineProperty(targets, id, {
-      value: { readAt: instant(entry.readAt) ?? "", posts, ...(asked.length > 0 ? { asked } : {}) },
+      value: {
+        readAt: instant(entry.readAt) ?? "",
+        posts,
+        ...(asked.length > 0 ? { asked } : {}),
+        ...(covers.length > 0 ? { covers } : {}),
+      },
       enumerable: true,
       writable: true,
       configurable: true,
@@ -256,6 +269,8 @@ export interface EngagementOutcome {
   skipped?: string;
   /** Set when it read some posts and then stopped (`PartlyReadError`): why. */
   partly?: string;
+  /** The networks its numbers cover, when it was read (see `EngagementEntry.covers`). */
+  covers?: string[];
 }
 
 /**
@@ -373,6 +388,8 @@ export async function refreshEngagement(
       dealt = partly.asked ?? [];
       outcome.partly = `it stopped${shown}`;
     }
+    // Set only once it was read, in full or in part: a failed read covers nothing.
+    outcome.covers = coveredBy(plugin.metricsCovers, posts);
     const fresh = ownPosts(answer, posts).map((post) => ({ ...post, readAt: now }));
     outcome.posts = fresh;
     if (outcome.partly !== undefined) {
@@ -394,7 +411,9 @@ export async function refreshEngagement(
       const at = askedNow.has(key(post)) ? now : lastAsked.get(key(post));
       return at === undefined || at === "" ? [] : [{ ...post, at }];
     });
-    read[id] = { readAt: now, posts: [...fresh, ...kept], asked };
+    // The networks every saved post is on, the kept ones too, not only the ones read now.
+    const covers = coveredBy(plugin.metricsCovers, [...posts, ...kept]);
+    read[id] = { readAt: now, posts: [...fresh, ...kept], asked, covers };
   }
   if (capped > 0) {
     ctx.logger.warn(
@@ -412,6 +431,19 @@ export async function refreshEngagement(
   }
   await writeEngagement(dir, file);
   return { file, outcomes };
+}
+
+/**
+ * The networks a target's numbers cover: what the plugin says it reads (`metricsCovers`), each
+ * a plain name, else every channel it was asked about, in order.
+ */
+export function coveredBy(
+  covers: readonly string[] | undefined,
+  posts: readonly PostRef[],
+): string[] {
+  const named = (covers ?? []).flatMap((name) => plainText(name) ?? []);
+  if (covers !== undefined) return [...new Set(named)];
+  return [...new Set(posts.map((post) => post.channel))];
 }
 
 // --- learning from past posts (`outputs.learn_from_engagement`) ---
@@ -450,6 +482,11 @@ async function rowsOf(dir: string): Promise<Row[]> {
       for (const key of METRIC_KEYS) if (post[key] !== undefined) numbers[key] = post[key];
       if (Object.keys(numbers).length === 0) continue;
       const social = bundle.outputs.social.find((output) => output.channel === post.channel);
+      // A service that covers one network for posts that are not social (an email service's
+      // campaign) is counted under that network: `email`.
+      const only = entry.covers?.length === 1 ? entry.covers[0] : undefined;
+      const channel = social === undefined && only !== undefined ? only : post.channel;
+      if (!PLAIN_NAME.test(channel)) continue;
       let length: number | undefined;
       let layout: string | undefined;
       if (social !== undefined) {
@@ -469,7 +506,7 @@ async function rowsOf(dir: string): Promise<Row[]> {
           if (typeof template === "string" && PLAIN_NAME.test(template)) layout = template;
         }
       }
-      rows.push({ channel: post.channel, layout, length, numbers });
+      rows.push({ channel, layout, length, numbers });
     }
   }
   return rows;

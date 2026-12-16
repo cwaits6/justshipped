@@ -282,7 +282,19 @@ export const ReleaseOutputs = z.object({
   changelog: OutputFile,
   post: OutputWithImages.optional(),
   social: z
-    .array(z.object({ channel: z.string(), path: z.string(), images: z.array(z.string()) }))
+    .array(
+      z.object({
+        channel: z.string(),
+        path: z.string(),
+        images: z.array(z.string()),
+        /**
+         * The same post as a thread (`social/<channel>.thread.md`, `outputs.social.threads`),
+         * when the channel is set to `thread` and the release has more than one headline item.
+         * `path` stays the single post, which a target that takes no thread sends.
+         */
+        thread: z.string().optional(),
+      }),
+    )
     .default([]),
   images: z
     .array(
@@ -290,6 +302,8 @@ export const ReleaseOutputs = z.object({
         path: z.string(),
         kind: z.enum(["template", "screenshot"]),
         itemId: z.string().optional(),
+        /** A screenshot's sidecar (`images/screenshot-<n>.json`): its item, page and alt text. */
+        sidecar: z.string().optional(),
       }),
     )
     .default([]),

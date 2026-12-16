@@ -79,3 +79,65 @@ export function sameFields(a: Record<string, string>, b: Record<string, string>)
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].every((key) => a[key] === b[key]);
 }
+
+/** The longest alt text kept; each scheduler cuts it again to its own service's limit. */
+export const ALT_TEXT_MAX = 1000;
+
+/** Control and format characters as spaces, as the core does: a joiner inside an emoji stays. */
+function withoutControls(text: string): string {
+  const nonAscii = (at: number) => at >= 0 && at < text.length && text.charCodeAt(at) > 0x7f;
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char: string, at: number) =>
+    (char === "\u200C" || char === "\u200D") && nonAscii(at - 1) && nonAscii(at + 1) ? char : " ",
+  );
+}
+
+function phrase(text: string | undefined): string {
+  return withoutControls(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.\s]+$/u, "");
+}
+
+/**
+ * The alt text the tool writes by rules from a card's own words, as the core writes it: what
+ * the image says. Shown when the file has none of its own.
+ */
+export function rulesAltText(fields: Record<string, string>): string {
+  const lead = [phrase(fields.app), phrase(fields.version)].filter((part) => part !== "").join(" ");
+  const sentences = [
+    phrase(fields.title ?? fields.headline),
+    phrase(fields.summary ?? fields.caption),
+  ]
+    .filter((part) => part !== "")
+    .map((part) => `${part}.`)
+    .join(" ");
+  const text = lead === "" ? sentences : sentences === "" ? `${lead}.` : `${lead}: ${sentences}`;
+  return cutAltText(text);
+}
+
+/**
+ * Text over `ALT_TEXT_MAX` characters (code points) cut as the core cuts it: at a word, never
+ * inside a grapheme, with "…". The same cut keeps a long rules alt equal to the core's.
+ */
+function cutAltText(text: string): string {
+  const count = (part: string) => [...part].length;
+  if (count(text) <= ALT_TEXT_MAX) return text;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const parts = [...segmenter.segment(text)].map((part) => part.segment);
+  const room = ALT_TEXT_MAX - count("…");
+  let index = 0;
+  for (let used = 0; index < parts.length; index++) {
+    used += count(parts[index] ?? "");
+    if (used > room) break;
+  }
+  const kept = parts.slice(0, index).join("");
+  const atWord = /\s/u.test(parts[index] ?? "") ? kept.length : kept.search(/\s\S*$/u);
+  const head = (atWord > 0 ? kept.slice(0, atWord) : kept).trimEnd().replace(/[,;:\-–—]+$/u, "");
+  return head === "" ? "" : `${head}…`;
+}
+
+/** The image's alt text as saved: its own, or the rules alt when the file has none. */
+export function savedAltText(details: Details): string {
+  const alt = details.raw.alt;
+  return typeof alt === "string" ? alt : rulesAltText(details.fields);
+}

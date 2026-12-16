@@ -77,6 +77,24 @@ const base = {
 };
 
 describe("planVisuals", () => {
+  it.each([
+    [true, "Pebble 1.2.0: Streak reminders. Streak reminders, now in Pebble."],
+    [false, ""],
+  ])("writes the alt text into each sidecar by rules when alt_text is %s", async (on, alt) => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        outputs: { images: { variations: 1, alt_text: on } },
+      }),
+      renderer: { plugin },
+      warn: () => {},
+    });
+    // No art model is given: alt text is made by rules, and no model reads an image.
+    for (const text of Object.values(planned.sidecars)) expect(JSON.parse(text).alt).toBe(alt);
+  });
+
   it("plans the feature card of the top item for each social channel, at each platform's size", async () => {
     const warnings: string[] = [];
     const { plugin } = fakeRenderer();
@@ -113,7 +131,10 @@ describe("planVisuals", () => {
         variations: [],
       },
     ]);
-    expect(JSON.parse(planned.sidecars["images/feature-card-x.json"] as string)).toEqual(x);
+    expect(JSON.parse(planned.sidecars["images/feature-card-x.json"] as string)).toEqual({
+      ...x,
+      alt: "Pebble 1.2.0: Streak reminders. Streak reminders, now in Pebble.",
+    });
     expect(warnings).toEqual([]);
     const outputs = visualOutputs(planned.images);
     expect(outputs.images).toEqual([

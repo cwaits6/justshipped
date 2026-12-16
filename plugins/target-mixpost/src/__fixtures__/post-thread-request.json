@@ -1,0 +1,14 @@
+{
+  "accounts": [11],
+  "versions": [
+    {
+      "account_id": 0,
+      "is_original": true,
+      "content": [
+        { "body": "Pebble 1.4.0 is out: streak freezes.", "media": [7] },
+        { "body": "Streak freezes: Keep a streak through a sick day.", "media": [] },
+        { "body": "Everything in Pebble 1.4.0: https://pebble.example.com", "media": [] }
+      ]
+    }
+  ]
+}

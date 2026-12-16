@@ -638,9 +638,37 @@ describe("generate with screenshots", () => {
     expect(warnings).toEqual([]);
     expect(result.bundle.items[0]?.screenshot).toEqual({ route: "/habits/weekly" });
     expect(result.bundle.outputs.images).toEqual([
-      { path: "images/screenshot-1.png", kind: "screenshot", itemId: result.bundle.items[0]?.id },
+      {
+        path: "images/screenshot-1.png",
+        kind: "screenshot",
+        itemId: result.bundle.items[0]?.id,
+        sidecar: "images/screenshot-1.json",
+      },
     ]);
     expect(readFileSync(join(result.dir, "images/screenshot-1.png"), "utf8")).toBe("shot");
+    const sidecar = JSON.parse(readFileSync(join(result.dir, "images/screenshot-1.json"), "utf8"));
+    expect(sidecar).toMatchObject({ kind: "screenshot", route: "/habits/weekly" });
+    expect(sidecar.alt).toMatch(/^Screenshot of .+ in Pebble, the \/habits\/weekly page\.$/);
+  });
+
+  it("keeps an edit to a screenshot's alt only while it names the item captured there", async () => {
+    const warnings: string[] = [];
+    const shots = { screenshots: [renderer(async () => new TextEncoder().encode("shot"))] };
+    const first = await run("1.3.0", shots, warnings);
+    const path = join(first.dir, "images/screenshot-1.json");
+    const own = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(path, `${JSON.stringify({ ...own, alt: "The weekly habits page." }, null, 2)}\n`);
+    const kept = await run("1.3.0", shots, warnings);
+    expect(JSON.parse(readFileSync(join(kept.dir, "images/screenshot-1.json"), "utf8")).alt).toBe(
+      "The weekly habits page.",
+    );
+    // The same name now holding another item's edit: the capture keeps its own alt.
+    const other = { ...own, itemId: "another-item", alt: "Another item's page." };
+    writeFileSync(path, `${JSON.stringify(other, null, 2)}\n`);
+    const moved = await run("1.3.0", shots, warnings);
+    expect(JSON.parse(readFileSync(join(moved.dir, "images/screenshot-1.json"), "utf8"))).toEqual(
+      own,
+    );
   });
 
   it.each([

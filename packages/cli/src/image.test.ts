@@ -4,7 +4,7 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ExitCode, loadConfig } from "@justshipped/core";
+import { cardAltText, ExitCode, loadConfig } from "@justshipped/core";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
 import {
   imageSidecarText,
@@ -259,14 +259,30 @@ describe("justshipped image words", () => {
     expect(result).toMatchObject({ code: ExitCode.Ok, stderr: "" });
     expect(result.stdout).toContain("Changed the words of");
     const words = { title: "Streaks that stick", summary: "See your week at a glance." };
-    await update(imageSidecarText(await sidecar(twin), setImageWords(await sidecar(twin), words)));
+    // The studio's editor moves alt text written by rules along with the words.
+    const before = await sidecar(twin);
+    expect(before.raw.alt).toBe(cardAltText(before.fields));
+    const chosen = setImageWords(before, words);
+    await update(imageSidecarText(before, { ...chosen, alt: cardAltText(chosen.fields) }));
 
     const saved = await sidecar();
     expect(saved.fields).toMatchObject({ ...words, variant: "panel", emphasis: "quiet" });
+    expect(saved.raw.alt).toBe(cardAltText(saved.fields));
+    expect(saved.raw.alt).not.toBe(before.raw.alt);
     expect(saved.variation).toBe(0);
     expect(await readFile(at(SIDECAR), "utf8")).toBe(await readFile(at(SIDECAR, twin), "utf8"));
     expect((await manifest()).overrides).toEqual((await manifest(twin)).overrides);
     expect((await manifest()).fileHashes).toEqual((await manifest(twin)).fileHashes);
+  });
+
+  it("keeps alt text a person wrote when the words change", async () => {
+    const own = "A habit card, written by hand.";
+    const raw = JSON.parse(await readFile(at(SIDECAR), "utf8"));
+    await writeFile(at(SIDECAR), `${JSON.stringify({ ...raw, alt: own }, null, 2)}\n`);
+    // The hand-written alt is the bundle's own text now, as a person's edit would be.
+    const result = await cli(["image", "words", "1", "--set", "title=Streaks"], { renderer: null });
+    expect(result.code).toBe(ExitCode.Ok);
+    expect((await sidecar()).raw.alt).toBe(own);
   });
 
   it("refuses a field the image does not have, a choice, and a bad --set", async () => {

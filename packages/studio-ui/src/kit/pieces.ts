@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The kit's pieces: one per output the release has, in the order the kit shows them.
 import type { Config, ReleaseBundle } from "@justshipped/sdk";
+import { readDetails, savedAltText } from "../refine/imageDetails.js";
 import {
   CHAT_LIMITS,
   channelLimit,
@@ -47,6 +48,12 @@ export interface Piece {
    * image drawn at an older size is shown whole.
    */
   aspects?: (string | undefined)[];
+  /** Each image's alt text from its sidecar, or the rules alt when it has none of its own. */
+  alts?: (string | undefined)[];
+  /** The thread version of a social post (`social/<channel>.thread.md`), when there is one. */
+  thread?: string;
+  /** Its posts, as the file holds them now. */
+  threadPosts?: string[];
   /** The platform's length limit, in characters. */
   limit?: number;
   /** Where the limit is set, for the note when the text is over it. */
@@ -94,6 +101,34 @@ function aspectsOf(
     const size = sidecarSize(files, image);
     return size === undefined ? undefined : `${size.width} / ${size.height}`;
   });
+}
+
+/** Each image's alt text from its sidecar. */
+function altsOf(
+  files: Readonly<Record<string, string>>,
+  images: readonly string[],
+): (string | undefined)[] {
+  return images.map((image) => {
+    const details = readDetails(files[sidecarOf(image)]);
+    return details === undefined ? undefined : savedAltText(details);
+  });
+}
+
+/** The line between two posts of a thread file. */
+const THREAD_SEPARATOR = "---";
+
+/** The posts of a thread file, as a person may have edited it: empty posts are dropped. */
+export function threadPostsOf(text: string): string[] {
+  const posts: string[] = [];
+  let current: string[] = [];
+  for (const row of text.replace(/\r\n?/g, "\n").split("\n")) {
+    if (row.trim() === THREAD_SEPARATOR) {
+      posts.push(current.join("\n").trim());
+      current = [];
+    } else current.push(row);
+  }
+  posts.push(current.join("\n").trim());
+  return posts.filter((post) => post !== "");
 }
 
 /** " and a 1200×630 image", for a piece's line under its title. */
@@ -161,6 +196,13 @@ function firstLanguagePieces(
       downloads: [],
       images: post.images,
       aspects: aspectsOf(files, post.images),
+      alts: altsOf(files, post.images),
+      ...(post.thread === undefined
+        ? {}
+        : {
+            thread: post.thread,
+            threadPosts: threadPostsOf(files[post.thread] ?? ""),
+          }),
       ...(limit === undefined ? {} : { limit, limitOwner: name }),
       rewrite: `social:${post.channel}`,
       channel: post.channel,
@@ -412,7 +454,7 @@ export function cardStatus(
   if (review === "changes_requested") return { state: "changes", ...base };
   if (review === "approved") return { state: "approved", ...base };
   if (needs !== undefined) return { state: "look", ...base };
-  const files = [piece.path, ...piece.images.map(sidecarOf)].filter(
+  const files = [piece.path, piece.thread, ...piece.images.map(sidecarOf)].filter(
     (path): path is string => path !== undefined,
   );
   if (files.some((path) => edited.has(path.toLowerCase()))) return { state: "edited", ...base };

@@ -182,9 +182,11 @@ test("edits the words on the image, saves them beside it and draws it again", as
   expect(api.render).toHaveBeenCalledWith("1.4.0", ["en/images/x.png"]);
   // The preview loads the image again.
   await waitFor(() =>
-    expect(screen.getByRole("img", { name: "Graphic for the X post" }).getAttribute("src")).toBe(
-      "api/files/en/images/x.png?v=1",
-    ),
+    expect(
+      screen
+        .getByRole("img", { name: "1.4.0: Rest days. Streaks survive a rest day." })
+        .getAttribute("src"),
+    ).toBe("api/files/en/images/x.png?v=1"),
   );
 });
 
@@ -371,9 +373,11 @@ test("redraws the image as the headline is typed, and clicking the words edits t
   );
   const stage = within(screen.getByRole("region", { name: "Preview" }));
   await waitFor(() =>
-    expect(stage.getByRole("img", { name: "Graphic for the X post" }).getAttribute("src")).toMatch(
-      /^data:image\/png/,
-    ),
+    expect(
+      stage
+        .getByRole("img", { name: "Pebble 1.4.0: Rest days. Streaks survive a rest day." })
+        .getAttribute("src"),
+    ).toMatch(/^data:image\/png/),
   );
   await user.click(stage.getByRole("button", { name: "Edit the supporting line" }));
   expect(document.activeElement).toBe(panel.getByRole("textbox", { name: "Supporting line" }));
@@ -395,7 +399,9 @@ test("shows the image in each place it is seen", async () => {
   await user.click(places.getByRole("button", { name: "Whole image" }));
   expect(screen.getByRole("img", { name: "All of the graphic for the x post" })).toBeTruthy();
   await user.click(places.getByRole("button", { name: "X post" }));
-  expect(screen.getByRole("img", { name: "Graphic for the X post" })).toBeTruthy();
+  expect(
+    screen.getByRole("img", { name: "1.4.0: Rest days. Streaks survive a rest day." }),
+  ).toBeTruthy();
   // Instagram adds its profile grid; a blog post the card its link unfurls into.
   const labels = (piece: Parameters<typeof framesOf>[0]) =>
     framesOf(piece).map((frame) => frame.label);
@@ -913,7 +919,7 @@ test("says so when the list cannot be read, without the reason, and reads it aga
   expect(
     await screen.findByText("Could not check whether this file is behind the release."),
   ).toBeTruthy();
-  expect(screen.queryByText(/Rest days/)).toBeNull();
+  expect(screen.queryByText(/secret/)).toBeNull();
   expect(screen.queryByRole("region", { name: "Behind the release" })).toBeNull();
 
   vi.mocked(api.getEditedFiles).mockResolvedValue({
@@ -1165,4 +1171,56 @@ test("the header shows the piece's one state, with its approval first", () => {
   if (!titlebar) throw new Error("no title bar");
   expect(within(titlebar).getByText("Approved")).toBeTruthy();
   expect(within(titlebar).queryByText("Edited")).toBeNull();
+});
+
+test("shows the image's alt text, keeps a person's own through a change of words, and saves it", async () => {
+  const user = userEvent.setup();
+  renderRefine("social-x");
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const alt = panel.getByRole<HTMLTextAreaElement>("textbox", { name: "Alt text" });
+  // A file with no alt text of its own shows the one written by rules from its words.
+  expect(alt.value).toBe("1.4.0: Rest days. Streaks survive a rest day.");
+  expect(panel.getByText(/45 of 1000 characters/)).toBeTruthy();
+  await user.clear(alt);
+  await user.type(alt, "A card: rest days keep a streak alive.");
+  const headline = panel.getByRole("textbox", { name: "Headline" });
+  await user.clear(headline);
+  await user.type(headline, "Take a day off");
+  expect(alt.value).toBe("A card: rest days keep a streak alive.");
+  await user.click(panel.getByRole("button", { name: "Update image" }));
+  await waitFor(() => expect(api.render).toHaveBeenCalled());
+  const [, path, text] = vi.mocked(api.putFile).mock.calls[0] ?? [];
+  expect(path).toBe("en/images/x.json");
+  expect(JSON.parse(text ?? "").alt).toBe("A card: rest days keep a streak alive.");
+});
+
+test("holds the alt text to 1000 characters as the counter counts them, an emoji as one", async () => {
+  const user = userEvent.setup();
+  renderRefine("social-x");
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const alt = panel.getByRole<HTMLTextAreaElement>("textbox", { name: "Alt text" });
+  await user.clear(alt);
+  alt.focus();
+  await user.paste(`${"a".repeat(998)}\u{1F44D}bc`);
+  expect(alt.value).toBe(`${"a".repeat(998)}\u{1F44D}b`);
+  expect(panel.getByText(/1000 of 1000 characters/)).toBeTruthy();
+});
+
+test("shows the thread version of a post, each post numbered and held to the limit", () => {
+  const release = detail().release;
+  const social = release.outputs.social.map((post) =>
+    post.channel === "x" ? { ...post, thread: "en/social/x.thread.md" } : post,
+  );
+  renderRefine(
+    "social-x",
+    {
+      ...detail().files,
+      "en/social/x.thread.md": `Pebble 1.4.0 is out.\n\n---\n\nRest days: keep a streak.\n\n---\n\n${"a".repeat(290)}\n`,
+    },
+    { ...release, outputs: { ...release.outputs, social } },
+  );
+  const thread = within(screen.getByRole("region", { name: "X thread, 3 posts" }));
+  expect(thread.getAllByRole("listitem")).toHaveLength(3);
+  expect(thread.getByText("Rest days: keep a streak.")).toBeTruthy();
+  expect(thread.getByText(/290 of 280, 10 over/)).toBeTruthy();
 });

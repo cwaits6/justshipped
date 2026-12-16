@@ -88,6 +88,8 @@ test("an address that is not http(s) is shown as text, never as a link", () => {
   expect(safeHref("data:text/html,x")).toBeUndefined();
   expect(safeHref("https://user:pass@pebble.example.com/")).toBeUndefined();
   expect(safeHref("/relative")).toBeUndefined();
+  expect(safeHref("http://pebble.example.com/a")).toBeUndefined();
+  expect(safeHref("https://pebble.example.com/a b")).toBeUndefined();
   expect(safeHref("https://pebble.example.com/a")).toBe("https://pebble.example.com/a");
 });
 

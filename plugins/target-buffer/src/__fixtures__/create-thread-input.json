@@ -1,0 +1,24 @@
+{
+  "text": "Pebble 1.2.0 is out: reminders and dark mode.",
+  "channelId": "chan-x",
+  "schedulingType": "automatic",
+  "mode": "addToQueue",
+  "saveToDraft": true,
+  "assets": [
+    {
+      "image": {
+        "url": "https://pebble.example.com/releases/1.2.0/images/hero%20card.png",
+        "metadata": { "altText": "Pebble 1.2.0: Streak reminders. A nudge before a streak ends." }
+      }
+    }
+  ],
+  "metadata": {
+    "twitter": {
+      "thread": [
+        { "text": "Pebble 1.2.0 is out: reminders and dark mode." },
+        { "text": "Streak reminders: A nudge before a streak ends." },
+        { "text": "Everything in Pebble 1.2.0: https://pebble.example.com" }
+      ]
+    }
+  }
+}

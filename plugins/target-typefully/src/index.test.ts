@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Ctx, partlyPublished } from "@justshipped/sdk";
+import { type Ctx, PartlyPublishedError, partlyPublished } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTypefullyTarget } from "./index";
 
@@ -72,7 +72,9 @@ function context(
 
 let dir: string;
 
-async function writeBundle(social: { channel: string; path: string; images: string[] }[]) {
+async function writeBundle(
+  social: { channel: string; path: string; images: string[]; thread?: string }[],
+) {
   const release = {
     schemaVersion: 1,
     app: "Pebble",
@@ -412,7 +414,7 @@ describe("typefully review link", () => {
     expect(result.links).toEqual([
       { label: "Typefully draft for linkedin", url: "https://typefully.com/?d=301" },
       {
-        label: "Typefully review link for linkedin",
+        label: "Typefully public review link for linkedin",
         url: "https://typefully.com/t/pebble-1-4-0-x",
       },
     ]);
@@ -428,4 +430,122 @@ describe("typefully review link", () => {
       ]);
     });
   }
+});
+
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
+const THREAD = [
+  TEXT.x,
+  "Streak freezes: Keep a streak through a sick day.",
+  "Everything in Pebble 1.4.0: https://pebble.example.com",
+];
+
+describe("typefully alt text, threads and share links", () => {
+  beforeEach(async () => {
+    await writeFile(join(dir, "social/x.thread.md"), `${THREAD.join("\n\n---\n\n")}\n`);
+    await writeFile(join(dir, "social/linkedin.thread.md"), "One.\n\n---\n\nTwo.\n");
+    await writeFile(
+      join(dir, "images/card.json"),
+      JSON.stringify({
+        template: "feature-card",
+        fields: { title: "Streak freezes" },
+        alt: "Pebble 1.4.0: Streak freezes.\u0007 Keep a streak through a sick day.",
+      }),
+    );
+    await writeBundle([
+      {
+        channel: "x",
+        path: "social/x.md",
+        images: ["images/card.png"],
+        thread: "social/x.thread.md",
+      },
+      {
+        channel: "linkedin",
+        path: "social/linkedin.md",
+        images: [],
+        thread: "social/linkedin.thread.md",
+      },
+    ]);
+  });
+
+  it("sends the image's alt text, cleaned, and the thread as one draft", async () => {
+    const api = server();
+    const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expect(api.requests[0]?.body).toEqual(fixture("media-upload-request"));
+    const { share: _share, ...thread } = fixture("draft-thread-request") as Record<string, unknown>;
+    expect(api.requests[4]?.body).toEqual(thread);
+    expect(calls(api.requests).filter((call) => call === `POST ${SET}/drafts`)).toHaveLength(2);
+    // LinkedIn is not documented as taking a thread: its single post goes, and it says so.
+    expect(api.requests[5]?.body).toEqual({
+      platforms: { linkedin: { enabled: true, posts: [{ text: TEXT.linkedin, media_ids: [] }] } },
+      draft_title: "Pebble 1.4.0",
+    });
+    expect(result.notes).toEqual([
+      "Typefully takes no thread for linkedin: the single post for linkedin was sent.",
+    ]);
+    expectDraftsOnly(api.requests);
+  });
+
+  it("leads the thread with the single post as it is, when only the single post was edited", async () => {
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.4.0: edited by hand.\n");
+    const api = server();
+    await target.publish(context(api.fetch).ctx, { dir }, settings());
+    const body = api.requests[4]?.body as { platforms: { x: { posts: { text: string }[] } } };
+    expect(body.platforms.x.posts.map((post) => post.text)).toEqual([
+      "Pebble 1.4.0: edited by hand.",
+      THREAD[1],
+      THREAD[2],
+    ]);
+    expectDraftsOnly(api.requests);
+  });
+
+  it("says a single post was sent only once its draft was made", async () => {
+    let drafts = 0;
+    const api = server((route) =>
+      route === `POST ${SET}/drafts` && drafts++ === 1 ? 500 : undefined,
+    );
+    const error = await target
+      .publish(context(api.fetch).ctx, { dir }, settings())
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PartlyPublishedError);
+    expect((error as PartlyPublishedError).made.notes).toBeUndefined();
+  });
+
+  it("cuts a long alt text to Typefully's limit, and sends none when the sidecar has none", async () => {
+    await writeFile(
+      join(dir, "images/card.json"),
+      JSON.stringify({ template: "t", fields: {}, alt: "word ".repeat(400) }),
+    );
+    let api = server();
+    await target.publish(context(api.fetch).ctx, { dir }, settings());
+    const alt = (api.requests[0]?.body as { alt_text?: string } | undefined)?.alt_text ?? "";
+    expect([...new Intl.Segmenter().segment(alt)].length).toBeLessThanOrEqual(1000);
+    await writeFile(
+      join(dir, "images/card.json"),
+      JSON.stringify({ template: "t", fields: {}, alt: "" }),
+    );
+    api = server();
+    await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expect(api.requests[0]?.body).toEqual({ file_name: "card.png" });
+  });
+
+  it.each([
+    [false, undefined],
+    [true, true],
+  ])("asks for a public share link only when share_link is %s", async (on, share) => {
+    const api = server();
+    await target.publish(
+      context(api.fetch).ctx,
+      { dir },
+      target.settings.parse({ social_set_id: "set-1", channels: { x: "x" }, share_link: on }),
+    );
+    const draft = api.requests.find(
+      (request) => request.method === "POST" && request.path === `${SET}/drafts`,
+    );
+    expect((draft?.body as { share?: boolean } | undefined)?.share).toBe(share);
+    if (on) expect(draft?.body).toEqual(fixture("draft-thread-request"));
+    // Nothing that publishes or schedules, whatever the setting.
+    for (const key of keysOf(draft?.body))
+      expect(["publish_at", "plan_at", "schedule"]).not.toContain(key);
+  });
 });

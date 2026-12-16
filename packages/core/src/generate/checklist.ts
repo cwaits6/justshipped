@@ -296,15 +296,15 @@ export function launchChecklist(input: LaunchChecklistInput): LaunchChecklist {
 }
 
 /**
- * A link a person may follow: `http:` or `https:` with no credentials in it. Anything else a
- * service handed back (`javascript:`, `data:`, a relative path) is shown as text, never as a
- * link.
+ * A link a person may follow: a plain `https:` address with no credentials in it. Anything
+ * else a service handed back (`http:`, `javascript:`, `data:`, a relative path) is shown as
+ * text, never as a link.
  */
 export function safeLink(url: string | undefined): string | undefined {
-  if (url === undefined) return undefined;
+  if (url === undefined || /[\p{Cc}\p{Cf}\s]/u.test(url)) return undefined;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (parsed.protocol !== "https:") return undefined;
     if (parsed.username !== "" || parsed.password !== "") return undefined;
     return parsed.href;
   } catch {

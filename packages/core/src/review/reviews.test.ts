@@ -129,6 +129,68 @@ describe("reviewPieces", () => {
   });
 });
 
+describe("alt text and threads in pieces", () => {
+  const withMore: ReleaseBundle = {
+    ...release,
+    outputs: {
+      ...release.outputs,
+      social: [
+        {
+          channel: "x",
+          path: "social/x.md",
+          images: ["images/x.png"],
+          thread: "social/x.thread.md",
+        },
+      ],
+      images: [
+        { path: "images/x.png", kind: "template" },
+        {
+          path: "images/screenshot-1.png",
+          kind: "screenshot",
+          itemId: "item-1",
+          sidecar: "images/screenshot-1.json",
+        },
+      ],
+    },
+  };
+
+  it("puts the thread with its channel's post and a screenshot's sidecar with the blog post", () => {
+    const found = reviewPieces(withMore.outputs);
+    expect(found.find((piece) => piece.id === "social-x")?.files).toEqual([
+      "social/x.md",
+      "images/x.json",
+      "social/x.thread.md",
+    ]);
+    expect(found.find((piece) => piece.id === "post")?.files).toEqual([
+      "post.md",
+      "images/screenshot-1.json",
+    ]);
+  });
+
+  it("sets the approval back when a person edits an image's alt text", async () => {
+    const all = reviewPieces(withMore.outputs);
+    await writeFile(join(dir, "social/x.thread.md"), "One\n\n---\n\nTwo\n");
+    await writeFile(
+      join(dir, "images/screenshot-1.json"),
+      '{ "kind": "screenshot", "alt": "A" }\n',
+    );
+    for (const piece of ["social-x", "post"]) {
+      await setReviewState(dir, all, { piece, state: "approved", author: "Ana", now: NOW });
+    }
+    await writeFile(
+      join(dir, "images/x.json"),
+      '{ "template": "card", "fields": {}, "alt": "B" }\n',
+    );
+    await writeFile(
+      join(dir, "images/screenshot-1.json"),
+      '{ "kind": "screenshot", "alt": "C" }\n',
+    );
+    const states = await reviewStatus(dir, all);
+    expect(states.find((piece) => piece.id === "social-x")?.state).toBe("pending");
+    expect(states.find((piece) => piece.id === "post")?.state).toBe("pending");
+  });
+});
+
 describe("launch copy pieces", () => {
   const launch = {
     productHunt: {

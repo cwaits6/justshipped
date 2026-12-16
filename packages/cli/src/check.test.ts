@@ -173,6 +173,10 @@ describe("justshipped check", () => {
     );
     renamed.title = "A name a person chose";
     renamed.overridden = ["title"];
+    // A person's edit pushed one post of a thread over its channel's limit.
+    const x = release.outputs.social.find((post: { channel: string }) => post.channel === "x");
+    x.thread = "social/x.thread.md";
+    await writeFile(join(image.dir, x.thread), `One.\n\n---\n\n${"a".repeat(281)}\n`);
     await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
     for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
       .findings) {

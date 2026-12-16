@@ -26,6 +26,7 @@ import {
   publicImagePaths,
 } from "../outputs/public-images";
 import { graphemeLength } from "../outputs/text";
+import { parseThread, postsOverLimit } from "../outputs/thread";
 import { openUnsure } from "../review/lists";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 import { normalizeSentence } from "../write/claims";
@@ -51,6 +52,7 @@ export const FINDING_IDS = [
   "item-rename-not-applied",
   "images-no-public-address",
   "unsure-entries",
+  "social-thread-over-limit",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -463,6 +465,24 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
     }
   }
 
+  // A thread's posts are each held to the channel's limit; a person's edit can push one over.
+  for (const outputs of everyOutputs(bundle)) {
+    for (const post of outputs.social) {
+      const limit = socialLimit(post.channel);
+      const text = post.thread === undefined ? undefined : files[post.thread];
+      if (limit === undefined || text === undefined || post.thread === undefined) continue;
+      const over = postsOverLimit(parseThread(text), limit);
+      if (over.length === 0) continue;
+      const name = channelName(post.channel);
+      findings.push({
+        id: "social-thread-over-limit",
+        severity: "error",
+        message: `${over.length === 1 ? "Post" : "Posts"} ${over.join(", ")} of the ${name} thread ${over.length === 1 ? "is" : "are"} over ${name}'s limit of ${limit.toLocaleString("en")} characters.`,
+        where: post.thread,
+      });
+    }
+  }
+
   // Launch copy is pasted by hand, but a part over its site's limit is refused by the site's form
   // just the same. A part the site documents no limit for (a first comment) is not measured.
   for (const outputs of everyOutputs(bundle)) {
@@ -598,6 +618,7 @@ function filesToRead(bundle: ReleaseBundle): string[] {
   const paths = new Set<string>();
   for (const outputs of everyOutputs(bundle)) {
     for (const post of outputs.social) paths.add(post.path);
+    for (const post of outputs.social) if (post.thread !== undefined) paths.add(post.thread);
     if (outputs.store?.appStore) paths.add(outputs.store.appStore.path);
     if (outputs.store?.play) paths.add(outputs.store.play.path);
     for (const file of launchFiles(outputs.launch)) paths.add(file.path);

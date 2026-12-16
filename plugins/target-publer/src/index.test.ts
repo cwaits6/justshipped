@@ -68,7 +68,9 @@ function context(fetchImpl: typeof fetch, env: Record<string, string> = { PUBLER
 
 let dir: string;
 
-async function writeBundle(social: { channel: string; path: string; images: string[] }[]) {
+async function writeBundle(
+  social: { channel: string; path: string; images: string[]; thread?: string }[],
+) {
   const release = {
     schemaVersion: 1,
     app: "Pebble",
@@ -247,7 +249,13 @@ describe("publer target", () => {
         ],
       },
     });
-    expect(result).toEqual({ links: [], ids: { x: "draft-acc-x", linkedin: "draft-acc-li" } });
+    expect(result).toEqual({
+      links: [
+        { label: "Publer draft (x)", url: "https://app.publer.com" },
+        { label: "Publer draft (linkedin)", url: "https://app.publer.com" },
+      ],
+      ids: { x: "draft-acc-x", linkedin: "draft-acc-li" },
+    });
     expect(lines.join("\n")).toContain("bluesky");
     expect(lines.join("\n")).not.toContain(KEY);
   });
@@ -476,7 +484,10 @@ describe("publer target, failing part-way", () => {
     const error = await target.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
-    expect(partlyPublished(error)).toEqual({ links: [], ids: { x: "draft-acc-x" } });
+    expect(partlyPublished(error)).toEqual({
+      links: [{ label: "Publer draft (x)", url: "https://app.publer.com" }],
+      ids: { x: "draft-acc-x" },
+    });
     expect((error as Error).cause).toBeInstanceOf(Error);
     expect((error as Error).message).toBe(((error as Error).cause as Error).message);
 
@@ -497,5 +508,63 @@ describe("publer target, failing part-way", () => {
     const error = await target.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
     expect(error).toBeInstanceOf(Error);
     expect(partlyPublished(error)).toBeUndefined();
+  });
+});
+
+describe("publer threads, alt text and app link", () => {
+  it("sends the single post and no alt text, and says a thread was not taken", async () => {
+    await writeFile(join(dir, "social/x.thread.md"), "One.\n\n---\n\nTwo.\n");
+    await writeFile(
+      join(dir, "images/card.json"),
+      JSON.stringify({
+        template: "feature-card",
+        fields: {},
+        alt: "Pebble 1.4.0: Streak freezes.",
+      }),
+    );
+    await writeBundle([
+      {
+        channel: "x",
+        path: "social/x.md",
+        images: ["images/card.png"],
+        thread: "social/x.thread.md",
+      },
+      { channel: "linkedin", path: "social/linkedin.md", images: [] },
+    ]);
+    const api = server();
+    const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expectDraftsOnly(api.requests);
+    for (const request of api.requests) {
+      expect(JSON.stringify(request.body ?? "")).not.toContain("Streak freezes.");
+      expect(JSON.stringify(request.body ?? "")).not.toContain("Two.");
+    }
+    expect(result.notes).toEqual(["Publer takes no thread: the single post for x was sent."]);
+  });
+
+  it("says a thread was not taken when the draft was made but its id was not found", async () => {
+    await writeFile(join(dir, "social/x.thread.md"), "One.\n\n---\n\nTwo.\n");
+    await writeBundle([
+      { channel: "x", path: "social/x.md", images: [], thread: "social/x.thread.md" },
+    ]);
+    const api = server({ listed: false });
+    const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expect(result.ids).toEqual({});
+    expect(result.notes).toEqual(["Publer takes no thread: the single post for x was sent."]);
+  });
+
+  it.each([
+    [undefined, "https://app.publer.com"],
+    ["https://app.publer.com/workspaces/ws-1", "https://app.publer.com/workspaces/ws-1"],
+  ])("records the app link %s for each draft", async (app_url, url) => {
+    const api = server();
+    const result = await target.publish(
+      context(api.fetch).ctx,
+      { dir },
+      target.settings.parse({ ...settings(), app_url }),
+    );
+    expect(result.links).toEqual([
+      { label: "Publer draft (x)", url },
+      { label: "Publer draft (linkedin)", url },
+    ]);
   });
 });

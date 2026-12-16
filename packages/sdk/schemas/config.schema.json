@@ -730,6 +730,28 @@
               "items": {
                 "type": "string"
               }
+            },
+            "threads": {
+              "default": {},
+              "description": "Per channel: single (default) writes one post; thread also writes social/<channel>.thread.md, an opening post, one post per headline item and a closing post with the link, when the release has more than one headline item. A scheduler that takes no thread sends the single post and says so.",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "thread"
+                ]
+              }
+            },
+            "thread_max_items": {
+              "default": 5,
+              "description": "The most headline items a thread gives a post of its own, in rank order (2 to 10, default 5).",
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 10
             }
           }
         },
@@ -987,6 +1009,11 @@
                 "release",
                 "site"
               ]
+            },
+            "alt_text": {
+              "default": true,
+              "description": "Write alt text for every image into its sidecar (alt), by rules from the image's own words or the item and page it shows, and send it to the schedulers that take it. On by default; false writes none and sends none.",
+              "type": "boolean"
             }
           }
         },

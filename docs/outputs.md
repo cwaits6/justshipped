@@ -10,6 +10,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, with the generic line and the security line as the last entries under Fixed, then the credits when `outputs.credits.changelog` is on. `outputs.changelog_template` swaps in your own layout. |
 | `post.md` | `outputs.post.enabled`, a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
+| `social/<channel>.thread.md` | `outputs.social.threads.<channel>: thread` and two or more headline items | The same post as a thread: an opening post, one post per item (at most `outputs.social.thread_max_items`), and a closing post with the link, separated by lines of `---`, each within the channel's limit. Written in the first language only. |
 | `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |
 | `email.md` | `outputs.email` | A newsletter snippet. The [email targets](targets.md#email-targets) save it as a draft in Resend, Mailchimp or Loops. |
 | `chat/slack.md`, `chat/discord.md` | `outputs.chat` | An announcement to paste into a Slack workspace or a Discord server, in each app's formatting, within 4000 and 2000 characters. Copy only: see [Slack and Discord](#slack-and-discord). |
@@ -20,7 +21,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
-| `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, and the other designs it was offered in. |
+| `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, the other designs it was offered in, and its alt text (`alt`). |
 | `video/release-vertical.mp4`, `video/release-square.mp4` | `outputs.video.enabled` and ffmpeg installed | Short clips, 15 to 30 seconds, with their sidecars and frames beside them. See [Short videos](#short-videos). |
 | `video/demos/<item>.webm` | `outputs.demos` flows, `outputs.screenshots` and `outputs.video.enabled` | A recording of a feature in your running app, cut into the clips after its item. See [Recorded demos](#recorded-demos). |
 | `internal/support.md` | `outputs.versions.support.enabled` | Notes for support and sales: what changed in plain words, what customers may ask, and known limits. Never sent to a public place: see [Versions for each audience](#versions-for-each-audience). |
@@ -219,6 +220,10 @@ Images are made by default (`outputs.images.enabled`). Each social post gets an 
 
 A channel of your own is drawn at the template's own size, else 1080 × 1080. The table lives in the core (`packages/core/src/outputs/sizes.ts`), with a source for each size.
 
+### Alt text
+
+Each image's sidecar holds its alt text in `alt` (`outputs.images.alt_text`, on by default), written when the image is made: for a card, the app, version, title and summary it shows ("Pebble 1.4.0: Rest days. Streaks survive a rest day."); for a screenshot, the page it shows, in a sidecar of its own (`images/screenshot-<n>.json`); for a video frame, the words on it. It is built by rules from those words, never by a model reading the picture, kept to one line of at most 1000 characters, with control characters and anything shaped like a credential left out. Edit a social, share or header image's alt text in the studio (**Edit this image → Alt text**) or in its sidecar, and a screenshot's or a video frame's in its sidecar; the edit is kept when the bundle is made again. Turned off, the sidecar holds `alt: ""` and no target sends alt text. Another language's sidecar gets the alt text built from its translated words; one you wrote yourself is kept as it is.
+
 Every image is drawn from one template: the first entry of `outputs.social.image_templates`, else the built-in `feature-card`. These sizes apply to a template whose `meta` says `responsive: true`: it gets the image's `width` and `height` and lays itself out for them. The built-in `feature-card` and `release-summary` do; they put the words beside a version panel on a wide image, stack them on a tall one, and lead with the words on a square. A template without `responsive: true` is drawn at its own `meta` size for every piece, as before, so an older custom template is never squeezed into a shape it was not made for.
 
 ### Designs to pick from
@@ -237,7 +242,7 @@ justshipped image design 1 3                             # draw image 1 in its t
 justshipped image words images/feature-card-bluesky.png --set title="Streaks that stick"
 ```
 
-`image design` and `image words` save the sidecar exactly as the studio's **Update image** does, through the same code, and draw the image again (without a renderer, the next `justshipped render` draws it). The sidecar's other keys, its picture behind the words included, are kept. Like any edit, it sets the piece holding the image back to not reviewed. `--set` takes the image's word fields only (`image list` shows them); `variant`, `emphasis` and `screenshot` are choices a design makes, so they are refused as words. `image list` numbers the first language's images first, then each other language's (such as `fr/images/...`), and leaves out a sidecar holding text shaped like a credential, as the studio does. An unknown image, field or design number is refused with the valid ones listed. The commands take `--bundle`, `--config` and `--json`.
+`image design` and `image words` save the sidecar exactly as the studio's **Update image** does, through the same code, and draw the image again (without a renderer, the next `justshipped render` draws it). The sidecar's other keys, its picture behind the words included, are kept. Alt text the rules wrote from the old words is written again from the new ones, as the studio's editor does; alt text a person wrote, or none (`alt_text: false`), is kept. Like any edit, it sets the piece holding the image back to not reviewed. `--set` takes the image's word fields only (`image list` shows them); `variant`, `emphasis` and `screenshot` are choices a design makes, so they are refused as words. `image list` numbers the first language's images first, then each other language's (such as `fr/images/...`), and leaves out a sidecar holding text shaped like a credential, as the studio does. An unknown image, field or design number is refused with the valid ones listed. The commands take `--bundle`, `--config` and `--json`.
 
 ### A picture behind the words
 

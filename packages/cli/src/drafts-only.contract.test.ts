@@ -125,6 +125,11 @@ const SERVICES: Record<string, Service> = {
       "assets",
       "image",
       "url",
+      // A thread rides in one draft: `metadata.<network>.thread[].text`.
+      "metadata",
+      "twitter",
+      "bluesky",
+      "thread",
     ],
     settings: { channels: { x: "buffer-x", bluesky: "buffer-bluesky" } },
     keyEnv: "BUFFER_API_KEY",
@@ -234,7 +239,18 @@ const SERVICES: Record<string, Service> = {
     },
   },
   typefully: {
-    allowed: ["platforms", "x", "bluesky", "enabled", "posts", "text", "media_ids", "draft_title"],
+    allowed: [
+      "platforms",
+      "x",
+      "bluesky",
+      "enabled",
+      "posts",
+      "text",
+      "media_ids",
+      "draft_title",
+      // Asks for a public share link (`share_link`); it neither publishes nor schedules.
+      "share",
+    ],
     settings: { social_set_id: "set1", channels: { x: "x", bluesky: "bluesky" } },
     keyEnv: "TYPEFULLY_API_KEY",
     origin: "https://api.typefully.com",
@@ -1315,9 +1331,39 @@ beforeAll(async () => {
     "social/bluesky.md": "Streak reminders are here in Pebble 1.2.0.\n",
   });
 });
+/** The same bundle with each channel's thread beside its single post. */
+let threadDir: string;
+beforeAll(async () => {
+  threadDir = await mkdtemp(join(tmpdir(), "justshipped-drafts-only-threads-"));
+  const thread =
+    "Pebble 1.2.0 is out.\n\n---\n\nStreak reminders: a nudge.\n\n---\n\nEverything in Pebble 1.2.0: https://pebble.example.com\n";
+  await writeBundle(
+    threadDir,
+    {
+      ...bundle,
+      outputs: {
+        ...bundle.outputs,
+        social: CHANNELS.map((channel) => ({
+          channel,
+          path: `social/${channel}.md`,
+          images: [],
+          thread: `social/${channel}.thread.md`,
+        })),
+      },
+    },
+    {
+      "changelog.md": "## New\n\n- Streak reminders\n",
+      "social/x.md": "Pebble 1.2.0 is out.\n",
+      "social/x.thread.md": thread,
+      "social/bluesky.md": "Pebble 1.2.0 is out.\n",
+      "social/bluesky.thread.md": thread,
+    },
+  );
+});
 afterAll(async () => {
   vi.unstubAllGlobals();
   await rm(dir, { recursive: true, force: true });
+  await rm(threadDir, { recursive: true, force: true });
 });
 afterEach(() => {
   // A plugin that catches the error would otherwise hide a request the contract never checked.
@@ -1391,6 +1437,31 @@ describe("the drafts-only contract", () => {
       expect(violations(service, requests)).toEqual([]);
     });
   });
+
+  describe.each(schedulers.map((target) => [target.id, target] as const))(
+    "%s, with threads and a public share link asked for",
+    (id, target) => {
+      const service = SERVICES[id] as Service;
+      // Every setting this run's new requests depend on, at the value that sends the most.
+      const settings = { ...service.settings, ...(id === "typefully" ? { share_link: true } : {}) };
+
+      it("drafts each thread as one draft, with no request that could publish or schedule", async () => {
+        const { ctx, requests } = record(service);
+        const handle = { dir: threadDir };
+        const created = await target.publish(ctx, handle, target.settings.parse(settings));
+        expect(Object.keys(created.ids).sort()).toEqual([...CHANNELS].sort());
+        const writes = requests.filter((sent) => sent.method !== "GET");
+        expect(writes.length).toBeGreaterThan(0);
+        // The thread's posts go out in the one draft, where the service takes a thread.
+        const sent = JSON.stringify(writes.map((write) => write.body));
+        if (id !== "publer") expect(sent).toContain("Streak reminders: a nudge.");
+        expect(violations(service, requests.splice(0))).toEqual([]);
+        const again = target.settings.parse({ ...settings, existing: created.ids });
+        await target.publish(ctx, handle, again);
+        expect(violations(service, requests)).toEqual([]);
+      });
+    },
+  );
 
   it("records a write sent as a Request, so it cannot hide behind a draft write", async () => {
     const service = SERVICES.typefully as Service;
@@ -1488,6 +1559,19 @@ const METRICS_ANSWERS: Record<string, (sent: Sent) => unknown> = {
   postiz: () => [{ label: "Likes", data: [{ total: "3", date: "2026-12-01" }] }],
 };
 
+/** What each email service answers a read of a sent campaign's numbers, as its docs show it. */
+const EMAIL_METRICS_ANSWERS: Record<string, (sent: Sent) => unknown> = {
+  loops: () => ({
+    sends: 1200,
+    opens: 540,
+    clicks: 87,
+    unsubscribes: 3,
+    spamReports: 0,
+    hardBounces: 2,
+    softBounces: 5,
+  }),
+};
+
 /**
  * Every way a read of the numbers could write, or reach past the target's own posts: any
  * method but GET (Buffer's GraphQL read is a POST carrying one fixed `query`, never a
@@ -1566,6 +1650,59 @@ describe("the engagement-read contract", () => {
           expect([key, typeof value]).toEqual([key, "number"]);
         }
       }
+    });
+  });
+
+  it("names every email target that reads numbers, and none reads them from a person's draft", () => {
+    expect(
+      emailTargets.filter((target) => typeof target.metrics === "function").map((t) => t.id),
+    ).toEqual(Object.keys(EMAIL_METRICS_ANSWERS));
+  });
+
+  describe.each(
+    emailTargets
+      .filter((target) => typeof target.metrics === "function")
+      .map((target) => [target.id, target] as const),
+  )("%s", (id, target) => {
+    const email = EMAIL_SERVICES[id] as EmailService;
+    const answer = EMAIL_METRICS_ANSWERS[id] as (sent: Sent) => unknown;
+    const service = { origin: email.origin } as Service;
+
+    it("reads only the campaign it recorded, with GET only and no body", async () => {
+      const requests: Sent[] = [];
+      const ctx: Ctx = {
+        cwd: dir,
+        fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+          const request = new Request(input, init);
+          const text = await request.text();
+          const sent: Sent = {
+            method: request.method.toUpperCase(),
+            url: new URL(request.url),
+            body: text === "" ? undefined : text,
+          };
+          requests.push(sent);
+          return Response.json(answer(sent));
+        }) as typeof globalThis.fetch,
+        env: (name) => (name === email.keyEnv ? email.key : undefined),
+        signal: new AbortController().signal,
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+      };
+      const posts = [
+        { channel: "campaign", postId: `own${id}campaign` },
+        // A draft to a person who asked is never read.
+        { channel: "requester:abc123", postId: `own${id}person` },
+      ];
+      const read = await target.metrics?.(ctx, { posts }, target.settings.parse(email.settings));
+      expect(requests).toHaveLength(1);
+      expect(metricsViolations(id, service, requests, [`own${id}campaign`])).toEqual([]);
+      for (const post of read ?? []) {
+        expect(post.channel).toBe("campaign");
+        for (const [key, value] of Object.entries(post)) {
+          if (["channel", "postId", "url", "at"].includes(key)) continue;
+          expect([key, typeof value]).toEqual([key, "number"]);
+        }
+      }
+      expect(target.metricsCovers).toEqual(["email"]);
     });
   });
 

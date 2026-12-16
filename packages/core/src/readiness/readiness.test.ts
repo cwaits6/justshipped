@@ -339,6 +339,29 @@ describe("readinessFindings", () => {
     ]);
   });
 
+  it("measures each post of a thread against its channel's limit", () => {
+    const bundle = bundleWith({
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [{ channel: "x", path: "social/x.md", images: [], thread: "social/x.thread.md" }],
+      },
+    });
+    const ok = { "social/x.md": "Out now.", "social/x.thread.md": "One.\n\n---\n\nTwo.\n" };
+    expect(findings(bundle, { files: ok })).toEqual([]);
+    const files = {
+      ...ok,
+      "social/x.thread.md": `One.\n\n---\n\n${"a".repeat(281)}\n\n---\n\n${"b".repeat(300)}`,
+    };
+    expect(findings(bundle, { files })).toEqual([
+      {
+        id: "social-thread-over-limit",
+        severity: "error",
+        message: "Posts 2, 3 of the X thread are over X's limit of 280 characters.",
+        where: "social/x.thread.md",
+      },
+    ]);
+  });
+
   it("measures each launch part that has a limit, and not a first comment", () => {
     const bundle = bundleWith({
       outputs: {

@@ -57,6 +57,17 @@ describe("image sidecars", () => {
     expect(readImageSidecar(text([design, design, other]))).toMatchObject({ variation: 1 });
   });
 
+  it("sets the alt text only when a save names one, else keeps what the file held", () => {
+    const sidecar = read();
+    const kept = JSON.parse(imageSidecarText(sidecar, setImageWords(sidecar, {})));
+    expect(kept.alt).toBe("A card naming the weekly summary.");
+    const choice = { ...setImageWords(sidecar, {}), alt: "Pebble 1.1: Weekly summary." };
+    expect(JSON.parse(imageSidecarText(sidecar, choice)).alt).toBe("Pebble 1.1: Weekly summary.");
+    const none = readImageSidecar(JSON.stringify({ template: "feature-card", fields: {} }));
+    if (none === undefined) throw new Error("not read");
+    expect("alt" in JSON.parse(imageSidecarText(none, setImageWords(none, {})))).toBe(false);
+  });
+
   it("picks a design with its own fields, and keeps every other key and the picture", () => {
     const text = imageSidecarText(read(), pickImageDesign(read(), 1));
     const saved = JSON.parse(text);

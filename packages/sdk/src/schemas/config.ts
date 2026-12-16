@@ -391,6 +391,26 @@ export const OutputsConfig = z.object({
     z.object({
       channels: z.array(z.string()).default([]),
       image_templates: z.array(z.string()).default([]),
+      /**
+       * Per channel, whether a release with more than one headline item is also written as a
+       * thread (`social/<channel>.thread.md`): an opening post, one post per item, a closing
+       * post with the link. `single`, the default for every channel, writes one post only.
+       */
+      threads: z
+        .record(z.string(), z.enum(["single", "thread"]))
+        .default({})
+        .describe(
+          "Per channel: single (default) writes one post; thread also writes social/<channel>.thread.md, an opening post, one post per headline item and a closing post with the link, when the release has more than one headline item. A scheduler that takes no thread sends the single post and says so.",
+        ),
+      thread_max_items: z
+        .number()
+        .int()
+        .min(2)
+        .max(10)
+        .default(5)
+        .describe(
+          "The most headline items a thread gives a post of its own, in rank order (2 to 10, default 5).",
+        ),
     }),
     {},
   ),
@@ -585,6 +605,17 @@ export const OutputsConfig = z.object({
         .default("none")
         .describe(
           "Where the release's images get a public address for targets that take an image only by address: none (default), release (assets of the forge Release), or site (copied into the changelog site, under outputs.site.url). An explicit image_base_url on a target wins.",
+        ),
+      /**
+       * Alt text for every image, written by rules when the image is made and kept in its
+       * sidecar (`alt`): a card's from its own words, a screenshot's or a clip frame's from the
+       * item it shows and the page or step captured. No model reads an image.
+       */
+      alt_text: z
+        .boolean()
+        .default(true)
+        .describe(
+          "Write alt text for every image into its sidecar (alt), by rules from the image's own words or the item and page it shows, and send it to the schedulers that take it. On by default; false writes none and sends none.",
         ),
     }),
     {},

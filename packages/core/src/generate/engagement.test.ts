@@ -213,6 +213,69 @@ describe("refreshEngagement", () => {
     expect(JSON.parse(await readFile(join(dir, ENGAGEMENT_JSON), "utf8"))).toEqual(file);
   });
 
+  it("records which networks each target's numbers cover", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({
+        social: { publishedAt: "", links: [], ids: { x: "a1", linkedin: "a2" } },
+        mail: { publishedAt: "", links: [], ids: { campaign: "c1" } },
+      }),
+    );
+    const { plugin } = counting();
+    const email = { ...counting().plugin, id: "pebble-mail", metricsCovers: ["email"] };
+    const { file, outcomes } = await refreshEngagement({
+      dir,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        targets: [
+          { plugin: "pebble-drafts", id: "social" },
+          { plugin: "pebble-mail", id: "mail" },
+        ],
+      }),
+      configFile: "justshipped.config.yaml",
+      targets: [plugin, email],
+      ctx: silentCtx(),
+      now: () => NOW,
+    });
+    expect(outcomes.map((outcome) => [outcome.id, outcome.covers])).toEqual([
+      ["social", ["x", "linkedin"]],
+      ["mail", ["email"]],
+    ]);
+    expect(file.targets.mail?.covers).toEqual(["email"]);
+    expect(parseEngagement(await readFile(join(dir, ENGAGEMENT_JSON), "utf8"))).toEqual(file);
+    // An email campaign is learned from as the channel it covers.
+    const later = await bundleAt("1.1.0", "2026-12-02T12:00:00.000Z");
+    expect(await engagementLessons(root, later)).toContain("- channel email: 1 post(s)");
+  });
+
+  it("covers the networks of the posts it keeps, not only the ones a capped refresh read", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({ a: { publishedAt: "", links: [], ids: { x: "a1", linkedin: "a2" } } }),
+    );
+    const { plugin } = counting();
+    const run = (now: Date, maxPosts?: number) =>
+      refreshEngagement({
+        dir,
+        config: Config.parse({
+          app: { name: "Pebble" },
+          targets: [{ plugin: "pebble-drafts", id: "a" }],
+        }),
+        configFile: "config",
+        targets: [plugin],
+        ctx: silentCtx(),
+        now: () => now,
+        ...(maxPosts === undefined ? {} : { maxPosts }),
+      });
+    await run(NOW);
+    const { file, outcomes } = await run(new Date("2026-12-06T12:00:00.000Z"), 1);
+    expect(outcomes[0]?.covers).toHaveLength(1);
+    expect(file.targets.a?.posts).toHaveLength(2);
+    expect([...(file.targets.a?.covers ?? [])].sort()).toEqual(["linkedin", "x"]);
+  });
+
   it("reports a failing target and keeps what an earlier refresh read", async () => {
     const dir = await bundleAt("1.0.0");
     await writeFile(
@@ -236,7 +299,7 @@ describe("refreshEngagement", () => {
       },
     });
     const warnings: string[] = [];
-    const { file } = await refreshEngagement({
+    const { file, outcomes } = await refreshEngagement({
       dir,
       config: Config.parse({
         app: { name: "Pebble" },
@@ -251,6 +314,8 @@ describe("refreshEngagement", () => {
       'Target "a": engagement not read; it failed: Pebble answered 401 (check the token in PEBBLE_TOKEN)',
     ]);
     expect(file.targets.a?.posts).toEqual([{ channel: "x", postId: "a1", likes: 7 }]);
+    // Not read, so it covers nothing this time.
+    expect(outcomes[0]?.covers).toBeUndefined();
   });
 
   it("keeps what a target read before it stopped, and asks about the rest first next time", async () => {

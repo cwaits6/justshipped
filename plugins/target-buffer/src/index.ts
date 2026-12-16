@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { cleanAltText } from "@justshipped/core";
 import { ImageBaseUrl, resolvePublicImage } from "@justshipped/core/public-images";
 import {
   type BundleHandle,
@@ -16,6 +17,19 @@ import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
 const API_URL = "https://api.buffer.com";
 /** The API returns no per-post address, so links point at the app where drafts are reviewed. */
 const APP_URL = "https://publish.buffer.com";
+/**
+ * Bundle channel to the network key under `metadata` whose `thread` Buffer's API reference
+ * documents (https://developers.buffer.com): each entry a post of the thread, the first the
+ * post's own text. Other networks take no thread.
+ */
+const THREAD_NETWORKS: Readonly<Record<string, string>> = {
+  x: "twitter",
+  bluesky: "bluesky",
+  threads: "threads",
+  mastodon: "mastodon",
+};
+/** Buffer documents no limit for `image.metadata.altText`; the longest any network takes. */
+const ALT_TEXT_MAX = 1000;
 
 const BufferSettings = z.object({
   /** Name of the env var holding the Buffer API key. */
@@ -29,6 +43,20 @@ const BufferSettings = z.object({
   image_base_url: ImageBaseUrl.optional(),
   /** Bundle channel to the draft id a previous run created, from `published.json`. */
   existing: z.record(z.string(), z.string().min(1)).default({}),
+  /**
+   * The page a teammate opens to review the drafts, recorded as each draft's link. Unset: the
+   * Buffer app (`https://publish.buffer.com`), since Buffer's API gives no address per draft.
+   */
+  review_url: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    }, "must be an https URL without credentials")
+    .optional()
+    .describe(
+      "The https page a teammate opens to review the drafts, recorded as each draft's link. Unset: the Buffer app, since Buffer gives no address per draft.",
+    ),
 });
 type BufferSettings = z.infer<typeof BufferSettings>;
 
@@ -142,7 +170,21 @@ const METRIC_OF: Record<string, keyof Numbers> = {
 type Numbers = Pick<PostMetrics, "impressions" | "likes" | "reposts" | "replies" | "clicks">;
 
 interface Asset {
-  image: { url: string };
+  image: { url: string; metadata?: { altText: string } };
+}
+
+/**
+ * The thread a post is drafted as, under the network's `metadata` key: one draft whose
+ * `thread` holds every post, the first the post's own text. `undefined` when there is no
+ * thread or the network takes none.
+ */
+function threadMetadata(post: SocialPost): Record<string, unknown> | undefined {
+  const network = THREAD_NETWORKS[post.channel];
+  if (post.thread === undefined || network === undefined) return undefined;
+  // Buffer's reference has the first entry be the post's own `text`: the single post is the
+  // one a person edits most, so it leads even when the thread file was not edited with it.
+  const texts = [post.text, ...post.thread.slice(1)];
+  return { [network]: { thread: texts.map((text) => ({ text })) } };
 }
 
 type Outcome = { id: string } | { notFound: true };
@@ -254,7 +296,12 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
         images: bundle.images,
         path: image,
       });
-      if ("url" in found) assets.push({ image: { url: found.url } });
+      if ("url" in found) {
+        const alt = cleanAltText(post.alts[image] ?? "", ALT_TEXT_MAX);
+        assets.push({
+          image: { url: found.url, ...(alt === "" ? {} : { metadata: { altText: alt } }) },
+        });
+      }
       // In a plan, an image the Release target of the same run uploads is no problem to name.
       else if (!found.planned) {
         without.set(found.missing, [...(without.get(found.missing) ?? []), image]);
@@ -317,6 +364,8 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
       const posts = await readSocialPosts(bundle.dir);
       const links: { label: string; url: string }[] = [];
       const ids: Record<string, string> = {};
+      const notes: string[] = [];
+      const reviewUrl = settings.review_url ?? APP_URL;
       let key: string | undefined;
       try {
         for (const post of posts) {
@@ -330,6 +379,10 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
             throw new Error(`Set ${settings.api_key_env} to a Buffer API key`);
           }
           const assets = assetsFor(ctx, settings, bundle, post);
+          // The text stays the single post; a thread rides beside it as one draft.
+          const thread = threadMetadata(post);
+          const withThread = (input: Record<string, unknown>) =>
+            thread === undefined ? input : { ...input, metadata: thread };
           const existing = settings.existing[post.channel];
           let outcome: Outcome = { notFound: true };
           if (existing !== undefined) {
@@ -347,11 +400,11 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
                   : `Buffer post ${existing} for ${post.channel} is ${describeStatus(state.status)}, not a draft, so it is left as it is`,
               );
               ids[post.channel] = existing;
-              links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
+              links.push({ label: `Buffer draft (${post.channel})`, url: reviewUrl });
               continue;
             } else {
               // Assets are left out when there is no public address, so an edit keeps what the draft has.
-              const input = { id: existing, text: post.text, saveToDraft: true };
+              const input = withThread({ id: existing, text: post.text, saveToDraft: true });
               outcome = await mutate(
                 ctx,
                 settings,
@@ -375,20 +428,24 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
               settings,
               key,
               "createPost",
-              {
+              withThread({
                 text: post.text,
                 channelId,
                 schedulingType: "automatic",
                 mode: "addToQueue",
                 saveToDraft: true,
                 assets: assets ?? [],
-              },
+              }),
               post.channel,
             );
           }
           if ("notFound" in outcome) throw new Error(`Buffer returned no ${post.channel} draft`);
           ids[post.channel] = outcome.id;
-          links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
+          // Said only once the draft took the single post.
+          if (post.thread !== undefined && thread === undefined) {
+            notes.push(`Buffer takes no thread for ${post.channel}: the single post was sent.`);
+          }
+          links.push({ label: `Buffer draft (${post.channel})`, url: reviewUrl });
         }
       } catch (error) {
         // The drafts already made are reported, so the next run updates them rather than
@@ -396,11 +453,11 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
         if (Object.keys(ids).length === 0) throw error;
         throw new PartlyPublishedError(
           error instanceof Error ? error.message : String(error),
-          { links, ids },
+          { links, ids, ...(notes.length > 0 ? { notes } : {}) },
           { cause: error },
         );
       }
-      return { links, ids };
+      return { links, ids, ...(notes.length > 0 ? { notes } : {}) };
     },
 
     async metrics(ctx, request, settings) {

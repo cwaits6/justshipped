@@ -1130,6 +1130,17 @@ a.quiet:focus-visible {
   border-radius: var(--r-pill);
 }
 
+.pv-thread {
+  padding: 8px 10px;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-thread ol {
+  margin: 0;
+  padding-left: 1.5em;
+  display: grid;
+  gap: var(--s-3);
+}
+
 .pv-post-f {
   display: flex;
   gap: var(--s-4);

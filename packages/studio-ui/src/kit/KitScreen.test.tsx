@@ -58,9 +58,11 @@ test("shows one card per output, each with its preview, status and actions", () 
 
   const x = card("X post");
   expect(x.getByText("Pebble 1.4.0 is out: rest days keep your streak alive.")).toBeTruthy();
-  expect(x.getByRole("img", { name: "Graphic for the X post" }).getAttribute("src")).toBe(
-    "api/files/en/images/x.png",
-  );
+  expect(
+    x
+      .getByRole("img", { name: "1.4.0: Rest days. Streaks survive a rest day." })
+      .getAttribute("src"),
+  ).toBe("api/files/en/images/x.png");
   expect(x.getByText("Ready")).toBeTruthy();
   expect(x.getByRole("link", { name: "Download image: X post" }).getAttribute("href")).toBe(
     "api/files/en/images/x.png",
@@ -594,7 +596,9 @@ test("an image drawn again gets a new address, so the card shows the new one", (
   );
   const { rerender } = render(kit("a".repeat(64)));
   const src = () =>
-    card("X post").getByRole("img", { name: "Graphic for the X post" }).getAttribute("src");
+    card("X post")
+      .getByRole("img", { name: "1.4.0: Rest days. Streaks survive a rest day." })
+      .getAttribute("src");
   expect(src()).toBe(`api/files/en/images/x.png?h=${"a".repeat(16)}`);
   rerender(kit("b".repeat(64)));
   expect(src()).toBe(`api/files/en/images/x.png?h=${"b".repeat(16)}`);

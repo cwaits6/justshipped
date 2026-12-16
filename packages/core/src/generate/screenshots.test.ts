@@ -174,6 +174,7 @@ function capture(
   warnings: string[] = [],
 ) {
   return captureScreenshots({
+    app: "Pebble",
     configFile: "justshipped.config.yaml",
     items: routed(1),
     renderers: [],
@@ -190,7 +191,7 @@ describe("captureScreenshots", () => {
     const warnings: string[] = [];
     const shots = fakeScreenshots();
     const result = await capture({ config: config(), renderers: [shots.plugin] }, warnings);
-    expect(result).toEqual({ files: {}, images: [], unavailable: false });
+    expect(result).toEqual({ files: {}, sidecars: {}, images: [], unavailable: false });
     expect(shots.jobs).toEqual([]);
     expect(warnings).toEqual([]);
   });
@@ -221,8 +222,18 @@ describe("captureScreenshots", () => {
     ]);
     expect(text(result.files["images/screenshot-1.png"])).toBe("shot");
     expect(result.images).toEqual([
-      { path: "images/screenshot-1.png", kind: "screenshot", itemId: "item:1" },
-      { path: "images/screenshot-2.png", kind: "screenshot", itemId: "item:2" },
+      {
+        path: "images/screenshot-1.png",
+        kind: "screenshot",
+        itemId: "item:1",
+        sidecar: "images/screenshot-1.json",
+      },
+      {
+        path: "images/screenshot-2.png",
+        kind: "screenshot",
+        itemId: "item:2",
+        sidecar: "images/screenshot-2.json",
+      },
     ]);
     expect(shots.jobs.map((job) => job.fields)).toEqual([
       { route: "/habits/1", site: "https://pebble.example.com" },
@@ -268,7 +279,7 @@ describe("captureScreenshots", () => {
       { config: config(ENTRY), items: routed(3), renderers: [shots.plugin] },
       warnings,
     );
-    expect(result).toEqual({ files: {}, images: [], unavailable: true });
+    expect(result).toEqual({ files: {}, sidecars: {}, images: [], unavailable: true });
     expect(shots.jobs).toHaveLength(1);
     expect(warnings).toEqual(["Screenshots need the optional package playwright-core."]);
   });

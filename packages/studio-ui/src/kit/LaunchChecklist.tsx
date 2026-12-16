@@ -23,12 +23,12 @@ const SECTION_TITLES: Readonly<Record<ChecklistSection, string>> = {
   warnings: "Open warnings",
 };
 
-/** The address to link to, or `undefined` for anything but http(s) with no credentials in it. */
+/** The address to link to, or `undefined` for anything but a plain https address. */
 export function safeHref(url: string | undefined): string | undefined {
-  if (url === undefined) return undefined;
+  if (url === undefined || /[\p{Cc}\p{Cf}\s]/u.test(url)) return undefined;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (parsed.protocol !== "https:") return undefined;
     if (parsed.username !== "" || parsed.password !== "") return undefined;
     return parsed.href;
   } catch {

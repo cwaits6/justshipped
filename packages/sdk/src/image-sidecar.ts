@@ -102,6 +102,8 @@ export interface ImageChoice {
    * path puts that picture there.
    */
   backdrop?: string | null | undefined;
+  /** The image's alt text: undefined keeps what the file held (or its absence). */
+  alt?: string | undefined;
 }
 
 /** The sidecar's new text: every other key kept as it was, in the format the studio saves. */
@@ -114,6 +116,7 @@ export function imageSidecarText(sidecar: ImageSidecar, choice: ImageChoice): st
     fields: choice.fields,
     ...(choice.variation === undefined ? {} : { variation: choice.variation }),
     ...(backdrop === undefined ? {} : { backdrop }),
+    ...(choice.alt === undefined ? {} : { alt: choice.alt }),
   };
   return `${JSON.stringify(next, null, 2)}\n`;
 }

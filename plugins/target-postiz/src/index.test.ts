@@ -45,6 +45,9 @@ const postsList: unknown = JSON.parse(
   readFileSync(new URL("./__fixtures__/posts-list.json", import.meta.url), "utf8"),
 );
 
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
+
 const integrations = [
   { id: "int-x", name: "Pebble", identifier: "x", disabled: false },
   { id: "int-li", name: "Pebble", identifier: "linkedin-page", disabled: false },
@@ -129,7 +132,7 @@ function assertDraftOnly(requests: Recorded[], base = CLOUD): void {
 let dir: string;
 
 async function writeBundle(
-  social: { channel: string; path: string; images: string[] }[],
+  social: { channel: string; path: string; images: string[]; thread?: string }[],
   files: Record<string, string>,
 ): Promise<void> {
   const release = {
@@ -498,5 +501,155 @@ describe("postiz target, failing part-way", () => {
       .catch((thrown) => thrown);
     expect(error).toBeInstanceOf(Error);
     expect(partlyPublished(error)).toBeUndefined();
+  });
+});
+
+describe("postiz alt text, threads and app link", () => {
+  const withBluesky = [
+    ...integrations,
+    { id: "int-bsky", name: "Pebble", identifier: "bluesky", disabled: false },
+  ];
+  const answering: Responder = (request) =>
+    new URL(request.url).pathname.endsWith("/integrations")
+      ? json(withBluesky)
+      : succeed(request, 0);
+  const THREAD = [
+    "Pebble 1.2.0 is out: reminders and dark mode.",
+    "Streak reminders: A nudge before a streak ends.",
+    "Everything in Pebble 1.2.0: https://pebble.example.com",
+  ];
+  async function writeThreads(): Promise<void> {
+    await writeBundle(
+      [
+        {
+          channel: "x",
+          path: "social/x.md",
+          images: ["images/hero.png"],
+          thread: "social/x.thread.md",
+        },
+        {
+          channel: "linkedin",
+          path: "social/linkedin.md",
+          images: [],
+          thread: "social/linkedin.thread.md",
+        },
+        {
+          channel: "bluesky",
+          path: "social/bluesky.md",
+          images: ["images/hero.png"],
+          thread: "social/bluesky.thread.md",
+        },
+      ],
+      {
+        "social/x.md": `${THREAD[0]}\n`,
+        "social/x.thread.md": `${THREAD.join("\n\n---\n\n")}\n`,
+        "social/linkedin.md": "Pebble 1.2.0 is out.\n",
+        "social/linkedin.thread.md": "One.\n\n---\n\nTwo.\n",
+        "social/bluesky.md": "Pebble 1.2.0 is out on Bluesky.\n",
+        "social/bluesky.thread.md": "Pebble 1.2.0 is out on Bluesky.\n\n---\n\nTwo.\n",
+        "images/hero.png": "png-bytes",
+        "images/hero.json": JSON.stringify({
+          template: "feature-card",
+          fields: {},
+          alt: "Pebble 1.2.0: Streak reminders. A nudge before a streak ends.",
+        }),
+      },
+    );
+  }
+  const threadChannels = { ...channels, bluesky: "int-bsky" };
+
+  it("drafts each thread as one post's values, with alt text only where the network reads it", async () => {
+    await writeThreads();
+    const { ctx, requests, target } = harness(answering);
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels }),
+    );
+    assertDraftOnly(requests);
+    expect(drafts(requests)).toHaveLength(1);
+    expect(drafts(requests)[0]?.posts).toEqual(fixture("posts-thread-request"));
+    expect(result.notes).toEqual([
+      "Postiz takes no thread for linkedin: the single post was sent.",
+    ]);
+    expect(result.links).toEqual([]);
+  });
+
+  it("leads the thread with the single post as it is, when only the single post was edited", async () => {
+    await writeThreads();
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.2.0: edited by hand.\n");
+    const { ctx, requests, target } = harness(answering);
+    await target.publish(ctx, { dir }, target.settings.parse({ channels: threadChannels }));
+    assertDraftOnly(requests);
+    const posts = drafts(requests)[0]?.posts as {
+      integration: { id: string };
+      value: { content: string }[];
+    }[];
+    const x = posts.find((post) => post.integration.id === channels.x);
+    expect(x?.value.map((value) => value.content)).toEqual([
+      "Pebble 1.2.0: edited by hand.",
+      THREAD[1],
+      THREAD[2],
+    ]);
+  });
+
+  it("updates only a thread draft's opening post on a re-run, and says the later posts stayed", async () => {
+    await writeThreads();
+    const { ctx, requests, logs, target } = harness(answering);
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels, existing: { x: "post-draft-x" } }),
+    );
+    assertDraftOnly(requests);
+    const posts = drafts(requests)[0]?.posts ?? [];
+    const x = posts.find((post) => post.integration.id === channels.x);
+    // One value with the recorded id: a reply sent without its own id would be added beside the old one.
+    expect(x?.value.map((value) => ({ id: value.id, content: value.content }))).toEqual([
+      { id: "post-draft-x", content: THREAD[0] },
+    ]);
+    // Bluesky has no recorded draft, so its whole thread is still made.
+    const bluesky = posts.find((post) => post.integration.id === "int-bsky");
+    expect(bluesky?.value.map((value) => value.content)).toEqual([
+      "Pebble 1.2.0 is out on Bluesky.",
+      "Two.",
+    ]);
+    const warned = logs.filter((line) => line.includes("later posts of its thread"));
+    expect(warned).toEqual([
+      "Postiz draft post-draft-x for x: only its opening post was updated, and the later posts of its thread were not changed. To have them rewritten, delete the draft in Postiz and run again.",
+    ]);
+    expect(result.ids.x).toBe("post-draft-x");
+  });
+
+  it("makes the whole thread again when the recorded draft was deleted in Postiz", async () => {
+    await writeThreads();
+    const { ctx, requests, logs, target } = harness(answering);
+    await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels, existing: { x: "post-gone-x" } }),
+    );
+    const x = drafts(requests)[0]?.posts.find((post) => post.integration.id === channels.x);
+    expect(x?.value.map((value) => ({ id: value.id, content: value.content }))).toEqual(
+      THREAD.map((content) => ({ id: undefined, content })),
+    );
+    expect(logs.join("\n")).not.toContain("later posts of its thread");
+  });
+
+  it("records the app link for each draft only when app_url is set", async () => {
+    await writePebble();
+    const { ctx, target } = harness();
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, app_url: "https://postiz.pebble.example.com" }),
+    );
+    expect(result.links).toEqual([
+      { label: "Postiz draft (x)", url: "https://postiz.pebble.example.com" },
+      { label: "Postiz draft (linkedin)", url: "https://postiz.pebble.example.com" },
+    ]);
+    expect(target.settings.safeParse({ app_url: "http://postiz.pebble.example.com" }).success).toBe(
+      false,
+    );
   });
 });

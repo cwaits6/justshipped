@@ -1,0 +1,14 @@
+{
+  "platforms": {
+    "x": {
+      "enabled": true,
+      "posts": [
+        { "text": "Pebble 1.4.0 is out: streak freezes.", "media_ids": ["m1"] },
+        { "text": "Streak freezes: Keep a streak through a sick day.", "media_ids": [] },
+        { "text": "Everything in Pebble 1.4.0: https://pebble.example.com", "media_ids": [] }
+      ]
+    }
+  },
+  "draft_title": "Pebble 1.4.0",
+  "share": true
+}

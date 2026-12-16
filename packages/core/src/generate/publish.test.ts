@@ -130,6 +130,39 @@ describe("publishTargets", () => {
     });
   });
 
+  it("records and shows only plain https links, and passes a target's notes on cleaned", async () => {
+    const linker = defineTargetPlugin({
+      id: "pebble-linker",
+      kind: "target",
+      version: "0.0.0",
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      settings: z.object({}),
+      async plan() {
+        return { summary: "", actions: [] };
+      },
+      async publish() {
+        return {
+          links: [
+            { label: "Review", url: "https://pebble.example.com/review/1" },
+            { label: "Plain", url: "http://pebble.example.com/review/2" },
+            { label: "Script", url: "javascript:alert(1)" },
+            { label: "Signed in", url: "https://user:pass@pebble.example.com/3" },
+            { label: "Broken", url: "https://pebble.example.com/a\nb" },
+          ],
+          ids: { x: "1" },
+          notes: ["No thread\u0007 for\nlinkedin: the single post was sent.", ""],
+        };
+      },
+    });
+    const outcomes = await publish([{ plugin: "pebble-linker" }], { targets: [linker] });
+    const review = [{ label: "Review", url: "https://pebble.example.com/review/1" }];
+    expect(outcomes[0]).toMatchObject({
+      links: review,
+      notes: ["No thread for linkedin: the single post was sent."],
+    });
+    expect((await readPublished()).targets["pebble-linker"].links).toEqual(review);
+  });
+
   it("runs a target the config does not list when its settings are passed in", async () => {
     const outcomes = await publish([], {
       plan: true,

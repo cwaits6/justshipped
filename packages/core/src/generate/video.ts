@@ -16,6 +16,7 @@ import type {
 import { z } from "zod";
 import { brand as coreBrand } from "../brand";
 import { linkOnBundlePath, safeJoin } from "../bundle";
+import { cardAltText, frameAltText } from "../outputs/alt-text";
 import type { VisualsRenderer } from "./visuals";
 
 export type ClipShape = "vertical" | "square";
@@ -379,6 +380,17 @@ export async function planClips(input: PlanClipsInput): Promise<PlannedClips> {
           continue;
         }
       }
+      // A card frame says what it says; a demo's caption frame says what it shows and where.
+      const alt = !config.outputs.images.alt_text
+        ? ""
+        : slot.kind === "demo"
+          ? frameAltText({
+              app: input.app,
+              title: slot.item?.title ?? "",
+              route: slot.item?.screenshot?.route,
+            })
+          : cardAltText(job.fields);
+      sidecar = { ...sidecar, alt };
       planned.frames.push({ path, sidecarPath, job });
       planned.sidecars[sidecarPath] = `${JSON.stringify(sidecar, null, 2)}\n`;
       frames.push({

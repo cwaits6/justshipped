@@ -6,7 +6,7 @@
 // reviewed.
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { ExitCode, readInsideBundle } from "@justshipped/core";
+import { cardAltText, ExitCode, readInsideBundle } from "@justshipped/core";
 import {
   IMAGE_CHOICE_FIELDS,
   type ImageChoice,
@@ -236,6 +236,12 @@ export async function imageCommand(
       choice = setImageWords(sidecar, words);
     }
 
+    // Alt text written by rules from the words follows the new words, as the studio's editor
+    // does; alt text a person wrote, or none (`alt_text: false`), is kept as it is.
+    const saved = sidecar.raw.alt;
+    if (typeof saved === "string" && saved !== "" && saved === cardAltText(sidecar.fields)) {
+      choice = { ...choice, alt: cardAltText(choice.fields) };
+    }
     const text = imageSidecarText(sidecar, choice);
     const before = new TextDecoder().decode(await readInsideBundle(dir, image.sidecarPath));
     const changed = text !== before;

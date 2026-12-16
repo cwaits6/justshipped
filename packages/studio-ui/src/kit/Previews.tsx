@@ -194,7 +194,7 @@ function SocialPreview({
           )}
           <img
             src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
-            alt={`Graphic for the ${name} post`}
+            alt={piece.alts?.[imageIndex] || `Graphic for the ${name} post`}
             loading="lazy"
             style={
               live
@@ -219,7 +219,47 @@ function SocialPreview({
           <b>{igName}</b> {text}
         </p>
       )}
+      {full && piece.threadPosts !== undefined && piece.threadPosts.length > 1 && (
+        // Every scheduler opens the thread with the single post, so the preview does too.
+        <ThreadPosts
+          posts={[text, ...piece.threadPosts.slice(1)]}
+          limit={piece.limit}
+          name={name}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * The thread version of a post: each post numbered, each held to the channel's limit. A
+ * scheduler that takes no thread sends the single post above instead.
+ */
+function ThreadPosts({
+  posts,
+  limit,
+  name,
+}: {
+  posts: string[];
+  limit: number | undefined;
+  name: string;
+}) {
+  return (
+    <section className="pv-thread" aria-label={`${name} thread, ${posts.length} posts`}>
+      <p className="muted small">
+        Also written as a thread of {posts.length} posts, sent as one draft where the scheduler
+        takes a thread.
+      </p>
+      <ol>
+        {posts.map((post, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: posts are identified by their position
+          <li key={index}>
+            <p className="pv-post-t">{post}</p>
+            {limit !== undefined && <LimitBar count={countCharacters(post)} limit={limit} />}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

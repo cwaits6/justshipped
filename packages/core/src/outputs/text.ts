@@ -30,3 +30,25 @@ export function truncateGraphemes(text: string, limit: number, ellipsis = "…")
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
+
+const CONTROL = /[\p{Cc}\p{Cf}]/gu;
+const JOINERS = new Set(["‌", "‍"]);
+
+function nonAscii(text: string, at: number): boolean {
+  return at >= 0 && at < text.length && text.charCodeAt(at) > 0x7f;
+}
+
+/**
+ * `text` with every control and format character (C0, DEL, C1, bidi overrides, zero-width
+ * marks) made a space: a screen reader would read them out or a service would refuse them.
+ * Line breaks stay when `lines` is set. A zero-width joiner or non-joiner between two non-ASCII
+ * characters stays too: it joins an emoji or shapes a word, and a credential is ASCII.
+ */
+export function withoutControls(text: string, lines = false): string {
+  return text.replace(CONTROL, (char: string, at: number) =>
+    (lines && char === "\n") ||
+    (JOINERS.has(char) && nonAscii(text, at - 1) && nonAscii(text, at + 1))
+      ? char
+      : " ",
+  );
+}

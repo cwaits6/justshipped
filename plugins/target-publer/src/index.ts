@@ -15,6 +15,13 @@ const PublerSettings = z.object({
   channels: z.record(z.string(), PathId).default({}),
   /** Bundle channel -> post id from an earlier run. */
   existing: z.record(z.string(), PathId).default({}),
+  /**
+   * The Publer page recorded as each draft's link. Publer's API answers a job id, not an
+   * address per post, so the app is the best link it offers.
+   */
+  app_url: HttpsUrl.default("https://app.publer.com").describe(
+    "The Publer page (https) recorded as each draft's link. Publer's API gives no address per post; the default is the Publer app.",
+  ),
 });
 
 const Id = z.union([z.string().min(1), z.number()]).transform(String);
@@ -111,6 +118,22 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
 
       const { posts } = await readSocialPosts(bundle.dir);
       const ids: Record<string, string> = {};
+      // Publer documents no thread and two different alt text fields, so neither is sent. A
+      // note is said only once a draft took the single post.
+      const notes: string[] = [];
+      const sent = (post: SocialPost) => {
+        if (post.thread !== undefined) {
+          notes.push(`Publer takes no thread: the single post for ${post.channel} was sent.`);
+        }
+      };
+      const made = () => ({
+        links: Object.keys(ids).map((channel) => ({
+          label: `Publer draft (${channel})`,
+          url: settings.app_url,
+        })),
+        ids,
+        ...(notes.length > 0 ? { notes } : {}),
+      });
       try {
         for (const post of posts) {
           const account = settings.channels[post.channel];
@@ -137,11 +160,14 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
               // Publer's update endpoint takes text only: a draft's images stay as they are.
               const res = await send("PUT", path, { post: { text: post.text } });
               if (!res.ok) throw failure("PUT", path, res);
+              sent(post);
               continue;
             }
             if (got.status !== 404 && got.status !== 422) throw failure("GET", path, got);
           }
           const id = await createDraft(ctx, send, sleep, post, account);
+          // The job finished, so the single post is in a draft whether or not its id is found.
+          sent(post);
           if (id === undefined) {
             ctx.logger.warn(
               `Publer: draft for ${post.channel} was created but its id could not be found; a later run will create another`,
@@ -156,11 +182,11 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
         if (Object.keys(ids).length === 0) throw error;
         throw new PartlyPublishedError(
           error instanceof Error ? error.message : String(error),
-          { links: [], ids },
+          made(),
           { cause: error },
         );
       }
-      return { links: [], ids };
+      return made();
     },
     listChannels,
   });

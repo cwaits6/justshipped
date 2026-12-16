@@ -175,6 +175,9 @@ export async function engagementCommand(
       continue;
     }
     lines.push(`${outcome.id}: ${outcome.posts.length} of ${outcome.asked} post(s) have numbers`);
+    if (outcome.covers !== undefined && outcome.covers.length > 0) {
+      lines.push(`  numbers for: ${outcome.covers.map(printable).join(", ")}`);
+    }
     if (outcome.partly !== undefined) {
       lines.push(`  ${printable(outcome.partly)}; the rest are read first next time`);
     }
