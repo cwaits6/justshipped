@@ -500,7 +500,7 @@ async function prepare(input: GenerateOptions) {
   );
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const dir = resolve(bundleDir, bundleFolderName(range.version));
-  const previous = options.fresh ? undefined : await existingBundle(dir);
+  const previous = options.fresh ? undefined : await existingBundle(dir, { warn: options.warn });
   if (options.retryFallbacks === true) {
     if (options.fresh || options.noAi) {
       throw new Error(

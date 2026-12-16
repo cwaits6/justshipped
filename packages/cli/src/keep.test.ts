@@ -411,7 +411,7 @@ describe("commands that read bundles find the kept ones with no flag", () => {
       })),
       id: "ai-sdk",
     };
-    const result = await run(["voice", "learn"], {
+    const result = await run(["voice", "learn", "--min-edits", "1"], {
       ...env,
       getEnv: (name) => (name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined),
       models: [model],

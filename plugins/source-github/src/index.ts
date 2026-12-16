@@ -119,7 +119,25 @@ function toChange(pull: PullRequest, commits: readonly Commit[]): CollectedChang
   };
   if (body !== "") change.body = body;
   if (pull.user?.login !== undefined) change.author = pull.user.login;
+  const role = authorRole(pull.author_association);
+  if (role !== undefined) change.authorRole = role;
   if (parsed.type !== undefined) change.type = parsed.type;
   if (parsed.scope !== undefined) change.scope = parsed.scope;
   return change;
+}
+
+const MAINTAINERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+const OUTSIDE = new Set(["CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"]);
+
+/**
+ * `maintainer` for an owner, a member of the owning organization or a collaborator, who can
+ * all write to the repository; `outside` for the rest. A value GitHub may add later is unknown.
+ */
+function authorRole(
+  association: string | null | undefined,
+): CollectedChange["authorRole"] | undefined {
+  if (association == null) return undefined;
+  if (MAINTAINERS.has(association)) return "maintainer";
+  if (OUTSIDE.has(association)) return "outside";
+  return undefined;
 }

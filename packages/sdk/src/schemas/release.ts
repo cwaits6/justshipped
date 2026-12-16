@@ -72,6 +72,13 @@ export const CollectedChange = z.object({
   labels: z.array(z.string()).default([]),
   paths: z.array(z.string()).default([]),
   author: z.string().optional(),
+  /**
+   * The author's standing in the repository, when the source's own payload says it (GitHub's
+   * `author_association` on a pull request): `maintainer` for an owner, member or collaborator,
+   * `outside` for anyone else. Unset when unknown. Read only to skip a credits line that would
+   * thank nobody but the maintainers.
+   */
+  authorRole: z.enum(["maintainer", "outside"]).optional(),
   /** Conventional commit type, if known (`feat`, `fix`, ...). */
   type: z.string().optional(),
   scope: z.string().optional(),

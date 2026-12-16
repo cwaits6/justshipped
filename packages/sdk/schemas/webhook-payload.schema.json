@@ -211,6 +211,13 @@
               "author": {
                 "type": "string"
               },
+              "authorRole": {
+                "type": "string",
+                "enum": [
+                  "maintainer",
+                  "outside"
+                ]
+              },
               "type": {
                 "type": "string"
               },

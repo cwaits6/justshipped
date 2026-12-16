@@ -246,6 +246,33 @@ Gitea and Forgejo name `tea release create --tag v1.2.0 --draft`, and GitLab `gl
 - A re-run finds the draft it made (its id is in `published.json`, else in the release list) and updates it; it never makes a second one. `--plan` says "create a draft Release (new)" and creates nothing.
 - GitLab has no draft releases, and creating a release there creates the tag when it is missing, so `gitlab-release` has no such setting.
 
+**`merge_layout`** says how `mode: merge` lays out a body that already holds a release tool's notes (release-please, semantic-release, GitHub's generated notes: the developer notes). Without a setting a reader gets the same release twice, once as commit-style bullets and once in prose. All three forges render `<details>`, so every value works on each:
+
+| Value | Body |
+| --- | --- |
+| `append` (default) | The developer notes, then ours. The layout before this setting |
+| `collapse` | The developer notes folded into a closed `<details>` block titled by `developer_notes_title` (default "Developer changelog"), then ours |
+| `public_first` | Ours, then the developer notes |
+
+```yaml
+targets:
+  - plugin: github-release
+    repo: example/pebble
+    merge_layout: collapse
+    developer_notes_title: Commits   # optional
+```
+
+- **Re-runs.** Only the block between the `justshipped` markers is ours. `collapse` writes its wrapper between `<!-- justshipped:developer:start -->` and `<!-- justshipped:developer:end -->`, and a re-run takes the notes back out of it, so the notes are never wrapped twice and switching to another layout lays them out again. `append` still replaces our block where it stands, so going back to `append` from `public_first` leaves ours first.
+- **The developer notes are data.** They are never read for meaning. In `collapse` the few things that could end the block early or swallow its end are made inert: a `<details>`, `</details>`, `<pre>`, `<script>`, `<style>` or `<textarea>` tag has its `<` written as `&lt;` (it looks the same), an unclosed `<!--`, `<?` or `<![CDATA[` is escaped the same way, and a code fence left open at the end is closed. `collapse` and `public_first` drop any `justshipped` marker text from the notes, so it cannot move our block on the next run. `replace` mode ignores the layout.
+
+**Credits.** The Release body thanks the authors of the release's changes (`outputs.credits.release_body`, on by default). When everyone it would thank is a known owner or maintainer of the repository, the line is left out: a one-person project is not thanked for its own release. [`outputs.credits.maintainers_only: always`](config.md#outputs) keeps it (each Release target's `credits_maintainers_only` setting; `ship` and `publish` pass the config's value to `github-release`; set it on a Gitea or GitLab entry itself). Only `github` changes say who is a maintainer, from the `author_association` of each pull request the source already reads (owner, organization member or collaborator); an author whose role is unknown, such as a commit's or a change from a Gitea or GitLab source, is thanked as before. Outside contributors are always thanked.
+
+**Replacing an asset.** A re-run replaces the zip and each image asset of the same name without taking down an address an earlier run handed on:
+
+- **GitHub** refuses a second asset of a name. With an earlier asset there, the new one is uploaded as `justshipped-upload-<name>` first; only after that upload succeeds is the earlier asset deleted and the new one renamed. A failed upload (for example HTTP 413) leaves the earlier asset and its address as they were. If the rename fails, the run says so, naming the temporary asset: the earlier asset is gone and its address answers 404 until the next run, which removes the temporary asset and uploads the file again. An asset with no earlier one of its name is uploaded under its name directly.
+- **Gitea and Forgejo** accept a second attachment of a name, so the new one is uploaded first and the earlier one deleted after. The address handed on is by tag and name, which answers throughout.
+- **GitLab** writes the same generic package file and updates the release link in place; a failed upload writes nothing, and the earlier file keeps answering.
+
 ### `github-release`
 
 | Setting | Default | What |
@@ -256,8 +283,11 @@ Gitea and Forgejo name `tea release create --tag v1.2.0 --draft`, and GitLab `gl
 | `tag` | `v<version>` | The release's tag. `ship` passes the real one |
 | `attach_zip` | `true` | Attach the bundle zip as a release asset |
 | `mode` | `merge` | `merge` keeps a release tool's notes; `replace` writes only ours |
+| `merge_layout` | `append` | How `merge` lays out the body: `append`, `collapse` or `public_first` (see above) |
+| `developer_notes_title` | `Developer changelog` | The title of the `collapse` layout's folded block |
+| `credits_maintainers_only` | [`outputs.credits.maintainers_only`](config.md#outputs) (`skip`) | `skip` leaves the credits line out when everyone it would thank is a known maintainer; `always` keeps it |
 | `create_draft_release` | `false` | When the tag has no release, create a **draft** one (see above). Never a published release, never a tag |
-| `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Upload the release's social, blog and newsletter images as assets, each under its own type, and hand their addresses to the targets after this one. A re-run deletes an asset of the same name before uploading it again |
+| `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Upload the release's social, blog and newsletter images as assets, each under its own type, and hand their addresses to the targets after this one. A re-run uploads the new asset under a temporary name, then deletes the earlier one and renames the new one (see above) |
 
 ```yaml
 targets:
@@ -273,7 +303,7 @@ targets:
 | `project` | (required) | Project path with its groups (`example/pebble`), or the numeric id |
 | `host` | `https://gitlab.com` | Where GitLab is served |
 | `token_env` | `GITLAB_TOKEN` | Env var holding a token that can write releases and packages |
-| `tag`, `attach_zip`, `mode` | as above | The zip is stored as a generic package and linked from the release |
+| `tag`, `attach_zip`, `mode`, `merge_layout`, `developer_notes_title`, `credits_maintainers_only` | as above | The zip is stored as a generic package and linked from the release |
 | `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Store each image as a file of the same generic package and link it from the release as an `image` link. A re-run writes the same file and updates the link in place. GitLab has no draft releases, so only the project's visibility and its package registry's access level decide whether the addresses are handed on |
 
 ```yaml
@@ -291,7 +321,7 @@ For Gitea and Forgejo.
 | `repo` | (required) | `owner/name` |
 | `host` | (required) | The instance, such as `https://codeberg.org` |
 | `token_env` | `GITEA_TOKEN` | Env var holding a token that can write releases |
-| `tag`, `attach_zip`, `mode`, `create_draft_release` | as above | |
+| `tag`, `attach_zip`, `mode`, `merge_layout`, `developer_notes_title`, `credits_maintainers_only`, `create_draft_release` | as above | |
 | `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Upload the images as attachments of the release. A re-run uploads the new attachment, then deletes the earlier one of the same name |
 
 ```yaml

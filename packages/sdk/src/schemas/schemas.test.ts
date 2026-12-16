@@ -15,7 +15,12 @@ describe("Config", () => {
     expect(config.rules.labels.embargo).toBe("release:embargo");
     expect(config.rules.security.line).toBe("Security improvements.");
     expect(config.outputs.languages).toEqual(["en"]);
-    expect(config.outputs.credits).toEqual({ release_body: true, changelog: false, social: false });
+    expect(config.outputs.credits).toEqual({
+      release_body: true,
+      changelog: false,
+      social: false,
+      maintainers_only: "skip",
+    });
     expect(config.release.untagged.marker_ref).toBe("justshipped/{app}/last");
     expect(config.model.send_diffs).toBe(false);
     expect(config.model.dry_run).toBe("estimate");

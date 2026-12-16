@@ -65,6 +65,7 @@ How the text should sound. Only used when a model writes.
 | `voice.glossary` | map of string to list of string | `{}` | |
 | `voice.examples` | list of string | `[]` | |
 | `voice.profile` | string | | not empty |
+| `voice.learn_min_edits` | integer | `5` | 1 to 1000 |
 | `voice.languages` | map of string to object | | |
 <!-- generated:voice:end -->
 
@@ -83,9 +84,12 @@ The voice profile is a short Markdown file of notes on how you write: tone, word
 justshipped voice learn                  # print a proposed profile, save nothing
 justshipped voice learn --write          # save it to the profile's path
 justshipped voice learn --since 1.4.0    # learn only from bundles made since 1.4.0
+justshipped voice learn --min-edits 3    # learn from as few as 3 edits, this run only
 ```
 
 `voice learn` reads every bundle of this app under `bundle_dir`, takes each edit you made to a Markdown or text file together with the text the tool wrote before it, and sends them to the configured write model in one call, counted against `model.max_tokens`. It prints the proposal, and saves it only with `--write`; the studio's Settings → Voice does the same with **Learn from my edits** and saves only when you choose **Save**. With `--no-ai`, or with no model set up, it says so and does nothing. A rewrite the studio's model made for you is not learned from, and neither is an edit that repeats a security or embargoed change's title or link, or holds anything shaped like a credential.
+
+A rule drawn from one or two edits is a guess, so `voice learn` needs `voice.learn_min_edits` edits (default 5; `--min-edits <n>` for one run). Below that it says there are too few edits to learn from yet and how many it has, sends nothing to the model and saves nothing; the studio shows the same as a warning. The count is of the edits it could send, before the size cap; withheld edits do not count. A word or phrase to avoid that is the app's name (`app.name`) or appears, as whole words in any case, in the title of an item of the bundles it read (a person's rename included) is dropped from the proposal, since it is likely the name of one of the app's features; the summary says how many were dropped. The titles are only compared with the reply: they are not sent to the model.
 
 An edit's "before" text is kept in `release.json` beside the edit (`overrides[].generated`). An edit saved in the studio records the text it replaced at once. An edit made in any other editor (or kept from an older version of Just Shipped) records it the next time `generate` runs, as what the tool writes for that file in that run; until then it is skipped.
 
@@ -469,6 +473,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.credits.release_body` | boolean | `true` | |
 | `outputs.credits.changelog` | boolean | `false` | |
 | `outputs.credits.social` | boolean | `false` | |
+| `outputs.credits.maintainers_only` | string | `"skip"` | `skip`, `always` |
 | `outputs.screenshots` | object | | plus the plugin's own settings |
 | `outputs.screenshots.plugin` | string | | required; not empty |
 | `outputs.screenshots.id` | string | | not empty |
@@ -529,6 +534,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
   - `keep.pr.branch` (default `justshipped-bundles/{version}`) and `keep.pr.base` (default: the repository's default branch) name the pull request's branches. `keep.pr.host` (`github`, `gitlab`, `gitea`), `keep.pr.repo`, `keep.pr.api_url` (https) and `keep.pr.token_env` (the **name** of the variable holding the token) default to the forge the run is on and its usual token variable.
 - `site.from_releases` builds the changelog site from the bundle zips on your forge's Releases as well as the bundles on disk, for a repository that keeps none (the same as `justshipped site --from-releases`). Off by default: the site then fetches nothing. `site.releases_limit` is how many of the newest Releases are looked at (default 100). See [Changelog site](site.md#where-the-bundles-come-from).
 - `credits` says where contributors are thanked.
+  - `credits.maintainers_only`: `skip` (the default) leaves the Release body's credits line out when everyone it would thank is a known owner or maintainer of the repository; `always` keeps it. Only the `github` source says who is a maintainer; an author whose role is unknown is thanked either way. See [Forge releases](targets.md#forge-releases).
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
 - `docs` (off by default) drafts edits to the pages of your own docs that the release affects, as one draft pull request: `paths` is the docs folder (Markdown and MDX, default `docs`), `target` the id of the `pull-request` target that opens it (required when on), `max_pages` the most pages edited in one run. Needs a model. See [Docs updates](outputs.md#docs-updates).
@@ -725,3 +731,23 @@ cli:
 - `log.prompts: true` records the full text of each prompt in the log file, as `--log-prompts` does for one run. Off, the log has each prompt's size and stage. Prompts hold your commit messages, pull request text and tickets.
 
 Every line shown or logged is redacted first, prompts included. Redaction removes the values of the secret variables the config names, the provider keys and strings shaped like a credential. Other sensitive text in a commit message, pull request or ticket is not removed, so treat a log made with `log.prompts` as sensitive. See [Logs and verbose output](security.md#logs-and-verbose-output).
+
+## `roundup`
+
+How `justshipped roundup` picks the releases of a month, a quarter or a date range. See [Roundups](outputs.md#roundups).
+
+<!-- generated:roundup:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `roundup` | object | | |
+| `roundup.place_by` | string | `"release"` | `release`, `bundle` |
+<!-- generated:roundup:end -->
+
+```yaml
+roundup:
+  place_by: release   # or bundle
+```
+
+- `place_by: release` (the default) places each release by the date it was released: the date of its tag in the local repository (the tagger date of an annotated tag, the commit date of a lightweight one), looked up by the tag its range ends at, then by its version with or without a `v`; else the publish date a `github-release`, `gitlab-release` or `gitea-release` target recorded in its `published.json`; else, as a fallback, when its bundle was made (`generatedAt`). The roundup's report names the releases placed by that fallback ("Placed by when its bundle was made"), and `--json` lists them in `placedByBundleDate`. A CI checkout without tags (`fetch-depth: 1`) has no tag dates: fetch them (`fetch-depth: 0`) for a roundup in CI.
+- `place_by: bundle` places every release by when its bundle was made, as before this setting. Bundles for older releases generated on one day then all land in that day's month.
+- `roundup --place-by release|bundle` chooses for one run.

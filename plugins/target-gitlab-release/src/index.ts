@@ -7,7 +7,12 @@ import {
   publicImagePaths,
   readReleaseImages,
 } from "@justshipped/core/public-images";
-import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
+import {
+  DEFAULT_DEVELOPER_NOTES_TITLE,
+  MERGE_LAYOUTS,
+  mergeReleaseBody,
+  renderReleaseBody,
+} from "@justshipped/core/release-body";
 import {
   type Ctx,
   defineTargetPlugin,
@@ -69,6 +74,24 @@ const GitLabReleaseSettings = z.object({
   credits: z.boolean().default(true),
   /** `rules.internal_authors`, passed by the caller. */
   internal_authors: z.array(z.string()).default([]),
+  merge_layout: z
+    .enum(MERGE_LAYOUTS)
+    .default("append")
+    .describe(
+      "How merge mode lays out a body that holds a release tool's notes: append (default) puts ours after them, collapse folds them into a closed <details> block above ours, public_first puts ours first and them after.",
+    ),
+  developer_notes_title: z
+    .string()
+    .min(1)
+    .max(200)
+    .default(DEFAULT_DEVELOPER_NOTES_TITLE)
+    .describe("The title of the collapsed block of the collapse merge layout."),
+  credits_maintainers_only: z
+    .enum(["skip", "always"])
+    .default("skip")
+    .describe(
+      "outputs.credits.maintainers_only: skip leaves the credits line out when everyone it would thank is a known owner or maintainer.",
+    ),
   image_assets: z
     .boolean()
     .default(false)
@@ -128,7 +151,11 @@ export const gitlabReleaseTarget = defineTargetPlugin({
     const ours = renderReleaseBody(
       bundle,
       { [path]: await readChangelog(handle.dir, path) },
-      { credits: settings.credits, internalAuthors: settings.internal_authors },
+      {
+        credits: settings.credits,
+        internalAuthors: settings.internal_authors,
+        maintainersOnly: settings.credits_maintainers_only,
+      },
     );
     // Built before any write, so a bundle that can't be zipped changes nothing.
     const zip = settings.attach_zip ? await zipBundle(handle.dir) : undefined;
@@ -142,7 +169,10 @@ export const gitlabReleaseTarget = defineTargetPlugin({
       ctx,
       client,
       tag,
-      mergeReleaseBody(release.description, ours, settings.mode),
+      mergeReleaseBody(release.description, ours, settings.mode, {
+        layout: settings.merge_layout,
+        developerNotesTitle: settings.developer_notes_title,
+      }),
     );
     const ids: Record<string, string> = { release: tag };
     // Read once, after the first upload: a refused upload then changes no link.

@@ -10,7 +10,7 @@ import { GLOBAL_OPTIONS_HELP, type GlobalFlags, takeGlobalFlags } from "./diagno
 import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
-import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
+import { type CommandResult, type GenerateEnv, generateCommand, printable } from "./generate";
 import { initCommand } from "./init";
 import { itemCommand } from "./item";
 import { keepCommand } from "./keep";
@@ -53,10 +53,15 @@ const COMMANDS = [
   ["keep [bundle]", "Keep a bundle on a branch or in a pull request, for later"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["channels <target>", "List the channels a scheduler's key can see"],
-  ["voice learn", "Propose a voice profile from your edits"],
+  ["voice <command>", "Learn how the app's notes are written"],
   ["plugins", "List plugins and check their settings"],
   ["doctor", "Check git, config, keys, and browser"],
 ] as const;
+
+/** Subcommands listed under their command, as `justshipped voice learn` is typed. */
+const SUBCOMMANDS: Partial<Record<string, readonly (readonly [string, string])[]>> = {
+  "voice <command>": [["learn", "Propose a voice profile from your edits"]],
+};
 
 const BUILT: Partial<
   Record<string, (args: readonly string[], env: GenerateEnv) => Promise<CommandResult>>
@@ -88,7 +93,10 @@ const BUILT: Partial<
 
 function help(env: ColorEnv): string {
   const width = Math.max(...COMMANDS.map(([name]) => name.length));
-  const lines = COMMANDS.map(([name, desc]) => `  ${name.padEnd(width)}  ${desc}`);
+  const lines = COMMANDS.flatMap(([name, desc]) => [
+    `  ${name.padEnd(width)}  ${desc}`,
+    ...(SUBCOMMANDS[name] ?? []).map(([sub, text]) => `    ${sub.padEnd(width - 2)}  ${text}`),
+  ]);
   return [
     `${style(env).prompt} justshipped ${pkg.version}`,
     "",
@@ -148,6 +156,17 @@ export async function run(argv: readonly string[], env: RunEnv = {}): Promise<Ru
   return {
     code: ExitCode.Unexpected,
     stdout: "",
-    stderr: `Unknown command: ${first}\nRun "justshipped --help" to see commands.\n`,
+    stderr: `Unknown command: ${printable(first)}\n${spacedHint(first)}Run "justshipped --help" to see commands.\n`,
   };
+}
+
+/**
+ * A known command and its subcommand passed as one quoted argument ("voice learn") is a
+ * shell quoting slip: name the form with the words apart.
+ */
+function spacedHint(first: string): string {
+  const words = first.trim().split(/\s+/);
+  const [head] = words;
+  if (words.length < 2 || head === undefined || !Object.hasOwn(BUILT, head)) return "";
+  return `Type the words apart: justshipped ${printable(words.join(" "))}\n`;
 }

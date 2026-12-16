@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import {
   type Change,
   Config,
@@ -18,11 +20,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { writeBundle } from "../bundle";
 import { fakeModel } from "../testing/fake-model";
+import { isolatedGitEnv } from "../testing/fixture-repo";
 import { readRoundup } from "./manifest";
 import { RoundupError, roundupPeriod } from "./period";
 import { renderRoundup } from "./render";
 import { type RoundupOptions, roundup } from "./roundup";
 
+const exec = promisify(execFile);
 const SECURITY_TITLE = "fix(auth): stop leaking the sync token in logs";
 const EMBARGO_TITLE = "feat: Pebble for the wrist, under wraps";
 const LATE_EMBARGO_TITLE = "feat: streak freeze for vacations";
@@ -739,5 +743,144 @@ describe("roundup", () => {
         }),
       ).rejects.toThrow("roundup.json");
     });
+  });
+});
+
+describe("roundup placing by release date", () => {
+  let cwd: string;
+  let bundleDir: string;
+  let gitEnv: NodeJS.ProcessEnv;
+  const SAME_DAY = "2026-12-01T10:00:00.000Z";
+
+  async function git(args: string[], date?: string): Promise<void> {
+    await exec("git", args, {
+      cwd,
+      env: {
+        ...gitEnv,
+        ...(date === undefined ? {} : { GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date }),
+      },
+    });
+  }
+
+  async function config(extra: Record<string, unknown> = {}): Promise<void> {
+    await writeFile(
+      join(cwd, "justshipped.config.json"),
+      JSON.stringify({ app: { name: "Pebble", site: "https://pebble.example.com" }, ...extra }),
+    );
+  }
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "justshipped-roundup-dates-"));
+    bundleDir = join(cwd, "releases");
+    gitEnv = await isolatedGitEnv(join(cwd, ".home"));
+    await config();
+    await git(["init", "--quiet", "--template=", "--initial-branch=main"]);
+    await git(["config", "user.name", "Pebble Maintainer"]);
+    await git(["config", "user.email", "maintainer@pebble.example.com"]);
+    await git(["config", "commit.gpgsign", "false"]);
+    await git(["config", "tag.gpgsign", "false"]);
+    await git(["commit", "--quiet", "--allow-empty", "-m", "feat: habits"], "2026-09-14T12:00:00Z");
+    // An annotated tag: its tagger date places the release.
+    await git(["tag", "-a", "-m", "1.0.0", "v1.0.0"], "2026-09-15T12:00:00Z");
+    await git(
+      ["commit", "--quiet", "--allow-empty", "-m", "feat: streaks"],
+      "2026-10-20T12:00:00Z",
+    );
+    // A lightweight tag: its commit's date places the release.
+    await git(["tag", "v1.1.0"]);
+    // Both bundles were made on the same day, long after their tags.
+    for (const [version, title] of [
+      ["1.0.0", "Habit lists"],
+      ["1.1.0", "Streak counts"],
+      ["1.2.0", "Habit colors"],
+      ["1.3.0", "Weekly goals"],
+    ] as const) {
+      await writeRelease(bundleDir, {
+        version,
+        generatedAt: SAME_DAY,
+        changes: [change(`c:${version}`, `feat: ${title}`)],
+        items: [item("i1", title, 4, [`c:${version}`])],
+      });
+    }
+    // No tag for 1.2.0, but its GitHub Release recorded when it was published.
+    await writeFile(
+      join(bundleDir, "1.2.0", "published.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        targets: {
+          "github-release": { publishedAt: "2026-11-05T08:00:00.000Z", links: [], ids: {} },
+        },
+      }),
+    );
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  const run = (month: string, extra: Partial<RoundupOptions> = {}) =>
+    roundup({
+      cwd,
+      month,
+      models: { plugins: [], defaults: {} },
+      noAi: true,
+      now: () => new Date("2026-12-05T09:00:00.000Z"),
+      generatorVersion: "0.0.0-test",
+      dryRun: true,
+      fresh: false,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: () => undefined,
+      warn: () => {},
+      ...extra,
+    });
+  const versions = (result: Awaited<ReturnType<typeof run>>) =>
+    result.roundup.sources.map((source) => source.version);
+
+  it("places each release by its tag's date, not when its bundle was made", async () => {
+    expect(versions(await run("2026-09"))).toEqual(["1.0.0"]);
+    expect(versions(await run("2026-10"))).toEqual(["1.1.0"]);
+    const november = await run("2026-11");
+    expect(versions(november)).toEqual(["1.2.0"]);
+    expect(november.placedByBundleDate).toEqual([]);
+  });
+
+  it("falls back to when the bundle was made, and names the release placed that way", async () => {
+    const december = await run("2026-12");
+    expect(versions(december)).toEqual(["1.3.0"]);
+    expect(december.placedByBundleDate).toEqual(["1.3.0"]);
+  });
+
+  it("finds the publish date of a Release target the config gives its own id", async () => {
+    await config({ targets: [{ plugin: "github-release", id: "pebble-forge" }] });
+    await writeFile(
+      join(bundleDir, "1.3.0", "published.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        targets: {
+          "pebble-forge": { publishedAt: "2026-10-28T08:00:00.000Z", links: [], ids: {} },
+        },
+      }),
+    );
+    const october = await run("2026-10");
+    expect(versions(october)).toEqual(["1.1.0", "1.3.0"]);
+    expect(october.placedByBundleDate).toEqual([]);
+    // A record under the plugin's own name, from before the id was given, is still read.
+    expect(versions(await run("2026-11"))).toEqual(["1.2.0"]);
+  });
+
+  it("places every release by its bundle's date with place_by: bundle, or --place-by", async () => {
+    const byOption = await run("2026-12", { placeBy: "bundle" });
+    expect(versions(byOption)).toEqual(["1.0.0", "1.1.0", "1.2.0", "1.3.0"]);
+    expect(byOption.placedByBundleDate).toEqual([]);
+    await config({ roundup: { place_by: "bundle" } });
+    expect(versions(await run("2026-12"))).toEqual(["1.0.0", "1.1.0", "1.2.0", "1.3.0"]);
+    // The option wins over the config for one run.
+    expect(versions(await run("2026-09", { placeBy: "release" }))).toEqual(["1.0.0"]);
+  });
+
+  it("places by the bundle's date outside a repository, without failing", async () => {
+    await rm(join(cwd, ".git"), { recursive: true, force: true });
+    const december = await run("2026-12");
+    expect(versions(december)).toEqual(["1.0.0", "1.1.0", "1.3.0"]);
+    expect(december.placedByBundleDate).toEqual(["1.0.0", "1.1.0", "1.3.0"]);
   });
 });

@@ -122,6 +122,13 @@
           "type": "string",
           "minLength": 1
         },
+        "learn_min_edits": {
+          "default": 5,
+          "description": "The fewest edits voice learn needs before it proposes a profile (default 5). Below it the command says there are too few edits to learn from yet, and calls no model.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
         "languages": {
           "type": "object",
           "propertyNames": {
@@ -950,6 +957,15 @@
             "social": {
               "default": false,
               "type": "boolean"
+            },
+            "maintainers_only": {
+              "default": "skip",
+              "description": "The Release body's credits line when everyone it would thank is a known owner or maintainer of the repository: skip (default) leaves it out, always keeps it. An author whose role the source does not say is thanked either way.",
+              "type": "string",
+              "enum": [
+                "skip",
+                "always"
+              ]
             }
           }
         },
@@ -1488,6 +1504,21 @@
               "type": "boolean"
             }
           }
+        }
+      }
+    },
+    "roundup": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "place_by": {
+          "default": "release",
+          "description": "What places a release in a roundup's period: release (default: its tag's date, else its Release's publish date, else when its bundle was made, which the roundup names) or bundle (when its bundle was made, always).",
+          "type": "string",
+          "enum": [
+            "release",
+            "bundle"
+          ]
         }
       }
     }

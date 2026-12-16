@@ -9,6 +9,8 @@ const PullRequest = z.object({
   html_url: z.url(),
   merged_at: z.string().nullable(),
   user: z.object({ login: z.string() }).nullish(),
+  /** The author's standing in the repository, such as `OWNER` or `CONTRIBUTOR`. */
+  author_association: z.string().nullish(),
   labels: z.array(z.object({ name: z.string() })).default([]),
 });
 export type PullRequest = z.infer<typeof PullRequest>;

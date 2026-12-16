@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ExitCode } from "@justshipped/core";
 import type { FixtureRepo } from "@justshipped/core/testing";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pkg from "../package.json" with { type: "json" };
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
 import { type PluginRow, pluginsCommand } from "./plugins";
 import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS } from "./registry";
@@ -62,7 +63,9 @@ describe("plugins", () => {
     expect(list.map((row) => `${row.kind} ${row.id}`).sort()).toEqual(
       expected.map((plugin) => `${plugin.kind} ${plugin.id}`).sort(),
     );
-    for (const row of list) expect(row.version).toMatch(/^\d+\.\d+\.\d+/);
+    // Every first-party plugin is bundled into the CLI and shows the CLI's version.
+    for (const row of list) expect(row.version).toBe(pkg.version);
+    expect(pkg.version).not.toBe("0.0.0");
     expect(list.filter((row) => row.configured).map((row) => row.id)).toEqual(["git", "satori"]);
     expect(list.find((row) => row.id === "git")).toMatchObject({
       where: "sources[0]",
@@ -156,6 +159,42 @@ describe("plugins", () => {
       expect(targets.find((row) => row.id === "github-release")?.settings?.valid).toBe(true);
       const gitlab = targets.find((row) => row.id === "gitlab-release");
       expect(gitlab?.settings?.issues.join("\n")).toContain("targets[1].project");
+    } finally {
+      await made.cleanup();
+    }
+  });
+
+  it("shows the installed version of a plugin installed separately, never loading it", async () => {
+    const made = await pebbleRepo();
+    try {
+      const root = join(made.dir, "node_modules", "justshipped-plugin-pebble");
+      await mkdir(root, { recursive: true });
+      await writeFile(
+        join(root, "package.json"),
+        JSON.stringify({ name: "justshipped-plugin-pebble", version: "1.4.0", main: "index.js" }),
+      );
+      // Loading this file would throw: the version comes from the manifest alone.
+      await writeFile(join(root, "index.js"), "throw new Error('loaded');\n");
+      const odd = join(made.dir, "node_modules", "justshipped-plugin-odd");
+      await mkdir(odd, { recursive: true });
+      await writeFile(join(odd, "package.json"), JSON.stringify({ version: "1.0\n\u001b[31m" }));
+      await writeFile(
+        join(made.dir, "justshipped.config.yaml"),
+        [
+          "sources:",
+          "  - plugin: git",
+          "  - plugin: justshipped-plugin-pebble",
+          "  - plugin: justshipped-plugin-missing",
+          "  - plugin: justshipped-plugin-odd",
+          "",
+        ].join("\n"),
+      );
+      const list = await rows(made.dir);
+      const by = (id: string) => list.find((row) => row.id === id);
+      expect(by("justshipped-plugin-pebble")?.version).toBe("1.4.0");
+      expect(by("justshipped-plugin-missing")?.version).toBe("-");
+      expect(by("justshipped-plugin-odd")?.version).toBe("-");
+      expect(by("git")?.version).toBe(pkg.version);
     } finally {
       await made.cleanup();
     }

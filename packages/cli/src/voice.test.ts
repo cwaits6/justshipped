@@ -16,6 +16,8 @@ import { type RunEnv, run } from "./run";
 const NOW = new Date("2026-05-04T12:00:00.000Z");
 const KEY = (name: string) => (name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined);
 const PROFILE_FILE = "justshipped.voice.md";
+// One edit is all this fixture has: the floor is lowered to it.
+const CONFIG = "app:\n  name: Pebble\nvoice:\n  learn_min_edits: 1\n";
 
 const REPLY = {
   tone: ["Warm and plain."],
@@ -52,7 +54,7 @@ let edited: string;
 // Builds a git repo and runs generate twice: seconds on a loaded machine.
 beforeAll(async () => {
   repo = await buildFixtureRepo("squash-merge");
-  await writeFile(join(repo.dir, "justshipped.config.yaml"), "app:\n  name: Pebble\n");
+  await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
   expect((await cli(repo.dir, ["generate", "--no-ai"])).code).toBe(0);
   const [version] = await readdir(join(repo.dir, "releases"));
   changelog = join(repo.dir, "releases", version ?? "", "changelog.md");
@@ -211,7 +213,7 @@ describe("the voice profile in generate", () => {
       expect(result.code).toBe(0);
       expect(result.stderr).toContain("must be relative and inside the repo");
     } finally {
-      await writeFile(join(repo.dir, "justshipped.config.yaml"), "app:\n  name: Pebble\n");
+      await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
     }
   });
 });
