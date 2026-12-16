@@ -486,6 +486,19 @@ describe("typefully alt text, threads and share links", () => {
     expectDraftsOnly(api.requests);
   });
 
+  it("leads the thread with the single post as it is, when only the single post was edited", async () => {
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.4.0: edited by hand.\n");
+    const api = server();
+    await target.publish(context(api.fetch).ctx, { dir }, settings());
+    const body = api.requests[4]?.body as { platforms: { x: { posts: { text: string }[] } } };
+    expect(body.platforms.x.posts.map((post) => post.text)).toEqual([
+      "Pebble 1.4.0: edited by hand.",
+      THREAD[1],
+      THREAD[2],
+    ]);
+    expectDraftsOnly(api.requests);
+  });
+
   it("says a single post was sent only once its draft was made", async () => {
     let drafts = 0;
     const api = server((route) =>

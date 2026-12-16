@@ -480,6 +480,21 @@ describe("mixpost alt text, threads and app link", () => {
     ]);
   });
 
+  it("leads the thread with the single post as it is, when only the single post was edited", async () => {
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.4.0: edited by hand.\n");
+    const api = server();
+    await mixpostTarget.publish(context(api.fetch).ctx, { dir }, settings());
+    expectDraftsOnly(api.requests);
+    const body = api.requests[1]?.body as {
+      versions: { content: { body: string }[] }[];
+    };
+    expect(body.versions[0]?.content.map((block) => block.body)).toEqual([
+      "Pebble 1.4.0: edited by hand.",
+      THREAD[1],
+      THREAD[2],
+    ]);
+  });
+
   it.each([
     [undefined, []],
     [

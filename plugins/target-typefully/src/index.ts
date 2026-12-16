@@ -156,7 +156,12 @@ export function createTypefullyTarget(options: { sleep?: Sleep } = {}) {
           const mediaIds: string[] = [];
           for (const image of post.images) mediaIds.push(await upload(ctx, send, sleep, image));
           const single = post.thread !== undefined && !THREAD_PLATFORMS.has(platform);
-          const texts = post.thread !== undefined && !single ? post.thread : [post.text];
+          // The single post leads the thread: it is the piece a person edits and approves, and the
+          // thread's opening post is written from it, so an edit made only there still reaches the draft.
+          const texts =
+            post.thread !== undefined && !single
+              ? [post.text, ...post.thread.slice(1)]
+              : [post.text];
           const body = draftBody(
             platform,
             texts,

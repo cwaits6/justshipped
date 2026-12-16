@@ -397,6 +397,46 @@ interface Api {
 const MISSING = Symbol("missing");
 /** Loops answers 400 for the metrics of a campaign that has not been sent. */
 const NOT_SENT = Symbol("not sent");
+/**
+ * The words of Loops' answer for a campaign not sent yet, as recorded in
+ * `__fixtures__/error-metrics-not-sent.json` ("Campaign has not been sent."). Any other 400 is a
+ * refused request and fails the read.
+ */
+const NOT_SENT_WORDS = "has not been sent";
+/** The most of a 400 body read to look for those words; the rest is never read. */
+const NOT_SENT_READ_MAX = 1024;
+
+/**
+ * Whether a 400 answer is Loops saying the campaign has not been sent. Only the first bytes of
+ * the body are read, and the body is only compared, never kept or shown.
+ */
+async function saysNotSent(response: Response): Promise<boolean> {
+  const reader = response.body?.getReader();
+  if (reader === undefined) return false;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < NOT_SENT_READ_MAX) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+    }
+  } catch {
+    return false;
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+  const bytes = new Uint8Array(Math.min(size, NOT_SENT_READ_MAX));
+  let offset = 0;
+  for (const chunk of chunks) {
+    const part = chunk.subarray(0, bytes.length - offset);
+    bytes.set(part, offset);
+    offset += part.length;
+    if (offset === bytes.length) break;
+  }
+  return new TextDecoder().decode(bytes).toLowerCase().includes(NOT_SENT_WORDS);
+}
 
 const HINTS: Record<number, string> = {
   400: ": Loops refused the request; check mailing_list_id and that a sending domain is set up",
@@ -437,7 +477,7 @@ async function call(
     throw new Error(`Loops ${method} ${url.pathname} could not be sent`);
   }
   if (options.missing && response.status === 404) return MISSING;
-  if (options.notSent && response.status === 400) return NOT_SENT;
+  if (options.notSent && response.status === 400 && (await saysNotSent(response))) return NOT_SENT;
   if (!response.ok) {
     throw new Error(
       `Loops ${method} ${url.pathname} answered ${response.status}${HINTS[response.status] ?? ""}`,

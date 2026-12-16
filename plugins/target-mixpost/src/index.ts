@@ -128,7 +128,10 @@ export const mixpostTarget = defineTargetPlugin({
         const media: number[] = [];
         for (const image of post.images) media.push(await upload(send, image));
         const single = post.thread !== undefined && !THREAD_CHANNELS.has(post.channel);
-        const texts = post.thread !== undefined && !single ? post.thread : [post.text];
+        // The single post leads the thread: it is the piece a person edits and approves, and the
+        // thread's opening post is written from it, so an edit made only there still reaches the draft.
+        const texts =
+          post.thread !== undefined && !single ? [post.text, ...post.thread.slice(1)] : [post.text];
         const body = draftBody(Number(account), texts, media);
         // Said only once a draft took the single post.
         const sent = () => {

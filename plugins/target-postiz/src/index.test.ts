@@ -575,6 +575,24 @@ describe("postiz alt text, threads and app link", () => {
     expect(result.links).toEqual([]);
   });
 
+  it("leads the thread with the single post as it is, when only the single post was edited", async () => {
+    await writeThreads();
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.2.0: edited by hand.\n");
+    const { ctx, requests, target } = harness(answering);
+    await target.publish(ctx, { dir }, target.settings.parse({ channels: threadChannels }));
+    assertDraftOnly(requests);
+    const posts = drafts(requests)[0]?.posts as {
+      integration: { id: string };
+      value: { content: string }[];
+    }[];
+    const x = posts.find((post) => post.integration.id === channels.x);
+    expect(x?.value.map((value) => value.content)).toEqual([
+      "Pebble 1.2.0: edited by hand.",
+      THREAD[1],
+      THREAD[2],
+    ]);
+  });
+
   it("records the app link for each draft only when app_url is set", async () => {
     await writePebble();
     const { ctx, target } = harness();

@@ -84,6 +84,26 @@ describe("loops metrics", () => {
     expect(requests.map((request) => request.url)).toEqual([`${LOOPS_API}${path(DRAFT)}`]);
   });
 
+  it.each([
+    ["a refusal with other words", { success: false, message: "Invalid campaign id." }],
+    ["a refusal with no message", { success: false }],
+    [
+      "the words past the first kilobyte",
+      { pad: "x".repeat(2048), message: "Campaign has not been sent." },
+    ],
+  ])("fails the read on a 400 that is %s, naming only the status", async (_name, body) => {
+    const { ctx } = run({ [path(SENT)]: { status: 400, body } });
+    const error = await target
+      .metrics?.(ctx, { posts: [{ channel: "campaign", postId: SENT }] }, settings)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    expect(message.startsWith(`Loops GET ${path(SENT)} answered 400`)).toBe(true);
+    expect(message).not.toContain("Invalid campaign id");
+    expect(message).not.toContain("has not been sent");
+    expect(message).not.toContain(KEY);
+  });
+
   it("warns once and reads nothing with no key", async () => {
     const { ctx, requests, lines } = run({}, "");
     const read = await target.metrics?.(

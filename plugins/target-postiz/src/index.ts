@@ -296,7 +296,9 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           });
           let texts = [post.text];
           if (post.thread !== undefined) {
-            if (THREAD_NETWORKS.has(network)) texts = post.thread;
+            // The single post leads the thread: it is the piece a person edits and approves, and
+            // the thread's opening post is written from it, so an edit made only there still counts.
+            if (THREAD_NETWORKS.has(network)) texts = [post.text, ...post.thread.slice(1)];
             else
               pending.push(`Postiz takes no thread for ${post.channel}: the single post was sent.`);
           }
