@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Start releases right in the studio",
-    "summary": "A new New release button shows the cost first. The CLI can now manage changes and images too.",
+    "title": "Just Shipped 0.4.0: a launch kit from your release",
+    "summary": "Build a read-only page with every piece, its images, the readiness findings and the launch checklist.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Launch kit page from a release bundle",
+    "item2": "Alt text, threads, draft links and more engagement data",
+    "item3": "Start releases and add targets in the studio",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,28 +17,28 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
-      "fields": {
-        "title": "Start releases right in the studio",
-        "summary": "A new New release button shows the cost first. The CLI can now manage changes and images too.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:256"
-    },
-    {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0: alt text and threads",
-        "summary": "Images get alt text automatically, and social posts can go out as threads of 2 to 10 posts.",
+        "title": "Just Shipped 0.4.0: a launch kit from your release",
+        "summary": "Build a read-only page with every piece, its images, the readiness findings and the launch checklist.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Alt text, threads, draft links and engagement",
-        "item2": "Start releases in the studio, manage changes from the CLI",
-        "item3": "Preview works out the next version",
-        "variant": "list",
+        "item1": "Launch kit page from a release bundle",
+        "item2": "Alt text, threads, draft links and more engagement data",
+        "item3": "Start releases and add targets in the studio",
+        "variant": "spotlight",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:259"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Alt text, threads and draft links",
+        "summary": "Images get alt text, social channels can send threads, and Loops can now report engagement.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "panel",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:257"
@@ -43,15 +46,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "New targets for docs changelogs and fastlane",
-        "summary": "Both write straight into your working folder, with no network call.",
+        "title": "Start releases right in the studio",
+        "summary": "Add a source or target from Settings, with matching image and change commands in the CLI.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "quiet"
+        "variant": "poster",
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:255"
+      "itemId": "item:pr:github:256"
     }
-  ],
-  "alt": "Just Shipped 0.4.0: Start releases right in the studio. A new New release button shows the cost first. The CLI can now manage changes and images too."
+  ]
 }
