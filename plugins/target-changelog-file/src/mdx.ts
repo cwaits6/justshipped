@@ -29,9 +29,9 @@ function escapeLine(line: string): string {
 
 const REFERENCES: Readonly<Record<string, string>> = { "{": "&#123;", "}": "&#125;", "<": "&lt;" };
 
-const OPEN = /^(`{3,}|~{3,})(.*)$/;
+const OPEN = /^(`{3,}|~{3,})(.*?)\r?$/;
 /** A line that could close a fence: up to three spaces, a run of backticks or tildes, then blanks. */
-const CLOSE = /^ {0,3}(`+|~+)[ \t]*$/;
+const CLOSE = /^ {0,3}(`+|~+)[ \t]*\r?$/;
 
 /** The lines inside closed fenced code blocks, fences included. An unclosed fence counts for none. */
 function fencedLines(lines: readonly string[]): Set<number> {

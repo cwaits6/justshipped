@@ -297,9 +297,11 @@ describe("fastlane target", () => {
       await rm(join(repo, "fastlane"));
       await mkdir(join(repo, "fastlane", "metadata"), { recursive: true });
       await symlink(join(root, "elsewhere"), join(repo, "fastlane", "metadata", "de-DE"));
-      await expect(
-        fastlaneTarget.publish(ctx().ctx, { dir }, settings({ version_code: 1 })),
-      ).rejects.toThrow(/outside the repository/);
+      for (const run of ["plan", "publish"] as const) {
+        await expect(
+          fastlaneTarget[run](ctx().ctx, { dir }, settings({ version_code: 1 })),
+        ).rejects.toThrow(/outside the repository/);
+      }
       expect(await written(join(root, "elsewhere"))).toEqual({});
       // Checked before the first write, so no other language was written either.
       expect(await written()).toEqual({});
@@ -319,6 +321,17 @@ describe("fastlane target", () => {
         "Draft pull request on GitHub example/pebble: fastlane metadata, justshipped/fastlane/1.4.0 into the default branch",
       );
       expect(plan.actions).toContain("Write fastlane/metadata/android/de-DE/changelogs/42.txt");
+      expect(fetched).toEqual([]);
+    });
+
+    it("reads no Google Play text when only App Store text is asked for", async () => {
+      await rm(join(dir, "store", "play.txt"));
+      const plan = await fastlaneTarget.plan(
+        ctx().ctx,
+        { dir },
+        settings({ ...values, stores: ["app_store"] }),
+      );
+      expect(plan.actions).toContain("Write fastlane/metadata/en-US/release_notes.txt");
       expect(fetched).toEqual([]);
     });
 

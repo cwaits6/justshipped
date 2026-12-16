@@ -95,7 +95,7 @@ export const changelogFileTarget = defineTargetPlugin({
   settings: ChangelogFileSettings,
 
   async plan(ctx, handle, settings) {
-    const { bundle } = await entryFor(handle, settings);
+    const { bundle, entry, head } = await entryFor(handle, settings);
     const version = bundle.version;
     if (settings.pull_request !== undefined) {
       const pr = settings.pull_request;
@@ -113,6 +113,12 @@ export const changelogFileTarget = defineTargetPlugin({
     }
     const file = await confinedFile(ctx, handle, settings.path, "path");
     const existing = await readNoFollow(file);
+    // Merged and thrown away, so a file publish would refuse is refused here too.
+    mergeEntry(existing, entry, version, {
+      format: settings.format,
+      position: settings.position,
+      head,
+    });
     const action =
       existing === undefined
         ? `Create ${file} with the ${version} entry`

@@ -52,6 +52,11 @@ describe("escapeMdx", () => {
     expect(escapeMdx("~~~\n{a}\n~~~~")).toBe("~~~\n{a}\n~~~~");
   });
 
+  it("keeps a closed fenced code block with Windows line endings as written", () => {
+    const text = "```js\r\n{a} <b>\r\n```\r\nAfter {x}";
+    expect(escapeMdx(text)).toBe("```js\r\n{a} <b>\r\n```\r\nAfter &#123;x&#125;");
+  });
+
   it("escapes a fence that is not closed, indented, or not a fence", () => {
     expect(escapeMdx("```\n{a}")).toBe("```\n&#123;a&#125;");
     // In a list item the fence ends with the item, so the next item would be read as MDX.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { join } from "node:path";
-import { graphemeLength, readStoreTexts, STORE_LIMITS } from "@justshipped/core";
+import { graphemeLength, readBundle, readStoreTexts, STORE_LIMITS } from "@justshipped/core";
 import {
   hostLabel,
   PullRequestConnection,
@@ -128,7 +128,7 @@ export const fastlaneTarget = defineTargetPlugin({
     if (settings.pull_request !== undefined) {
       const pr = settings.pull_request;
       const root = repoPath(settings.path);
-      const { bundle } = await readStoreTexts(handle.dir, "play");
+      const bundle = await readBundle(handle.dir);
       const branch = pr.branch.replaceAll("{version}", safeVersion(bundle.version));
       const into = pr.base ?? "the default branch";
       return {
@@ -141,10 +141,10 @@ export const fastlaneTarget = defineTargetPlugin({
         ],
       };
     }
-    const dir = await confinedFile(ctx, handle, settings.path, "path");
+    const { dir, targets } = await confinedTargets(ctx, handle, settings, layout);
     return {
       summary: `Write store text to fastlane's metadata in ${dir}`,
-      actions: [...layout.notes, ...layout.files.map((file) => `Write ${join(dir, file.path)}`)],
+      actions: [...layout.notes, ...targets.map((target) => `Write ${target}`)],
     };
   },
 
@@ -156,7 +156,7 @@ export const fastlaneTarget = defineTargetPlugin({
       const pr = settings.pull_request;
       const root = repoPath(settings.path);
       if (layout.files.length === 0) throw new Error("There is no store text to send");
-      const { bundle } = await readStoreTexts(handle.dir, "play");
+      const bundle = await readBundle(handle.dir);
       const name = `${bundle.app} ${bundle.version}`.replace(/\s+/g, " ").trim();
       const encoder = new TextEncoder();
       const result = await sendPullRequest(
@@ -177,11 +177,7 @@ export const fastlaneTarget = defineTargetPlugin({
       );
       return { links: result.links, ids: { ...layout.ids, ...result.ids } };
     }
-    const dir = await confinedFile(ctx, handle, settings.path, "path");
-    const targets: string[] = [];
-    for (const file of layout.files) {
-      targets.push(await confinedFile(ctx, handle, join(dir, file.path), "path"));
-    }
+    const { dir, targets } = await confinedTargets(ctx, handle, settings, layout);
     for (const [index, file] of layout.files.entries()) {
       await writeNoFollow(targets[index] as string, file.text);
     }
@@ -189,6 +185,21 @@ export const fastlaneTarget = defineTargetPlugin({
     return { links: [], ids: { path: dir, ...layout.ids } };
   },
 });
+
+/** The metadata folder and every file's path in it, each checked to stay in the repository. */
+async function confinedTargets(
+  ctx: Ctx,
+  handle: BundleHandle,
+  settings: Settings,
+  layout: Layout,
+): Promise<{ dir: string; targets: string[] }> {
+  const dir = await confinedFile(ctx, handle, settings.path, "path");
+  const targets: string[] = [];
+  for (const file of layout.files) {
+    targets.push(await confinedFile(ctx, handle, join(dir, file.path), "path"));
+  }
+  return { dir, targets };
+}
 
 /** The version code, or why there is none. The env var's value is never put in a message. */
 function versionCode(ctx: Ctx, settings: Settings): { code?: number; missing?: string } {

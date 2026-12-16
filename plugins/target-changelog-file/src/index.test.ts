@@ -164,6 +164,16 @@ describe("changelog-file target", () => {
     expect(headings).toEqual(order);
   });
 
+  it("refuses in the plan a file that publish would refuse", async () => {
+    const file = join(repo, "CHANGELOG.md");
+    await writeFile(file, "<!-- justshipped:changelog:1.4.0:start -->\n## 1.4.0\n");
+    for (const run of ["plan", "publish"] as const) {
+      await expect(
+        changelogFileTarget[run](ctx().ctx, { dir }, settings({ path: "CHANGELOG.md" })),
+      ).rejects.toThrow(/not its end marker/);
+    }
+  });
+
   it("writes another language's changelog when asked", async () => {
     await changelogFileTarget.publish(
       ctx().ctx,
