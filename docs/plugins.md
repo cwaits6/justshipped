@@ -12,7 +12,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `changelog-file`, `fastlane`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` |
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 | **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/video-ffmpeg`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
-| **voice** | Reads an item's text aloud for a clip's voice-over | none yet: an npm package, named by `outputs.video.voice_over.plugin` ([below](#voice-plugins)) |
+| **voice** | Reads an item's text aloud for a clip's voice-over | `kokoro` (`plugins/voice-kokoro`, a [Kokoro server you run](outputs.md#voice-over)); optional, named by `outputs.video.voice_over.plugin`, which may also name an npm package ([below](#voice-plugins)) |
 
 `justshipped plugins` lists the ones your CLI has. Its VERSION column shows the CLI's version for a first-party plugin, since they are bundled into it; an npm plugin shows the version of its installed `package.json` (read, never loaded), and an `exec` program shows `-`. A first-party target not yet run against its live service is marked `(experimental)` (`"experimental": true` in `--json`); the mark is a label only, see [`live-smoke.md`](live-smoke.md). A config entry under `sources` or `targets` picks a plugin by name:
 
@@ -243,7 +243,7 @@ Things to notice:
 
 ## Voice plugins
 
-A voice plugin reads an item's text aloud for a clip's [voice-over](outputs.md#voice-over). No first-party one ships yet; write one with `defineVoicePlugin` and publish it to npm ([below](#loading-a-plugin-from-npm)):
+A voice plugin reads an item's text aloud for a clip's [voice-over](outputs.md#voice-over). The first-party one is `kokoro` ([`plugins/voice-kokoro`](../plugins/voice-kokoro/README.md)), which calls a Kokoro text-to-speech server you run yourself. For another provider, write one with `defineVoicePlugin` and publish it to npm ([below](#loading-a-plugin-from-npm)):
 
 ```ts
 interface VoicePlugin<S> extends PluginBase<S> {

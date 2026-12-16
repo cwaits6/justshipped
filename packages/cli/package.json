@@ -40,6 +40,7 @@
     "@justshipped/plugin-renderer-playwright": "workspace:*",
     "@justshipped/plugin-renderer-satori": "workspace:*",
     "@justshipped/plugin-video-ffmpeg": "workspace:*",
+    "@justshipped/plugin-voice-kokoro": "workspace:*",
     "@justshipped/plugin-source-git": "workspace:*",
     "@justshipped/plugin-source-gitea": "workspace:*",
     "@justshipped/plugin-source-github": "workspace:*",
