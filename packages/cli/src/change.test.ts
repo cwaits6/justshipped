@@ -22,7 +22,9 @@ outputs:
 `;
 
 const scratch: string[] = [];
+const repos: FixtureRepo[] = [];
 afterAll(async () => {
+  for (const made of repos) await made.cleanup();
   for (const dir of scratch) await rm(dir, { recursive: true, force: true });
 });
 
@@ -46,7 +48,7 @@ const byTitle = (bundle: ReleaseBundle, title: string): Change => {
 
 beforeEach(async () => {
   repo = await buildFixtureRepo("v-tags");
-  scratch.push(repo.dir);
+  repos.push(repo);
   await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
   expect((await cli(["generate", "--no-ai", "--to", "v1.1.0"])).code).toBe(0);
 });

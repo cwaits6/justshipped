@@ -235,26 +235,28 @@ export async function imageCommand(
         { [image.sidecarPath]: text },
         { claims: opened.claims },
       );
-      const renderer = rendererOf(env);
-      if (renderer !== undefined) {
-        const signal = new AbortController().signal;
-        const written = await renderImagesWith(
-          {
-            renderer: renderer.plugin,
-            config: opened.config,
-            ctx: () => ({
-              cwd: env.cwd,
-              fetch: env.fetch,
-              env: env.getEnv,
-              signal,
-              logger: { debug() {}, info() {}, warn() {}, error() {} },
-            }),
-          },
-          { dir, bundle },
-          [image.path],
-        );
-        drawn = written.length > 0;
-      }
+    }
+    // Drawn even when the sidecar already says this: a run whose drawing failed after the save
+    // is retried by running it again.
+    const renderer = rendererOf(env);
+    if (renderer !== undefined) {
+      const signal = new AbortController().signal;
+      const written = await renderImagesWith(
+        {
+          renderer: renderer.plugin,
+          config: opened.config,
+          ctx: () => ({
+            cwd: env.cwd,
+            fetch: env.fetch,
+            env: env.getEnv,
+            signal,
+            logger: { debug() {}, info() {}, warn() {}, error() {} },
+          }),
+        },
+        { dir, bundle },
+        [image.path],
+      );
+      drawn = written.length > 0;
     }
     const shownImage = shownPath(env.cwd, join(dir, image.path));
     const design = choice.variation === undefined ? null : choice.variation + 1;
@@ -274,7 +276,9 @@ export async function imageCommand(
     if (!changed) {
       return {
         code: ExitCode.Ok,
-        stdout: `${shownImage} already looks like that. Nothing changed.\n`,
+        stdout: drawn
+          ? `${shownImage} already looks like that. Drew the image again from its sidecar.\n`
+          : `${shownImage} already looks like that. Nothing changed.\n`,
         stderr: "",
       };
     }

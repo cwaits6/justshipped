@@ -139,6 +139,8 @@ describe("POST /api/config/plugins", () => {
       {
         url: "https://hooks.pebble.example.com/?key=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789",
       },
+      // A secret pasted as a key: the problem would name the key, so none is described.
+      { url, "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789": "x" },
     ]) {
       const response = await add({ kind: "target", plugin: "pebble-hook", id: "two", settings });
       expect(response.status, JSON.stringify(settings)).toBe(400);
@@ -166,6 +168,19 @@ describe("POST /api/config/plugins", () => {
       settings: { url: "https://hooks.pebble.example.com/two" },
     });
     expect(twice.status).toBe(409);
+  });
+
+  it("adds one entry when two adds of the same name arrive together", async () => {
+    const { file, add } = await open();
+    const body = {
+      kind: "target",
+      plugin: "pebble-hook",
+      id: "two",
+      settings: { url: "https://hooks.pebble.example.com/two" },
+    };
+    const statuses = (await Promise.all([add(body), add(body)])).map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 409]);
+    expect((await readFile(file, "utf8")).match(/id: two/g)).toHaveLength(1);
   });
 });
 

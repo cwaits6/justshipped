@@ -136,8 +136,8 @@ export interface Studio {
    */
   configExclusive<T>(work: () => Promise<T>): Promise<T>;
   /**
-   * Makes `config` the studio's own: at once when no bundle writer is running, else as the
-   * next job of the writer queue, so a run that holds it keeps the config it started with.
+   * Makes `config` the studio's own: at once when no bundle writer is running, else when the
+   * running one ends, before the next starts, so a run keeps the config it started with.
    */
   adoptConfig(config: Config): void;
   /** How the studio's **New release** run is going. */
@@ -221,6 +221,12 @@ export function createStudio(options: StudioOptions): Studio {
           return await work();
         } finally {
           writers -= 1;
+          // A save made while this job ran is taken before the next job starts, so a job that
+          // reads the file afresh is never followed by an older save.
+          if (writers === 0 && pending !== undefined) {
+            studio.config = pending;
+            pending = undefined;
+          }
         }
       };
       const run = queue.then(counted, counted);
@@ -238,13 +244,8 @@ export function createStudio(options: StudioOptions): Studio {
         pending = undefined;
         return;
       }
-      // Only the newest save is taken: an older one queued behind it never wins.
+      // Only the newest save is taken, when the running job ends.
       pending = config;
-      void studio.exclusive(async () => {
-        if (pending === undefined) return;
-        studio.config = pending;
-        pending = undefined;
-      });
     },
     newRelease: { running: false },
   };

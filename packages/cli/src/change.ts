@@ -242,6 +242,10 @@ export async function changeCommand(
     const moved = bundle.changes.find((c) => c.id === change.id) ?? change;
     const now = changeGroupOf(moved);
     const run = nextRun(opened, values.config);
+    // A path that needs quoting is not printed into a command, and without it the run would
+    // read another config.
+    const needsConfig =
+      run !== undefined && values.config !== undefined && !SAFE_ARG.test(values.config);
     if (values.json) {
       const json = {
         bundle: where,
@@ -250,6 +254,7 @@ export async function changeCommand(
         to: now,
         changed: from !== to,
         command: run ?? null,
+        ...(needsConfig ? { needsConfig: true } : {}),
       };
       return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: "" };
     }
@@ -267,7 +272,15 @@ export async function changeCommand(
           ? [
               'This bundle is not where "justshipped generate" writes (outputs.bundle_dir), so no run from this config writes its pieces again.',
             ]
-          : ["To write the pieces again:", `  ${run}`]),
+          : [
+              "To write the pieces again:",
+              `  ${run}`,
+              ...(needsConfig
+                ? [
+                    "  Add --config with your config file: its path needs quoting, so it is not printed here.",
+                  ]
+                : []),
+            ]),
       );
     }
     return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };

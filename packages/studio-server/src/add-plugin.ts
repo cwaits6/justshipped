@@ -7,7 +7,7 @@
 import type { Config, Plugin } from "@justshipped/sdk";
 import { z } from "zod";
 import { holdsSecret } from "./bundles";
-import { appendConfigEntry, readConfig } from "./config";
+import { appendConfigEntry } from "./config";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -90,6 +90,14 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
       `The studio adds only a ${kind} that ships with Just Shipped. Add any other plugin to the config file by hand.`,
     );
   }
+  // Before any problem is described: a problem names the key it is in, and a key can be the
+  // secret itself.
+  if (holdsSecret(JSON.stringify(request.settings))) {
+    throw new HttpError(
+      400,
+      "The settings hold text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
+    );
+  }
   const problems = [
     // The entry's own keys: a setting may not rename the plugin it is for.
     ...["plugin", "id"]
@@ -97,12 +105,10 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
       .map((key) => `${key}: set by the form, not as a setting`),
     ...settingProblems(request.settings, ""),
   ];
-  if (problems.length > 0 || holdsSecret(JSON.stringify(request.settings))) {
+  if (problems.length > 0) {
     throw new HttpError(
       400,
-      problems.length > 0
-        ? `These settings cannot be saved: ${problems.slice(0, 10).join("; ")}`
-        : "The settings hold text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
+      `These settings cannot be saved: ${problems.slice(0, 10).join("; ")}`,
       problems.map((problem) => {
         const colon = problem.indexOf(":");
         return { path: problem.slice(0, colon), message: problem.slice(colon + 2) };
@@ -119,22 +125,24 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
     );
   }
   const list = LIST[kind];
-  const listed = (await readConfig(studio, "nothing was added"))[list] as readonly {
-    plugin: string;
-    id?: string;
-  }[];
   const name = request.id ?? plugin.id;
-  if (listed.some((entry) => (entry.id ?? entry.plugin) === name)) {
-    throw new HttpError(
-      409,
-      `The config already has a ${kind} named ${name}. Give this one a name of its own.`,
+  // Checked on the list the same queued job writes, so two adds of one name cannot both pass.
+  const unique = (listed: readonly unknown[]) => {
+    const taken = (listed as readonly { plugin: string; id?: string }[]).some(
+      (entry) => (entry.id ?? entry.plugin) === name,
     );
-  }
+    if (taken) {
+      throw new HttpError(
+        409,
+        `The config already has a ${kind} named ${name}. Give this one a name of its own.`,
+      );
+    }
+  };
   // What the person filled in, not the parsed settings: defaults stay out of the file.
   const entry = {
     ...request.settings,
     plugin: plugin.id,
     ...(request.id === undefined ? {} : { id: request.id }),
   };
-  return appendConfigEntry(studio, list, entry);
+  return appendConfigEntry(studio, list, entry, unique);
 }

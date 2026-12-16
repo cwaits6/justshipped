@@ -235,6 +235,8 @@ export async function appendConfigEntry(
   studio: Studio,
   list: "sources" | "targets",
   entry: Plain,
+  /** Run on the list as read inside the queue, before the write; throws to refuse the entry. */
+  check?: (listed: readonly unknown[]) => void,
 ): Promise<Config> {
   if (holdsSecret(JSON.stringify(entry))) {
     throw new HttpError(
@@ -244,6 +246,7 @@ export async function appendConfigEntry(
   }
   return studio.configExclusive(async () => {
     const defaults = (await readConfig(studio, "nothing was added"))[list] as unknown[];
+    check?.(defaults);
     return writeConfigChange(studio, {
       json: (base) => {
         const listed = Object.hasOwn(base, list) ? base[list] : undefined;

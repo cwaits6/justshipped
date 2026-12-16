@@ -2,7 +2,7 @@
 // New release: the first `generate` from the studio. The version and range are checked before
 // git sees them, one run at a time, and a failure is told in plain words.
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildFixtureRepo, type FixtureRepo, fakeModel } from "@justshipped/core/testing";
 import { gitSource } from "@justshipped/plugin-source-git";
@@ -155,6 +155,19 @@ describe("POST /api/releases/new", () => {
     expect(again.status).toBe(409);
     expect(((await again.json()) as { error: string }).error).toContain("already made");
     expect((await post("/api/releases/new", { version: "1.1.0" })).status).toBe(409);
+  });
+
+  it("refuses a given version already made in a bundle folder the config file moved to", async () => {
+    const { cwd, post } = await open();
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      CONFIG.replace("outputs:\n", "outputs:\n  bundle_dir: kits\n"),
+    );
+    await mkdir(join(cwd, "kits", "1.1.0"), { recursive: true });
+    await writeFile(join(cwd, "kits", "1.1.0", "release.json"), "{}");
+    const response = await post("/api/releases/new", { version: "1.1.0", to: "v1.1.0" });
+    expect(response.status).toBe(409);
+    expect(await readFile(join(cwd, "kits", "1.1.0", "release.json"), "utf8")).toBe("{}");
   });
 
   it("runs one at a time: a second request while one runs is refused", async () => {

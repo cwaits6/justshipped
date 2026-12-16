@@ -33,11 +33,13 @@ export function costText(cost: NewReleaseEstimate["cost"]): string {
 
 interface Props {
   announce: Announce;
-  /** Called with the version made, once its bundle is written. */
+  /** Called with the version made, once its bundle is written, while the page is open. */
   onMade: (version: string) => void;
+  /** Called when a release is made after the page was left: the list changed, nothing opens. */
+  onMadeElsewhere?: (version: string) => void;
 }
 
-export function NewRelease({ announce, onMade }: Props) {
+export function NewRelease({ announce, onMade, onMadeElsewhere }: Props) {
   const [draft, setDraft] = useState<NewReleaseDraft>();
   const [loadError, setLoadError] = useState<string>();
   const [version, setVersion] = useState("");
@@ -51,6 +53,8 @@ export function NewRelease({ announce, onMade }: Props) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const id = useId();
   const live = useRef(true);
+  // Counts edits to the version and range, so an estimate asked for before one is dropped.
+  const revision = useRef(0);
 
   useEffect(() => {
     live.current = true;
@@ -107,6 +111,7 @@ export function NewRelease({ announce, onMade }: Props) {
   // A change to the version or range makes an earlier estimate stale.
   const edit = (set: (value: string) => void) => (value: string) => {
     set(value);
+    revision.current += 1;
     setEstimate(undefined);
     setError(undefined);
   };
@@ -114,15 +119,16 @@ export function NewRelease({ announce, onMade }: Props) {
   async function runEstimate() {
     const asked = request();
     if (asked === undefined || estimating) return;
+    const asOf = revision.current;
     setEstimating(true);
     setError(undefined);
     try {
       const made = await estimateNewRelease(asked);
-      if (!live.current) return;
+      if (!live.current || revision.current !== asOf) return;
       setEstimate(made);
       announce(costText(made.cost));
     } catch (caught) {
-      if (live.current) setError(errorMessage(caught));
+      if (live.current && revision.current === asOf) setError(errorMessage(caught));
     } finally {
       if (live.current) setEstimating(false);
     }
@@ -137,6 +143,10 @@ export function NewRelease({ announce, onMade }: Props) {
     setError(undefined);
     try {
       const made = await startNewRelease(asked);
+      if (!live.current) {
+        onMadeElsewhere?.(made.version);
+        return;
+      }
       announce(`Made the release ${made.version}.`);
       onMade(made.version);
     } catch (caught) {

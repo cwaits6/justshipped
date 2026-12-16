@@ -137,3 +137,44 @@ test("shows the run's stage, and a failure in plain words", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("The release 1.4.0 is already made.");
   expect(onMade).not.toHaveBeenCalled();
 });
+
+test("drops an estimate asked for before the range was changed", async () => {
+  vi.mocked(api.newReleaseDraft).mockResolvedValue({
+    detected: DETECTED,
+    model: true,
+    estimate: "always",
+  });
+  let answer: (estimate: api.NewReleaseEstimate) => void = () => {};
+  vi.mocked(api.estimateNewRelease).mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "Estimate cost" }));
+  await user.type(screen.getByRole("textbox", { name: "To" }), "-rc");
+  answer({ version: "1.4.0", cost: { low: 0.04, high: 0.31 }, calls: 9 });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Estimate cost" })).toBeTruthy());
+  expect(screen.queryByText("About $0.04 to $0.31.")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Generate/ })).toBeNull();
+});
+
+test("does not open the release when the page was left before it was made", async () => {
+  let made: (value: { version: string }) => void = () => {};
+  vi.mocked(api.startNewRelease).mockReturnValue(
+    new Promise((resolve) => {
+      made = resolve;
+    }),
+  );
+  const elsewhere = vi.fn();
+  const user = userEvent.setup();
+  const { unmount } = render(
+    <NewRelease announce={announce} onMade={onMade} onMadeElsewhere={elsewhere} />,
+  );
+  await screen.findByRole("textbox", { name: "Version" });
+  await user.click(screen.getByRole("button", { name: "Generate" }));
+  unmount();
+  made({ version: "1.4.0" });
+  await waitFor(() => expect(elsewhere).toHaveBeenCalledWith("1.4.0"));
+  expect(onMade).not.toHaveBeenCalled();
+});

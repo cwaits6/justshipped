@@ -31,7 +31,9 @@ const SIDECAR = "images/feature-card-bluesky.json";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const scratch: string[] = [];
+const repos: FixtureRepo[] = [];
 afterAll(async () => {
+  for (const made of repos) await made.cleanup();
   for (const dir of scratch) await rm(dir, { recursive: true, force: true });
 });
 
@@ -55,7 +57,7 @@ const sidecar = async (cwd = repo.dir) => {
 
 beforeEach(async () => {
   repo = await buildFixtureRepo("v-tags");
-  scratch.push(repo.dir);
+  repos.push(repo);
   await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
   expect((await cli(["generate", "--no-ai", "--to", "v1.1.0"])).code).toBe(0);
 });
@@ -177,8 +179,12 @@ describe("justshipped image design", () => {
     expect(unknown.stderr).toContain(`one of: ${IMAGE}.`);
     const same = await cli(["image", "design", "1", "1"]);
     expect(same).toMatchObject({ code: ExitCode.Ok });
-    expect(same.stdout).toContain("already looks like that. Nothing changed.");
+    expect(same.stdout).toContain(
+      "already looks like that. Drew the image again from its sidecar.",
+    );
     expect(await readFile(at(SIDECAR), "utf8")).toBe(before);
+    const unrendered = await cli(["image", "design", "1", "1"], { renderer: null });
+    expect(unrendered.stdout).toContain("already looks like that. Nothing changed.");
   });
 });
 

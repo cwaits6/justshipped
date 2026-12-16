@@ -40,6 +40,23 @@ describe("image sidecars", () => {
     expect(imageWords(read().fields)).toEqual({ title: "Weekly summary", summary: "" });
   });
 
+  it("offers no designs when one entry is not as expected, so no index shifts", () => {
+    const design = { template: "feature-card", fields: { title: "A" } };
+    const other = { template: "release-summary", fields: { title: "B" } };
+    const text = (variations: unknown[]) =>
+      JSON.stringify({
+        template: "feature-card",
+        fields: { title: "A" },
+        variation: 1,
+        variations,
+      });
+    expect(readImageSidecar(text([null, design, other]))).toMatchObject({
+      variations: [],
+      variation: undefined,
+    });
+    expect(readImageSidecar(text([design, design, other]))).toMatchObject({ variation: 1 });
+  });
+
   it("picks a design with its own fields, and keeps every other key and the picture", () => {
     const text = imageSidecarText(read(), pickImageDesign(read(), 1));
     const saved = JSON.parse(text);

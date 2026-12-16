@@ -190,6 +190,7 @@ export function App() {
               void loadBundles();
               window.location.hash = kitHref(made);
             }}
+            onMadeElsewhere={() => void loadBundles()}
           />
         ) : route.view === "templates" ? (
           <TemplatesScreen />

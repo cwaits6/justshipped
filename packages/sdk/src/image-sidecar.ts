@@ -48,14 +48,18 @@ export function readImageSidecar(text: string | undefined): ImageSidecar | undef
     const record = raw as Record<string, unknown>;
     const fields = stringFields(record.fields);
     if (fields === undefined) return undefined;
-    const variations: ImageVariation[] = [];
+    // A list with an entry not as expected is not offered at all: skipping the entry would
+    // shift every later design off the index `variation` names.
+    let variations: ImageVariation[] = [];
     if (Array.isArray(record.variations)) {
       for (const entry of record.variations) {
         const template = (entry as { template?: unknown })?.template;
         const words = stringFields((entry as { fields?: unknown })?.fields);
-        if (typeof template === "string" && words !== undefined) {
-          variations.push({ template, fields: words });
+        if (typeof template !== "string" || words === undefined) {
+          variations = [];
+          break;
         }
+        variations.push({ template, fields: words });
       }
     }
     const index = record.variation;

@@ -103,4 +103,21 @@ describe("adoptConfig", () => {
     });
     expect(seen).toEqual(["Pebble", "Pebble", "Pebble Three"]);
   });
+
+  it("never puts a save back over a config a later job read afresh", async () => {
+    const own = make();
+    const release = deferred();
+    const held = own.exclusive(async () => {
+      own.adoptConfig(config("Pebble Saved"));
+      await release.promise;
+    });
+    // Queued before the held job ends: it reads a newer file, as freshConfig does.
+    const next = own.exclusive(async () => {
+      own.config = config("Pebble Hand Edit");
+    });
+    release.resolve();
+    await Promise.all([held, next]);
+    await own.exclusive(async () => {});
+    expect(own.config.app.name).toBe("Pebble Hand Edit");
+  });
 });

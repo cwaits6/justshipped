@@ -284,6 +284,9 @@ export async function startNewRelease(
         ).version;
         studio.newRelease = { running: true, version };
         await refuseExisting(studio, version);
+      } else {
+        // Again with the config just read: its bundle folder may have changed meanwhile.
+        await refuseExisting(studio, version);
       }
       const result = await generate({
         ...generateOptions(studio, request),
