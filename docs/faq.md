@@ -31,7 +31,7 @@ No. During a preview the bundle's text lives on its own branch, `justshipped/<ve
 The site is built from bundles, and a CI checkout has none after a ship. Pick one: keep shipped bundles on a branch (`outputs.keep.mode: branch`), or have the site download the bundle zips from your Releases (`outputs.site.from_releases: true`). Then run `justshipped init --site-workflow` for a GitHub Pages workflow that builds from whichever you set, each time your ship workflow has finished. `justshipped site` fails when it finds no release, so an empty site is never deployed over the real one. See [Changelog site](site.md#where-the-bundles-come-from).
 
 **Does it work in a monorepo?**
-Yes. Give each app a config with `release.tag_pattern` (such as `web@*`) and `release.paths`, and pass it with `--config`.
+Yes. List the apps in one config under [`apps:`](config.md#apps), each with an `id` and its own `release.tag_pattern` (such as `pebble-web@*`) and `release.paths`. `justshipped generate` then runs every app in turn, each into its own bundle folder (`releases/pebble-web/`), and `--app <id>` picks some; one app failing does not stop the others. `check` works the same way. `preview`, `ship`, `publish`, `kit`, `site`, `roundup` and the studio still take one app per config for now and refuse a config with `apps:`: for those, give each app a config of its own with its `release.tag_pattern` and `release.paths`, and pass it with `--config`. That way is still supported for every command.
 
 **We deploy continuously and have no tags.**
 Supported: each release covers everything since the last shipped release, and versions are dates. See [Release flow](release-flow.md#untagged-releases).

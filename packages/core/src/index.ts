@@ -23,7 +23,9 @@ export {
   ticketRefs,
 } from "./collect";
 export {
+  assertSafeAppId,
   ConfigError,
+  configApps,
   DEFAULT_AUDIENCE,
   type InferredValue,
   type LoadConfigOptions,

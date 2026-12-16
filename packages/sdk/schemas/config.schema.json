@@ -1785,6 +1785,225 @@
           ]
         }
       }
+    },
+    "apps": {
+      "description": "The apps of a monorepo, each with an id and its own app, release, outputs.bundle_dir and model.max_estimated_cost settings over the top level. generate and check run every app, or the ones picked with --app.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "The app's id, such as pebble-web: lowercase letters, digits, - and _. It names the app's bundle folder and is picked with --app <id>."
+          },
+          "app": {
+            "description": "Overrides of the top-level app settings (name, site, audience, areas, ...).",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "site": {
+                "type": "string",
+                "format": "uri"
+              },
+              "audience": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "audiences": {
+                "default": [
+                  "public",
+                  "internal"
+                ],
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "areas": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "paths": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "labels": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "events": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "release": {
+            "description": "Overrides of the top-level release settings: at least tag_pattern and paths, so the app reads only its own tags and changes.",
+            "type": "object",
+            "properties": {
+              "tag_pattern": {
+                "type": "string"
+              },
+              "paths": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "docs_paths": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "version_source": {
+                "type": "string",
+                "enum": [
+                  "tag",
+                  "package_json",
+                  "build_number",
+                  "date"
+                ]
+              },
+              "tool": {
+                "type": "string",
+                "enum": [
+                  "release-please",
+                  "changesets",
+                  "semantic-release",
+                  "none"
+                ]
+              },
+              "prerelease": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "social": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "store": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                }
+              },
+              "untagged": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "default": "marker",
+                    "type": "string",
+                    "enum": [
+                      "marker",
+                      "bundle",
+                      "explicit"
+                    ]
+                  },
+                  "marker_ref": {
+                    "default": "justshipped/{app}/last",
+                    "type": "string"
+                  },
+                  "version_format": {
+                    "default": "YYYY.MM.DD",
+                    "type": "string"
+                  }
+                }
+              },
+              "infer_version": {
+                "default": {},
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "first": {
+                    "default": "1.0.0",
+                    "type": "string"
+                  },
+                  "without_feat_or_fix": {
+                    "default": "patch",
+                    "type": "string",
+                    "enum": [
+                      "patch",
+                      "stop"
+                    ]
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "outputs": {
+            "type": "object",
+            "properties": {
+              "bundle_dir": {
+                "description": "Where this app's bundles are written. Default: the top-level outputs.bundle_dir with the app id under it (releases/pebble-web).",
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "model": {
+            "type": "object",
+            "properties": {
+              "max_estimated_cost": {
+                "description": "This app's own cost limit in US dollars. Each app's run is held to its limit on its own.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
     }
   }
 }

@@ -199,6 +199,8 @@ export interface DiagnosticsOptions {
   progress?: ProgressWriter | undefined;
   flags?: GlobalFlags | undefined;
   configPath?: string | undefined;
+  /** The app of a config with an `apps:` list that the command runs. */
+  app?: string | undefined;
   /** The command prints one JSON object: no stage lines. */
   json: boolean;
   /**
@@ -232,9 +234,12 @@ function requestOf(
  * the log file a person named cannot be used.
  */
 export async function createDiagnostics(options: DiagnosticsOptions): Promise<Diagnostics> {
+  // Without an app, a config with an `apps:` list gives its top level: the secrets' names and
+  // the `cli` settings are the same for every app.
   const config = await loadConfig({
     cwd: options.cwd,
     ...(options.configPath === undefined ? {} : { path: options.configPath }),
+    ...(options.app === undefined ? { apps: "top" as const } : { app: options.app }),
   }).then(
     (loaded) => loaded.config,
     () => Config.parse({}),

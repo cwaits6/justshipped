@@ -194,7 +194,7 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
   - `enabled` (default `true`): `false` builds no list, and the writing prompts are then exactly what they are with `send_diffs` off. With `send_diffs` off it does nothing: no diff is read, so no list is built and no prompt changes.
   - `per_change` (default `8`, 1 to 50): the most entries kept for one change, in file order.
 - `dry_run` is what `generate --dry-run` does with a model. `estimate` (the default) calls the model for the classify and group stages only, prints the table, and prints an estimate for the rest: input tokens per stage and a cost range, counted on your machine from the prompts a real run would send (about 4 bytes per token; nothing is sent). `full` makes every call a real run would and throws the text away, so it costs a real run. `--dry-run=estimate` and `--dry-run=full` choose for one run. Without a model a dry run calls nothing either way. See [What does a run cost?](faq.md).
-- `max_estimated_cost` refuses a run whose estimate is over this many US dollars: `max_estimated_cost: 0.5`. Off unless set. The estimate is made after classify and group, and a real run, or a full dry run, stops with exit 5 before any write call when its high end is over the limit; nothing is written. The default dry run exits 0 and says a real run would be refused. A model with no known price (the subscription CLIs, `openrouter`, `ollama`, your own model id) cannot be checked: the run goes ahead and warns once, unless a priced voice-over alone is over the limit, which still stops it. `--max-estimated-cost <usd>` sets it for one run. It applies to `generate`, `preview` and `ship`. Only a run with a model is held to it. A priced voice-over (`outputs.video.voice_over`) counts toward it in such a run, but a run without a model (`--no-ai`, or no key) still makes the voice-over and is not checked; when a voice-over is part of an estimate over the limit, the error says so.
+- `max_estimated_cost` refuses a run whose estimate is over this many US dollars: `max_estimated_cost: 0.5`. Off unless set. The estimate is made after classify and group, and a real run, or a full dry run, stops with exit 5 before any write call when its high end is over the limit; nothing is written. The default dry run exits 0 and says a real run would be refused. A model with no known price (the subscription CLIs, `openrouter`, `ollama`, your own model id) cannot be checked: the run goes ahead and warns once, unless a priced voice-over alone is over the limit, which still stops it. `--max-estimated-cost <usd>` sets it for one run. It applies to `generate`, `preview` and `ship`. Only a run with a model is held to it. A priced voice-over (`outputs.video.voice_over`) counts toward it in such a run, but a run without a model (`--no-ai`, or no key) still makes the voice-over and is not checked; when a voice-over is part of an estimate over the limit, the error says so. With an [`apps:`](#apps) list the limit holds each app's run on its own, and an app may set its own.
 - `max_tokens` is the token budget of one run, shared by every stage. It is checked before each model call, not inside one, so the call that crosses it still finishes and the run's total can end a little above it. Once it is reached, the remaining stages run by rules with a warning. Reaching the cap is your own setting, not a failure: the run still exits 0.
 - `timeout_ms` is how long one call to an agent CLI provider (`claude-code`, `codex`) may take before it counts as timed out. The default is 180000 (three minutes). The keyed providers and `ollama` do not read it.
 - `allow_rules_fallback`: see below.
@@ -858,3 +858,84 @@ roundup:
 - `place_by: release` (the default) places each release by the date it was released: the date of its tag in the local repository (the tagger date of an annotated tag, the commit date of a lightweight one), looked up by the tag its range ends at, then by its version with or without a `v`; else the publish date a `github-release`, `gitlab-release` or `gitea-release` target recorded in its `published.json`; else, as a fallback, when its bundle was made (`generatedAt`). The roundup's report names the releases placed by that fallback ("Placed by when its bundle was made"), and `--json` lists them in `placedByBundleDate`. A CI checkout without tags (`fetch-depth: 1`) has no tag dates: fetch them (`fetch-depth: 0`) for a roundup in CI.
 - `place_by: bundle` places every release by when its bundle was made, as before this setting. Bundles for older releases generated on one day then all land in that day's month.
 - `roundup --place-by release|bundle` chooses for one run.
+
+## `apps`
+
+The apps of a monorepo, handled by one config and one run. Leave it out for a repository with one app: a config with no `apps:` works exactly as before. Giving each app a config of its own and passing it with `--config` also still works, and is what `preview` and `ship` need for now (see below).
+
+<!-- generated:apps:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `apps` | list of object | | at least 1 |
+| `apps[].id` | string | | required; matches `^[a-z0-9][a-z0-9_-]{0,63}$` |
+| `apps[].app` | object | | |
+| `apps[].app.name` | string | | not empty |
+| `apps[].app.site` | string | | a URL |
+| `apps[].app.audience` | string | | |
+| `apps[].app.description` | string | | |
+| `apps[].app.audiences` | list of string | `["public","internal"]` | not empty; at least 1 |
+| `apps[].app.areas` | map of string to object | `{}` | |
+| `apps[].release` | object | | |
+| `apps[].release.tag_pattern` | string | | |
+| `apps[].release.paths` | list of string | `[]` | |
+| `apps[].release.docs_paths` | list of string | `[]` | not empty |
+| `apps[].release.version_source` | string | | `tag`, `package_json`, `build_number`, `date` |
+| `apps[].release.tool` | string | | `release-please`, `changesets`, `semantic-release`, `none` |
+| `apps[].release.prerelease` | object | | |
+| `apps[].release.prerelease.social` | boolean | `false` | |
+| `apps[].release.prerelease.store` | boolean | `false` | |
+| `apps[].release.untagged` | object | | |
+| `apps[].release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
+| `apps[].release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
+| `apps[].release.untagged.version_format` | string | `"YYYY.MM.DD"` | |
+| `apps[].release.infer_version` | object | | |
+| `apps[].release.infer_version.enabled` | boolean | `true` | |
+| `apps[].release.infer_version.first` | string | `"1.0.0"` | |
+| `apps[].release.infer_version.without_feat_or_fix` | string | `"patch"` | `patch`, `stop` |
+| `apps[].outputs` | object | | |
+| `apps[].outputs.bundle_dir` | string | | not empty |
+| `apps[].model` | object | | |
+| `apps[].model.max_estimated_cost` | number | | more than 0 |
+<!-- generated:apps:end -->
+
+The defaults in the table are the top level's: a key an entry leaves out takes the top level's value, not the default.
+
+```yaml
+app:
+  site: https://pebble.example.com
+  audience: People who track their habits with Pebble.
+release:
+  tool: release-please
+apps:
+  - id: pebble-web
+    app:
+      name: Pebble for the web
+    release:
+      tag_pattern: pebble-web@*
+      paths: [apps/web/**]
+  - id: pebble-mobile
+    app:
+      name: Pebble for iOS and Android
+      site: https://pebble.example.com/mobile
+    release:
+      tag_pattern: pebble-mobile@*
+      paths: [apps/mobile/**]
+    model:
+      max_estimated_cost: 0.5
+```
+
+- `id` names the app: lowercase letters, digits, `-` and `_`, starting with a letter or digit, at most 64 characters, and unique in the list. It names the app's bundle folder, so a separator, a `.` or `..` and a leading dot are refused, and the id is checked again where it becomes a path.
+- An entry may override only what differs from app to app. Everything else (`voice`, `brand`, the rest of `model`, `sources`, `targets`, `rules`, `review`, `publish`, `claims`, `cli`, `studio`, `roundup`) comes from the top level, and any other key in an entry is an error:
+  - `app`: any of its keys (`name`, `site`, `audience`, `description`, `audiences`, `areas`).
+  - `release`: any of its keys. Set at least `tag_pattern` and `paths`, so each app finds its own previous release by its own tags and only changes under its own paths count.
+  - `outputs.bundle_dir`: where the app's bundles go. Default: the top-level `outputs.bundle_dir` with the id under it (`releases/pebble-web`). Two apps whose folders are the same, or one inside the other, are refused, and so is an app writing straight into the top-level folder, so no app's files can overwrite another's.
+  - `model.max_estimated_cost`: the app's own cost limit.
+- An override merges into the top level key by key: a nested setting (`release.untagged.mode`) replaces only that setting, and a list (`release.paths`, `app.audiences`) or a value replaces the top level's whole.
+- In an app's run, `{app}` in `release.untagged.marker_ref` is the app's id, so two apps never share a marker.
+- `generate` runs every app in turn, each with its own bundle in its own folder, and `--app <id>` (given once or more) picks some. One app failing does not stop the others: the report ends with a line such as `2 apps: pebble-web ok, pebble-mobile failed (exit 4)`, `--json` prints `{ "apps": [...], "failed": [...] }`, and the exit code is the first failed app's (0 when every app passed). A range, `--from`, `--to` and `--version` name one app's release, so they need exactly one `--app`.
+- `check` checks each app's newest bundle the same way, with `--app` to pick. `--from-branch` is refused with `apps:` (see below).
+- Cost is held **per app**: `model.max_estimated_cost` (the app's own when it sets one; `--max-estimated-cost` wins over both for one run) is compared with each app's own estimate, so one app over its limit is refused before it writes anything and the others still run. A dry run with an estimate prints each app's estimate and then the total for every app; that total is information, not a limit.
+- In GitHub Actions (`GITHUB_STEP_SUMMARY` set), a run over apps adds a table to the step summary: app, version, bundle folder and result. A config with no `apps:` writes no step summary, as before.
+- `doctor` and `plugins` read the top level, which holds the model and the plugins for every app, and `doctor` lists the apps; loading the config checks every app's merged settings either way.
+- `preview`, `ship`, `publish`, `kit`, `site`, `roundup`, `studio` and the other commands that read one bundle refuse a config with `apps:` and say so: the bundle branch (`justshipped/<version>`), the pull request comment and the kept folder are named by version only, so two apps at the same version would overwrite each other's. Use a config per app with `--config` for those until they handle apps.
+- `init` writes a config for one app; add `apps:` by hand.

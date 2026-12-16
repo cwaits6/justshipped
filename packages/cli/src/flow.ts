@@ -5,6 +5,7 @@ import {
   approveFromPullRequest,
   checkLevel,
   checklistMarkdown,
+  configApps,
   createGitRunner,
   DEFAULT_BOT,
   ExitCode,
@@ -272,6 +273,18 @@ async function prepare(
     editedFiles = editedFilesMode(values["edited-files"]);
   } catch (error) {
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
+  }
+  const apps = await configApps({
+    cwd: env.cwd,
+    ...(values.config === undefined ? {} : { path: values.config }),
+  }).catch(() => undefined);
+  if (apps !== undefined) {
+    // The bundle branch, the pull request comment and the kept folder are named by version
+    // only, so two apps at the same version would overwrite each other's.
+    return fail(
+      ExitCode.ConfigInvalid,
+      `this config lists apps (${apps.join(", ")}). ${name} runs one app per config for now: give each app a config of its own and pass it with --config. generate and check run every app of an apps: list.`,
+    );
   }
 
   const path = values.event ?? env.getEnv("GITHUB_EVENT_PATH");

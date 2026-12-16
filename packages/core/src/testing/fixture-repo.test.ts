@@ -58,6 +58,16 @@ const expected: Record<FixtureName, Inventory> = {
     commits: 5,
     head: "19d28f2bc4d34bb6b11d704081f3f646b9f50035",
   },
+  "monorepo-apps": {
+    tags: [
+      "pebble-web@1.0.0 chore: set up the Pebble web and mobile apps",
+      "pebble-mobile@2.0.0 feat(mobile): add a home screen widget",
+      "pebble-mobile@2.1.0 perf(mobile): cache habit lookups",
+      "pebble-web@1.1.0 perf(mobile): cache habit lookups",
+    ],
+    commits: 6,
+    head: "416e639d47de4691ccd33340b9662adfdf2876aa",
+  },
   prerelease: {
     tags: [
       "v1.7.0 feat: add habit tags",

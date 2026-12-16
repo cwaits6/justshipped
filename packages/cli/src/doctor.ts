@@ -172,12 +172,25 @@ export async function doctorCommand(
 
   let loaded: LoadedConfig | undefined;
   try {
-    loaded = await loadConfig({ cwd: env.cwd, ...(values.config ? { path: values.config } : {}) });
+    // A config with an `apps:` list is read at its top level, which holds the model, the
+    // plugins and their secrets for every app; loading it checks each app too.
+    loaded = await loadConfig({
+      cwd: env.cwd,
+      ...(values.config ? { path: values.config } : {}),
+      apps: "top",
+    });
     outcomes.push({
       id: "config",
       status: "ok",
       message: loaded.file ? "the config file is valid" : "no config file: values are inferred",
     });
+    if (loaded.apps !== undefined) {
+      outcomes.push({
+        id: "config",
+        status: "ok",
+        message: `apps: ${loaded.apps.join(", ")} (generate and check run each; the checks below read the top level)`,
+      });
+    }
     for (const warning of [...loaded.warnings, ...audienceAdvice(loaded)]) {
       outcomes.push({ id: "config", status: "warn", message: warning });
     }

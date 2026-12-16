@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "pebble-web@1.0.0",
+    "to": "pebble-web@1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:308b941d6e4afdc8a0923c507dcdb3807b429ee1",
+      "source": "git",
+      "title": "feat: sync habit edits between web and mobile",
+      "labels": [],
+      "paths": [
+        "apps/web/src/sync.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:308b941d6e4afdc8a0923c507dcdb3807b429ee1",
+      "folded": false
+    },
+    {
+      "id": "commit:c61ecb22d18183d095da4e5a341bcdc2fa6573f4",
+      "source": "git",
+      "title": "feat(web): add a habit calendar view",
+      "labels": [],
+      "paths": [
+        "apps/web/src/calendar.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "scope": "web",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:c61ecb22d18183d095da4e5a341bcdc2fa6573f4",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:308b941d6e4afdc8a0923c507dcdb3807b429ee1",
+      "title": "Sync habit edits between web and mobile",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:308b941d6e4afdc8a0923c507dcdb3807b429ee1"
+      ]
+    },
+    {
+      "id": "item:commit:c61ecb22d18183d095da4e5a341bcdc2fa6573f4",
+      "title": "Add a habit calendar view",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:c61ecb22d18183d095da4e5a341bcdc2fa6573f4"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "2bb47d1ba75a12cbb98e287f77cdbc731fdff464b9f7fd98ea0fb57fe86461b1"
+  },
+  "overrides": [],
+  "writtenBy": {
+    "changelog.md": "rules"
+  },
+  "leftOut": [],
+  "unsure": []
+}

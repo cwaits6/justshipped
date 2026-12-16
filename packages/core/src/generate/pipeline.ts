@@ -166,6 +166,8 @@ export interface GenerateOptions {
   cwd: string;
   /** `--config`, relative to `cwd`. */
   configPath?: string | undefined;
+  /** The app to run, for a config with an `apps:` list (`--app`). */
+  app?: string | undefined;
   /** A `from..to` range given as one argument. */
   range?: string | undefined;
   from?: string | undefined;
@@ -499,6 +501,7 @@ async function prepare(input: GenerateOptions) {
   const loaded = await loadConfig({
     cwd,
     ...(options.configPath === undefined ? {} : { path: options.configPath }),
+    ...(options.app === undefined ? {} : { app: options.app }),
   });
   for (const warning of loaded.warnings) options.warn(warning);
   const { config } = loaded;

@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   AnalyticsEventName,
+  AppId,
   AreaId,
   EnvVarName,
   HexColor,
@@ -1204,6 +1205,54 @@ export const StudioConfig = z.object({
 });
 export type StudioConfig = z.infer<typeof StudioConfig>;
 
+/**
+ * One app of a monorepo in the `apps:` list. Each entry has an `id` and may override only the
+ * parts of the config that differ from app to app: the app itself (`app`: name, links,
+ * audience, areas), how its releases are found (`release`: tag pattern, paths, ...), where its
+ * bundle is written (`outputs.bundle_dir`, default `<bundle_dir>/<id>`) and its own cost limit
+ * (`model.max_estimated_cost`). Everything else comes from the top level. An override merges
+ * into the top level key by key (a nested object merges, a list or a value replaces). Any other
+ * key is an error.
+ */
+export const AppEntry = z.strictObject({
+  id: AppId.describe(
+    "The app's id, such as pebble-web: lowercase letters, digits, - and _. It names the app's bundle folder and is picked with --app <id>.",
+  ),
+  app: AppConfig.partial()
+    .strict()
+    .optional()
+    .describe("Overrides of the top-level app settings (name, site, audience, areas, ...)."),
+  release: ReleaseConfig.partial()
+    .strict()
+    .optional()
+    .describe(
+      "Overrides of the top-level release settings: at least tag_pattern and paths, so the app reads only its own tags and changes.",
+    ),
+  outputs: z
+    .strictObject({
+      bundle_dir: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Where this app's bundles are written. Default: the top-level outputs.bundle_dir with the app id under it (releases/pebble-web).",
+        ),
+    })
+    .optional(),
+  model: z
+    .strictObject({
+      max_estimated_cost: z
+        .number()
+        .positive()
+        .optional()
+        .describe(
+          "This app's own cost limit in US dollars. Each app's run is held to its limit on its own.",
+        ),
+    })
+    .optional(),
+});
+export type AppEntry = z.infer<typeof AppEntry>;
+
 export const Config = z
   .object({
     app: z.prefault(AppConfig, {}),
@@ -1221,6 +1270,27 @@ export const Config = z
     cli: z.prefault(CliConfig, {}),
     studio: z.prefault(StudioConfig, {}),
     roundup: z.prefault(RoundupConfig, {}),
+    /**
+     * The apps of a monorepo, handled by one config and one run. `generate` and `check` run
+     * each app in turn (or the ones picked with `--app <id>`), each with its own bundle
+     * folder. Absent: the config is for one app, as before.
+     */
+    apps: z
+      .array(AppEntry)
+      .min(1)
+      .optional()
+      .describe(
+        "The apps of a monorepo, each with an id and its own app, release, outputs.bundle_dir and model.max_estimated_cost settings over the top level. generate and check run every app, or the ones picked with --app.",
+      ),
+  })
+  .superRefine(({ apps }, ctx) => {
+    const seen = new Set<string>();
+    apps?.forEach((entry, index) => {
+      if (seen.has(entry.id)) {
+        ctx.addIssue({ code: "custom", message: "duplicate app id", path: ["apps", index, "id"] });
+      }
+      seen.add(entry.id);
+    });
   })
   .refine(
     ({ outputs: { docs }, targets }) =>

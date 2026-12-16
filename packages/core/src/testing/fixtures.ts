@@ -109,6 +109,29 @@ export const fixtures = {
     { tag: "api/v2.1.0" },
   ],
 
+  "monorepo-apps": [
+    {
+      commit: "chore: set up the Pebble web and mobile apps",
+      paths: ["README.md", "apps/web/src/app.ts", "apps/mobile/src/app.ts"],
+    },
+    { tag: "pebble-web@1.0.0" },
+    { commit: "feat(mobile): add a home screen widget", paths: ["apps/mobile/src/widget.ts"] },
+    { tag: "pebble-mobile@2.0.0" },
+    { commit: "feat(web): add a habit calendar view", paths: ["apps/web/src/calendar.ts"] },
+    {
+      commit: "fix(mobile): keep reminders after a restart",
+      paths: ["apps/mobile/src/reminders.ts"],
+    },
+    {
+      commit: "feat: sync habit edits between web and mobile",
+      paths: ["apps/web/src/sync.ts", "apps/mobile/src/sync.ts"],
+    },
+    { commit: "perf(mobile): cache habit lookups", paths: ["apps/mobile/src/habits.ts"] },
+    // One release of both apps: both tags on the same commit.
+    { tag: "pebble-web@1.1.0" },
+    { tag: "pebble-mobile@2.1.0" },
+  ],
+
   prerelease: [
     { commit: "chore: set up the Pebble project", paths: ["README.md"] },
     { commit: "feat: add habit tags", paths: ["src/tags.ts"] },
