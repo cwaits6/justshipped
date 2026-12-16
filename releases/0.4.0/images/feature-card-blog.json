@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Just Shipped 0.4.0: a launch kit from your release",
-    "summary": "Build a read-only page with every piece, its images, the readiness findings and the launch checklist.",
+    "title": "Add a voice-over to your video clips",
+    "summary": "Each item's summary is read aloud and mixed into its part of the clip.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Launch kit page from a release bundle",
-    "item2": "Alt text, threads, draft links and more engagement data",
-    "item3": "Start releases and add targets in the studio",
+    "item1": "Voice-over in video clips",
+    "item2": "Launch kit page from a release bundle",
+    "item3": "Alt text, threads, draft links and more engagement data",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,38 +19,41 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0: a launch kit from your release",
-        "summary": "Build a read-only page with every piece, its images, the readiness findings and the launch checklist.",
+        "title": "Add a voice-over to your video clips",
+        "summary": "Each item's summary is read aloud and mixed into its part of the clip.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Launch kit page from a release bundle",
-        "item2": "Alt text, threads, draft links and more engagement data",
-        "item3": "Start releases and add targets in the studio",
+        "item1": "Voice-over in video clips",
+        "item2": "Launch kit page from a release bundle",
+        "item3": "Alt text, threads, draft links and more engagement data",
         "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:259"
+      "itemId": "item:pr:github:262"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Alt text, threads and draft links",
-        "summary": "Images get alt text, social channels can send threads, and Loops can now report engagement.",
+        "title": "A launch kit page for every release",
+        "summary": "One read-only page with every piece, its images, the readiness findings and the launch checklist.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:257"
+      "itemId": "item:pr:github:259"
     },
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Start releases right in the studio",
-        "summary": "Add a source or target from Settings, with matching image and change commands in the CLI.",
+        "title": "Start releases in the studio, manage changes from the CLI",
+        "summary": "Move changes and edit images without opening the studio.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "item1": "Start releases in the studio, manage changes from the CLI",
+        "item2": "Voice-over in video clips",
+        "item3": "Launch kit page from a release bundle",
+        "variant": "cards",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:256"
