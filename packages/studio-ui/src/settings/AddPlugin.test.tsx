@@ -125,12 +125,14 @@ test("shows the server's refusal and adds nothing", async () => {
 
 test("keeps an unsaved edit to the same list when adding to it, and saves it next", async () => {
   const one = { plugin: "webhook", id: "one", url: "https://hooks.pebble.example.com/one" };
+  // Added to the file by another writer after the page loaded: never dropped by the next Save.
+  const other = { plugin: "webhook", id: "other", url: "https://hooks.pebble.example.com/other" };
   const two = { plugin: "webhook", id: "two", url: "https://hooks.pebble.example.com/two" };
   const loaded = config();
   loaded.targets = [one];
   vi.mocked(api.getConfig).mockResolvedValue(loaded);
   const added = config();
-  added.targets = [one, two];
+  added.targets = [one, other, two];
   vi.mocked(api.addPlugin).mockResolvedValue(added);
   vi.mocked(api.patchConfig).mockResolvedValue(added);
 
@@ -162,6 +164,6 @@ test("keeps an unsaved edit to the same list when adding to it, and saves it nex
   await user.click(screen.getByRole("button", { name: "Save settings" }));
   await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
-    targets: [{ ...one, url: "https://hooks.pebble.example.com/edited" }, two],
+    targets: [{ ...one, url: "https://hooks.pebble.example.com/edited" }, other, two],
   });
 });

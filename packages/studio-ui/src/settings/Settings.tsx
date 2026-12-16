@@ -246,6 +246,31 @@ const LISTS = [
 ] as const;
 const GLOSSARY = "voice.glossary";
 
+const entryName = (entry: unknown) => (isPlain(entry) ? (entry.id ?? entry.plugin) : undefined);
+
+/**
+ * The list `saved` with the unsaved edits made to `before` in `edited` laid over it, matched by
+ * entry name: an entry edited keeps the edit, one removed stays out, and one `before` lacks
+ * (the entry just added, or one another writer added) is taken as saved. With no edit, or with
+ * names that do not tell entries apart, it is `saved`.
+ */
+function withEdits(before: unknown, edited: unknown, saved: unknown): unknown {
+  if (!Array.isArray(before) || !Array.isArray(edited) || !Array.isArray(saved)) return saved;
+  if (diff(before, edited) === undefined) return saved;
+  const names = before.map(entryName);
+  const editedNames = edited.map(entryName);
+  const unique = (list: unknown[]) =>
+    list.every((name) => typeof name === "string") && new Set(list).size === list.length;
+  if (!unique(names) || !unique(editedNames)) return saved;
+  return saved.flatMap((entry) => {
+    const at = names.indexOf(entryName(entry));
+    if (at < 0) return [entry];
+    const mine = edited[editedNames.indexOf(names[at])];
+    if (mine === undefined) return [];
+    return [diff(before[at], mine) === undefined ? entry : mine];
+  });
+}
+
 function draftOf(config: Config): Plain {
   const source = config as unknown as Plain;
   const keys = [...SECTIONS, ...LISTS.map((list) => list.key)];
@@ -627,18 +652,14 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
               envStatus={loaded.env}
               announce={announce}
               onAdded={(config) => {
-                // Written at once. Only the new entry (the saved list's last) joins the draft, so
-                // unsaved edits here and in other sections stay and the next Save still sends them.
+                // Written at once. The draft takes the saved list (with anything another writer
+                // added) and keeps this list's unsaved edits, so the next Save still sends them.
                 setLoaded((current) => (current ? { ...current, config } : current));
-                setDraft((current) => {
-                  const saved = draftOf(config)[key];
-                  const added = Array.isArray(saved) ? saved.at(-1) : undefined;
-                  const listed = current[key];
-                  if (added === undefined || !Array.isArray(listed)) {
-                    return { ...current, [key]: saved };
-                  }
-                  return { ...current, [key]: [...listed, added] };
-                });
+                const before = draftOf(loaded.config)[key];
+                setDraft((current) => ({
+                  ...current,
+                  [key]: withEdits(before, current[key], draftOf(config)[key]),
+                }));
                 onSaved?.(config);
                 void getEnvStatus()
                   .then((env) => setLoaded((current) => (current ? { ...current, env } : current)))
