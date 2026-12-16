@@ -83,6 +83,8 @@ With `model.send_diffs` on, the changed lines of each change go to the classify 
 
 `release.json` records only whether a change's diff was sent and its size, never the diff.
 
+With `model.visible_text` on (the default once `send_diffs` is), the item-writing prompt also gets a short `visible` list per change: words a user sees that the diff added (on-screen text, routes, setting names), pulled by fixed rules from the lines the diff already sent. It is untrusted data inside the data block, each entry cut to one line of 80 characters with control and direction characters removed; a link or anything shaped like a credential is dropped. It is never built for the changes listed above, counts against `model.diff_limits`, and is never written to the bundle. The other writing prompts never get it.
+
 Your voice profile (`justshipped.voice.md`), when there is one, goes to the writing and image-designing prompts as your own instructions. It is checked each time it is read: at most 4 KB, no links, nothing shaped like a credential; one that fails is not used, with a warning. `justshipped voice learn` and the studio's **Learn from my edits** send the text the tool wrote and your edited version of it, from the bundles on disk, to your configured model in one call and nowhere else. An edit that repeats a security or embargoed change's title or link, or holds anything shaped like a credential, is not sent. To learn from them, `release.json` keeps each edit's replaced text beside it (`overrides[].generated`), so that text travels wherever `release.json` does.
 
 With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
