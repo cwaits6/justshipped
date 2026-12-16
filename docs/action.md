@@ -159,6 +159,27 @@ A run by hand queues in the concurrency group of its version, and once started i
 
 A workflow written by an earlier `init` does not have the trigger. Add the `workflow_dispatch` block, the `|| inputs.version` in the group and the `|| github.event_name == 'workflow_dispatch'` in the ship job's `if` as shown above, or copy the file for your release tool from [`examples/workflows/`](../examples/workflows/) again. `justshipped doctor` says when approval is required and no workflow that ships can be started by hand.
 
+## Launch kit page
+
+With `launch-kit: true`, the action builds the newest release bundle into a read-only [launch kit page](kit.md) after the run (`justshipped kit`) and uploads the folder as a workflow artifact, and the preview comment gets one line linking the run's artifacts. Anyone on the team can download it from the run's page and open `index.html`: every piece as it will go out, its images, the readiness findings and the launch checklist, with a copy button on each piece. Nothing is approved, edited or sent from it.
+
+```yaml
+      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+        with:
+          args: preview
+          launch-kit: true
+          launch-kit-retention-days: 14
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+- **Off by default.** The page holds the release's drafts, which are not public before it ships. On a public repository any signed-in GitHub user can download a run's artifacts, so turn it on only where the team alone should see them, such as a private repository.
+- **Never on the changelog site.** The page is written to the runner's temporary folder, outside the repository, and uploaded with the official [`actions/upload-artifact`](https://github.com/actions/upload-artifact) pinned to a commit. Nothing under `internal/` is on it unless [`outputs.kit.internal`](config.md#outputs) is on.
+- **The comment's line** is built from GitHub's own run values (`GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`), never from the pull request's text, and is left out when any of them is not the shape GitHub gives. It links the run's artifacts list, since the comment is posted before the upload.
+- `launch-kit-args` passes arguments to `justshipped kit`, such as `--config apps/pebble/justshipped.yml` or a version. The action sets `--out` itself.
+
+Other CI systems run `justshipped kit --out <dir>` and keep the folder however they keep artifacts: see [In CI](kit.md#in-ci).
+
 ## Without a personal token
 
 When the release tool runs with the workflow's own `GITHUB_TOKEN`, the `pull_request` runs for its pull request wait for someone to approve them, each time it is updated. A `workflow_run` workflow is started by the release workflow finishing, not by the pull request, so it needs no other token. This one previews a release-please pull request; `workflows` names the workflow that runs the release tool:
@@ -238,6 +259,10 @@ Two limits. The `release` event is stricter: a release published with the defaul
 | `version` | the pinned release | Release to run: `1.2.3` (a leading `v` is dropped) or `latest`. Unset, it is the release the action is pinned to. A release is accepted only if the pinned commit records its checksums: a stable release up to the pinned one, back to the first release that recorded them. A newer release, a pre-release, or `latest` resolving past the pin fails before a download; pin the action to a newer commit instead. |
 | `working-directory` | `.` | Directory to run in. |
 | `github-token` | `${{ github.token }}` | Token given to the run as `GITHUB_TOKEN`. |
+| `launch-kit` | `false` | `true` builds the newest bundle into a read-only [launch kit page](#launch-kit-page) after the run and uploads it as a workflow artifact; the preview comment links the run's artifacts. |
+| `launch-kit-args` | | Arguments passed to `justshipped kit`, such as `--config <path>` or a version. Split on whitespace, like `args`. |
+| `launch-kit-name` | `justshipped-launch-kit` | Name of the launch kit artifact. |
+| `launch-kit-retention-days` | `0` | Days the artifact is kept; `0` keeps the repository's default. |
 
 Other settings, such as an AI provider key, are passed as environment variables on the step. Just Shipped reads secrets by environment variable name only.
 

@@ -905,6 +905,57 @@
             }
           }
         },
+        "kit": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "out": {
+              "default": "launch-kit",
+              "description": "The folder justshipped kit writes the launch kit page to, relative to the repository (default launch-kit). Never the changelog site's folder or one inside the bundle folder.",
+              "type": "string",
+              "minLength": 1
+            },
+            "internal": {
+              "default": false,
+              "description": "Show the pieces under internal/ (the support memo) on the launch kit page, marked as for the team only. Off by default.",
+              "type": "boolean"
+            },
+            "pieces": {
+              "default": [
+                "changelog",
+                "post",
+                "email",
+                "social",
+                "store",
+                "chat",
+                "launch",
+                "feed",
+                "developer",
+                "video",
+                "support"
+              ],
+              "description": "The kinds of piece the launch kit page shows: changelog, post, email, social, store, chat, launch, feed, developer, video and support (support only with internal on). Default: every kind.",
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "changelog",
+                  "post",
+                  "email",
+                  "social",
+                  "store",
+                  "chat",
+                  "launch",
+                  "feed",
+                  "developer",
+                  "video",
+                  "support"
+                ]
+              }
+            }
+          }
+        },
         "keep": {
           "default": {},
           "type": "object",

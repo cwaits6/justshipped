@@ -10,6 +10,8 @@ justshipped site --from-releases       # also read the bundle zips on your Relea
 
 With no release to show, `justshipped site` writes nothing and exits 1: see [Where the bundles come from](#where-the-bundles-come-from).
 
+The site shows shipped releases only. To look over a release's drafts before it ships, build its [launch kit page](kit.md) instead: it is never written into the site's folder.
+
 ## What it writes
 
 | Path | What |

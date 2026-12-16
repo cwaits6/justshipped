@@ -74,6 +74,11 @@ const CSP =
 // HTML: still no inline script, no eval and no connection to anywhere.
 const SEARCH_CSP = `${CSP}; script-src 'self'; require-trusted-types-for 'script'`;
 
+/** The site's policy for a page that runs one of its own script files, or none. */
+export function pagePolicy(script: boolean): string {
+  return script ? SEARCH_CSP : CSP;
+}
+
 /** Where the search script lands in the site. */
 export const SEARCH_PATH = "assets/search.js";
 
@@ -104,7 +109,7 @@ export function languageName(tag: string): string {
   }
 }
 
-interface ShellOptions {
+export interface ShellOptions {
   title: string;
   /** From this page to the site's root: `""`, `../`, or an absolute base path for 404.html. */
   root: string;
@@ -115,6 +120,24 @@ interface ShellOptions {
   main: string;
   /** Load the site's search script. */
   search?: boolean | undefined;
+  /**
+   * A page that is not one of the site's own (the launch kit): its stylesheet and script (paths
+   * from the root), no feed links, its own footer, and a `noindex` for any crawler. The policy
+   * stays the site's.
+   */
+  own?:
+    | {
+        stylesheet: string;
+        script?: string | undefined;
+        /** Footer HTML, already escaped. */
+        footer: string;
+      }
+    | undefined;
+}
+
+/** The page around `main`: head, header with logo and languages, footer. */
+export function pageShell(ctx: PageContext, options: ShellOptions): string {
+  return shell(ctx, options);
 }
 
 function shell(ctx: PageContext, options: ShellOptions): string {
@@ -138,12 +161,7 @@ function shell(ctx: PageContext, options: ShellOptions): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${options.search ? SEARCH_CSP : CSP}">
-<meta name="referrer" content="no-referrer">
-<title>${escapeHtml(options.title)}</title>
-<link rel="stylesheet" href="${escapeHtml(`${root}assets/site.css`)}">
-<link rel="alternate" type="application/atom+xml" title="${escapeHtml(ctx.app)}" href="${escapeHtml(`${home}feed.xml`)}">
-${options.search ? `<script src="${escapeHtml(`${root}${SEARCH_PATH}`)}" defer></script>\n` : ""}</head>
+${options.own === undefined ? siteHead(ctx, options) : ownHead(options, options.own)}</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
@@ -154,12 +172,36 @@ ${languages}
 ${options.main}
 </main>
 <footer class="site-footer">
-<a href="${escapeHtml(`${home}feed.xml`)}">Atom feed</a>
-<a href="${escapeHtml(`${home}whats-new.json`)}">whats-new.json</a>
+${
+  options.own === undefined
+    ? `<a href="${escapeHtml(`${home}feed.xml`)}">Atom feed</a>
+<a href="${escapeHtml(`${home}whats-new.json`)}">whats-new.json</a>`
+    : options.own.footer
+}
 </footer>
 </body>
 </html>
 `;
+}
+
+function siteHead(ctx: PageContext, options: ShellOptions): string {
+  const { root, home } = options;
+  return `<meta http-equiv="Content-Security-Policy" content="${options.search ? SEARCH_CSP : CSP}">
+<meta name="referrer" content="no-referrer">
+<title>${escapeHtml(options.title)}</title>
+<link rel="stylesheet" href="${escapeHtml(`${root}assets/site.css`)}">
+<link rel="alternate" type="application/atom+xml" title="${escapeHtml(ctx.app)}" href="${escapeHtml(`${home}feed.xml`)}">
+${options.search ? `<script src="${escapeHtml(`${root}${SEARCH_PATH}`)}" defer></script>\n` : ""}`;
+}
+
+function ownHead(options: ShellOptions, own: NonNullable<ShellOptions["own"]>): string {
+  const { root } = options;
+  return `<meta http-equiv="Content-Security-Policy" content="${pagePolicy(own.script !== undefined)}">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>${escapeHtml(options.title)}</title>
+<link rel="stylesheet" href="${escapeHtml(`${root}${own.stylesheet}`)}">
+${own.script === undefined ? "" : `<script src="${escapeHtml(`${root}${own.script}`)}" defer></script>\n`}`;
 }
 
 /** ` data-areas="..."` for the search script, when the index has search. */
