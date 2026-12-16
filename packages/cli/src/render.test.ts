@@ -121,9 +121,10 @@ describe("generate and render with the bundled renderer", () => {
 
   it("draws a roundup's images again, keeps an edit of a sidecar and records the hashes", async () => {
     expect(await cli(["generate", "--no-ai", "--to", "v1.1.0"])).toMatchObject({ code: 0 });
-    const made = await cli(["roundup", "--month", "2026-05", "--no-ai"]);
+    // The fixture's release was tagged in March, which places it, though its bundle is made in May.
+    const made = await cli(["roundup", "--month", "2026-03", "--no-ai"]);
     expect(made).toMatchObject({ code: 0, stderr: "" });
-    const folder = join("releases", "roundups", "2026-05");
+    const folder = join("releases", "roundups", "2026-03");
     const dir = join(repo.dir, folder);
     const image = join(dir, "images", "release-summary-bluesky.png");
     const sidecarPath = join(dir, "images", "release-summary-bluesky.json");
@@ -148,7 +149,7 @@ describe("generate and render with the bundled renderer", () => {
     expect(existsSync(join(dir, "release.json"))).toBe(false);
 
     // Made again, the roundup keeps the person's words on the image.
-    expect(await cli(["roundup", "--month", "2026-05", "--no-ai"])).toMatchObject({ code: 0 });
+    expect(await cli(["roundup", "--month", "2026-03", "--no-ai"])).toMatchObject({ code: 0 });
     expect(JSON.parse(await readFile(sidecarPath, "utf8")).fields.title).toBe("May, summed up");
   });
 });

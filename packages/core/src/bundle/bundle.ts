@@ -2,7 +2,13 @@
 import type { Dirent } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type Override, ReleaseBundle } from "@justshipped/sdk";
+import {
+  ITEM_SUMMARY_MAX,
+  ITEM_TITLE_MAX,
+  type Override,
+  Override as OverrideSchema,
+  ReleaseBundle,
+} from "@justshipped/sdk";
 import { trimEndChars } from "../outputs/trim";
 import { sha256Hex } from "./hash";
 import { linkOnBundlePath } from "./links";
@@ -201,8 +207,20 @@ export async function refuseLinkedFolder(dir: string): Promise<boolean> {
   return true;
 }
 
+export interface ReadBundleOptions {
+  /**
+   * Given, an item rename (`kind: "item"` override) the schema refuses, such as a title
+   * written by hand over its length cap, is removed before the strict parse, and this is told
+   * which item lost its rename. Left out, the read is strict: such a rename fails it.
+   */
+  warn?: ((message: string) => void) | undefined;
+}
+
 /** Reads and validates `release.json`, naming the bundle and the offending key on failure. */
-export async function readBundle(dir: string): Promise<ReleaseBundle> {
+export async function readBundle(
+  dir: string,
+  options: ReadBundleOptions = {},
+): Promise<ReleaseBundle> {
   let text: string;
   try {
     // A linked manifest could pass off metadata from outside the bundle as its own.
@@ -217,7 +235,66 @@ export async function readBundle(dir: string): Promise<ReleaseBundle> {
   } catch {
     throw new Error(`Bundle ${dir}: ${RELEASE_JSON} is not valid JSON`);
   }
-  return validate(dir, raw);
+  const { warn } = options;
+  return validate(dir, warn === undefined ? raw : withoutInvalidRenames(raw, warn));
+}
+
+const ITEM_ID_SHOWN_MAX = 80;
+
+/**
+ * `raw` without the item renames the override schema refuses on their own. A person may edit
+ * `release.json` by hand, and one over-long title must not stop the whole read. Every other
+ * override, and every other key, is left to the strict parse.
+ */
+function withoutInvalidRenames(raw: unknown, warn: (message: string) => void): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const { overrides } = raw as { overrides?: unknown };
+  if (!Array.isArray(overrides)) return raw;
+  const kept = overrides.filter((entry: unknown) => {
+    if (
+      typeof entry !== "object" ||
+      entry === null ||
+      (entry as { kind?: unknown }).kind !== "item"
+    ) {
+      return true;
+    }
+    const parsed = OverrideSchema.safeParse(entry);
+    if (parsed.success) return true;
+    // The rename's own text is never printed: only the item it was on, and which rule it broke.
+    warn(
+      `The rename of ${shownItem((entry as { itemId?: unknown }).itemId)} in ${RELEASE_JSON} ${renameProblem(parsed.error.issues)}, so it was dropped.`,
+    );
+    return false;
+  });
+  return kept.length === overrides.length ? raw : { ...raw, overrides: kept };
+}
+
+/** Why an item rename was refused, from the fields the schema named: never the values. */
+function renameProblem(issues: readonly { path: readonly PropertyKey[] }[]): string {
+  const fields = new Set(issues.map((issue) => issue.path[0]));
+  if (fields.has("title") || fields.has("summary")) {
+    return `does not fit (a title is one line of at most ${ITEM_TITLE_MAX} characters, a summary at most ${ITEM_SUMMARY_MAX})`;
+  }
+  if (fields.has("itemId") || fields.has("changeIds")) {
+    return "is not tied to an item (it needs the item's id and at least one of its changes)";
+  }
+  if (issues.some((issue) => issue.path.length === 0)) {
+    return "has neither a title nor a summary";
+  }
+  return "is not a valid rename";
+}
+
+function shownItem(itemId: unknown): string {
+  if (
+    typeof itemId !== "string" ||
+    itemId.length === 0 ||
+    itemId.length > ITEM_ID_SHOWN_MAX ||
+    /[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(itemId) ||
+    looksLikeSecret(itemId)
+  ) {
+    return "an item";
+  }
+  return `item ${JSON.stringify(itemId)}`;
 }
 
 function validate(dir: string, raw: unknown): ReleaseBundle {
@@ -438,11 +515,17 @@ async function isPlainFile(dir: string, key: string): Promise<boolean> {
   return true;
 }
 
-/** The bundle already written in `dir`, with a person's edits turned into overrides. */
-export async function existingBundle(dir: string): Promise<ReleaseBundle | undefined> {
+/**
+ * The bundle already written in `dir`, with a person's edits turned into overrides. With a
+ * `warn`, an item rename the schema refuses is dropped and named (see {@link ReadBundleOptions}).
+ */
+export async function existingBundle(
+  dir: string,
+  options: ReadBundleOptions = {},
+): Promise<ReleaseBundle | undefined> {
   let bundle: ReleaseBundle;
   try {
-    bundle = await readBundle(dir);
+    bundle = await readBundle(dir, options);
   } catch (error) {
     if (error instanceof Error && isMissing(error.cause)) return undefined;
     throw error;

@@ -98,7 +98,7 @@ export function rankByRules(candidates: readonly RoundupCandidate[]): RoundupCan
     .sort(
       (a, b) =>
         b.candidate.importance - a.candidate.importance ||
-        Date.parse(b.candidate.generatedAt) - Date.parse(a.candidate.generatedAt) ||
+        Date.parse(b.candidate.placedAt) - Date.parse(a.candidate.placedAt) ||
         a.index - b.index,
     )
     .map(({ candidate }) => candidate);
@@ -307,7 +307,7 @@ function roundupPrompt(
       candidates.map(([id, candidate]) => ({
         id,
         release: candidate.version,
-        date: candidate.generatedAt.slice(0, 10),
+        date: candidate.placedAt.slice(0, 10),
         title: candidate.title,
         summary: candidate.summary,
         kind: candidate.kind,

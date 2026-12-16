@@ -14,6 +14,7 @@ import { sha256Hex } from "../bundle/hash";
 import { safeJoin } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
 import { COVERED_BY_PR_RULE } from "../collect";
+import { type PlaceBy, type PlacedBy, placeRelease, releaseTargetIds, tagDates } from "./dates";
 import { ROUNDUPS_DIR } from "./manifest";
 
 /** The most characters of one release's notes that reach the model. */
@@ -29,8 +30,10 @@ export interface RoundupCandidate {
   id: string;
   version: string;
   itemId: string;
-  /** The release's `generatedAt`, for "newest first". */
+  /** The release's `generatedAt`. */
   generatedAt: string;
+  /** The date its release is placed by (see {@link RoundupRelease.placedAt}), for "newest first". */
+  placedAt: string;
   title: string;
   summary: string;
   kind: ReleaseBundle["items"][number]["kind"];
@@ -40,6 +43,10 @@ export interface RoundupCandidate {
 export interface RoundupRelease {
   version: string;
   generatedAt: string;
+  /** The date the release is placed in a period by: its tag's, its Release's, or `generatedAt`. */
+  placedAt: string;
+  /** Where `placedAt` came from. `bundle` is the fallback when no release date is known. */
+  placedBy: PlacedBy;
   /** sha256 of its `release.json` bytes as read. */
   releaseHash: string;
   items: RoundupCandidate[];
@@ -54,15 +61,23 @@ export interface ReadSourcesOptions {
   /** The absolute bundle folder (`outputs.bundle_dir`). */
   bundleDir: string;
   app: string;
-  /** Inclusive `YYYY-MM-DD`, compared with each bundle's `generatedAt` date (UTC). */
+  /** Inclusive `YYYY-MM-DD`, compared with each release's placing date (UTC). */
   from: string;
   to: string;
   config: Config;
   warn: (message: string) => void;
+  /**
+   * What places a release in the period: `release` (its tag's date, else its Release's publish
+   * date, else `generatedAt`) or `bundle` (`generatedAt` only). Default: the config's
+   * `roundup.place_by`.
+   */
+  placeBy?: PlaceBy | undefined;
+  /** The repository whose tags give the tag dates. Without it, no tag date is known. */
+  cwd?: string | undefined;
 }
 
 /**
- * The app's release bundles under `bundleDir` made within the range, oldest first. A folder
+ * The app's release bundles under `bundleDir` placed within the range, oldest first. A folder
  * that is not a bundle is skipped; one whose `release.json` exists but cannot be read is
  * skipped with a warning. Pre-release bundles are left out: the stable release repeats them.
  */
@@ -74,13 +89,19 @@ export async function readRoundupSources(options: ReadSourcesOptions): Promise<R
     if (isMissing(error)) return [];
     throw error;
   }
+  const placeBy = options.placeBy ?? options.config.roundup.place_by;
+  const tags =
+    placeBy === "release" && options.cwd !== undefined ? await tagDates(options.cwd) : new Map();
+  const releaseTargets = releaseTargetIds(options.config.targets);
   const releases: RoundupRelease[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name === ROUNDUPS_DIR) continue;
     const dir = join(options.bundleDir, entry.name);
     let bundle: ReleaseBundle;
     try {
-      bundle = await readBundle(dir);
+      bundle = await readBundle(dir, {
+        warn: (message) => options.warn(`${entry.name}: ${message}`),
+      });
     } catch (error) {
       if (!(error instanceof Error && isMissing(error.cause))) {
         options.warn(`The bundle in ${entry.name} cannot be read, so the roundup leaves it out.`);
@@ -88,14 +109,14 @@ export async function readRoundupSources(options: ReadSourcesOptions): Promise<R
       continue;
     }
     if (bundle.app !== options.app || bundle.prerelease) continue;
-    const date = bundle.generatedAt.slice(0, 10);
+    const placed = await placeRelease(dir, bundle, placeBy, tags, releaseTargets);
+    const date = placed.at.slice(0, 10);
     if (date < options.from || date > options.to) continue;
     const bytes = new Uint8Array(await readFile(safeJoin(dir, "release.json")));
-    releases.push(await sourceRelease(dir, bundle, await sha256Hex(bytes), options));
+    releases.push(await sourceRelease(dir, bundle, placed, await sha256Hex(bytes), options));
   }
   return releases.sort(
-    (a, b) =>
-      Date.parse(a.generatedAt) - Date.parse(b.generatedAt) || compare(a.version, b.version),
+    (a, b) => Date.parse(a.placedAt) - Date.parse(b.placedAt) || compare(a.version, b.version),
   );
 }
 
@@ -179,6 +200,7 @@ export function repeatsPrivateText(notes: string, bundle: ReleaseBundle, config:
 async function sourceRelease(
   dir: string,
   bundle: ReleaseBundle,
+  placed: { at: string; by: PlacedBy },
   releaseHash: string,
   options: ReadSourcesOptions,
 ): Promise<RoundupRelease> {
@@ -188,6 +210,7 @@ async function sourceRelease(
     version: bundle.version,
     itemId: item.id,
     generatedAt: bundle.generatedAt,
+    placedAt: placed.at,
     title: item.title,
     summary: item.summary,
     kind: item.kind,
@@ -196,6 +219,8 @@ async function sourceRelease(
   const release: RoundupRelease = {
     version: bundle.version,
     generatedAt: bundle.generatedAt,
+    placedAt: placed.at,
+    placedBy: placed.by,
     releaseHash,
     items,
   };
