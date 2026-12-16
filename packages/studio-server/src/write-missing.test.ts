@@ -60,6 +60,22 @@ describe("writing a piece the release does not have yet", () => {
     expect(writes[0]?.prompt).toMatch(/^Output: social post for x/);
   });
 
+  it("records a new piece as written by the model when the release records who wrote each file", async () => {
+    const { open } = studioWith({ social: { channels: ["bluesky", "x"] } });
+    studio = await open;
+    const path = join(studio.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    release.writtenBy = { "social/bluesky.md": "rules" };
+    await writeFile(path, JSON.stringify(release));
+    const response = await studio.app.request(
+      `${base}/regenerate`,
+      json("POST", { target: "social:x" }),
+    );
+    expect(response.status).toBe(200);
+    const after = await readBundle(studio.dir);
+    expect(after.writtenBy).toEqual({ "social/bluesky.md": "rules", "social/x.md": "ai" });
+  });
+
   it("writes launch copy and chat copy into their own records", async () => {
     const { open } = studioWith({
       social: { channels: ["bluesky"] },

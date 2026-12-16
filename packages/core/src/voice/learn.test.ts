@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, type Override, ReleaseBundle } from "@justshipped/sdk";
@@ -113,11 +113,29 @@ describe("collectEditPairs", () => {
       ],
       leftOut: 0,
       withheld: 0,
+      titles: [],
     });
     expect((await collectEditPairs(root, { app: "Pebble", since: "v1.1.0" })).pairs).toHaveLength(
       1,
     );
     await expect(collectEditPairs(root, { since: "3.0.0" })).rejects.toThrow(VoiceLearnError);
+  });
+
+  it("prints a bundle folder's name in a warning without its control characters", async () => {
+    const name = "1.1.0\u001b[31m\u202e";
+    const made = bundle("1.1.0", "2026-02-01T00:00:00.000Z", []);
+    await writeBundle(join(root, name), made, {});
+    const raw = JSON.parse(await readFile(join(root, name, "release.json"), "utf8"));
+    raw.overrides = [
+      { kind: "item", itemId: "i1", changeIds: ["commit:aaa1"], title: "x".repeat(200) },
+    ];
+    await writeFile(join(root, name, "release.json"), JSON.stringify(raw));
+    const warnings: string[] = [];
+    await collectEditPairs(root, { warn: (message) => warnings.push(message) });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^1\.1\.0 \[31m\s*: /);
+    expect(warnings[0]).not.toContain("\u001b");
+    expect(warnings[0]).not.toContain("\u202e");
   });
 
   it("withholds an edit that repeats a security change, or holds a credential", async () => {
@@ -132,7 +150,12 @@ describe("collectEditPairs", () => {
     ]);
     // `release.json` refuses a credential, but an editor can put one in the file afterwards.
     await writeFile(join(root, "1.1.0", "email.md"), `Token ghp_${"A1b2C3d4".repeat(4)}\n`);
-    expect(await collectEditPairs(root)).toEqual({ pairs: [], leftOut: 0, withheld: 2 });
+    expect(await collectEditPairs(root)).toEqual({
+      pairs: [],
+      leftOut: 0,
+      withheld: 2,
+      titles: [],
+    });
   });
 
   it("learns from the first language only, not a translation's edits", async () => {
@@ -187,6 +210,7 @@ describe("collectEditPairs", () => {
       pairs: [],
       leftOut: 0,
       withheld: 0,
+      titles: [],
     });
   });
 });
@@ -271,5 +295,68 @@ describe("renderVoiceProfile", () => {
     });
     expect(new TextEncoder().encode(text ?? "").length).toBeLessThanOrEqual(4096);
     expect(text).not.toContain("\u001b");
+  });
+});
+
+describe("words to avoid that are the app's own", () => {
+  const reply = {
+    tone: [],
+    words_to_use: ["in one look"],
+    words_to_avoid: ["right away", "archive", "Pebble", "at a glance", "arch"],
+    length: [],
+    structure: [],
+  };
+
+  it("are dropped when they are the app's name or in an item's title, in any case", () => {
+    let dropped = 0;
+    const text = renderVoiceProfile(reply, {
+      protectedText: ["Pebble", "Archive old habits", "Streak reminders"],
+      onProtected: (count) => {
+        dropped = count;
+      },
+    });
+    expect(text).toContain("- right away");
+    expect(text).toContain("- at a glance");
+    // Whole words only: "arch" is not in "Archive old habits".
+    expect(text).toContain("- arch");
+    expect(text).not.toMatch(/^- archive$/im);
+    expect(text).not.toMatch(/^- Pebble$/m);
+    expect(text).toContain("- in one look");
+    expect(dropped).toBe(2);
+  });
+
+  it("are kept with nothing to protect", () => {
+    expect(renderVoiceProfile(reply)).toMatch(/^- archive$/m);
+  });
+
+  it("come from the item titles and renames of the bundles read", async () => {
+    const dir = join(root, "1.1.0");
+    const made = bundle("1.1.0", "2026-02-01T00:00:00.000Z", [
+      { kind: "text", target: "changelog.md", value: AFTER, generated: BEFORE },
+      { kind: "item", itemId: "i1", changeIds: ["commit:aaa1"], title: "Restore a habit" },
+    ]);
+    made.items = [
+      {
+        id: "i1",
+        title: "Archive old habits",
+        summary: "Old habits move out of the way.",
+        kind: "new",
+        importance: 3,
+        audience: "public",
+        changeIds: ["commit:aaa1"],
+      },
+    ];
+    await writeBundle(dir, made, { "changelog.md": BEFORE });
+    await writeFile(join(dir, "changelog.md"), AFTER);
+    const { titles } = await collectEditPairs(root);
+    expect(titles).toEqual(["Archive old habits", "Restore a habit"]);
+
+    // A bundle before the --since cutoff gives no edits, but its titles are still protected.
+    await writeEdited("1.2.0", "2026-03-01T00:00:00.000Z", [
+      { kind: "text", target: "changelog.md", value: "Newer edit.\n", generated: "Newer.\n" },
+    ]);
+    const since = await collectEditPairs(root, { since: "1.2.0" });
+    expect(since.pairs.map((pair) => pair.version)).toEqual(["1.2.0"]);
+    expect(since.titles).toEqual(["Archive old habits", "Restore a habit"]);
   });
 });

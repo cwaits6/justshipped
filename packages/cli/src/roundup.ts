@@ -28,6 +28,7 @@ const OPTIONS = {
   "dry-run": { type: "boolean" },
   "no-ai": { type: "boolean" },
   fresh: { type: "boolean" },
+  "place-by": { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -51,11 +52,17 @@ Options:
   --dry-run             Show what would be written, and write nothing
   --no-ai               Use rules only: the top items by importance, newest first
   --fresh               Discard edits in an existing roundup of this name
+  --place-by <how>      What places a release in the period, for this run:
+                        release or bundle (default: roundup.place_by, release)
   --json                Print one JSON object on stdout
   -h, --help            Show this help
 
-A release is in the period when its bundle was made (generatedAt) on one of its
-days. Publish a roundup with "justshipped publish <roundup folder> --to <id>".
+A release is in the period when it was released on one of its days: the date of
+its tag in this repository, else the publish date its forge Release recorded in
+published.json, else when its bundle was made (generatedAt), and the roundup names
+the releases placed by that fallback. With --place-by bundle (or roundup.place_by:
+bundle), every release is placed by when its bundle was made.
+Publish a roundup with "justshipped publish <roundup folder> --to <id>".
 
 ${PROGRESS_HELP}`;
 
@@ -75,6 +82,13 @@ export async function roundupCommand(
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped roundup --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+  const placeBy = values["place-by"];
+  if (placeBy !== undefined && placeBy !== "release" && placeBy !== "bundle") {
+    return fail(
+      ExitCode.Unexpected,
+      `--place-by takes release or bundle, not ${JSON.stringify(printable(placeBy))}.`,
+    );
+  }
 
   let diagnostics: Awaited<ReturnType<typeof openDiagnostics>>;
   try {
@@ -112,6 +126,7 @@ export async function roundupCommand(
       renderer: rendererOf(env),
       imageModels: env.imageModels ?? IMAGES,
       observe: diagnostics.observe,
+      placeBy,
     });
   } catch (error) {
     const failed = fail(exitCodeOf(error), messageOf(error));
@@ -148,6 +163,7 @@ function toJson(result: RoundupResult, shown: (file: string) => string) {
     dir: shown("."),
     dryRun: !result.written,
     sources: manifest.sources.map(({ version, generatedAt }) => ({ version, generatedAt })),
+    placedByBundleDate: result.placedByBundleDate,
     items: manifest.items.map(({ version, title }) => ({ version, title })),
     files: result.files.map(shown),
     kept: result.kept.map(shown),
@@ -169,6 +185,11 @@ function report(result: RoundupResult, shown: (file: string) => string, env: Gen
     `${prompt} ${printable(manifest.app)} roundup ${manifest.name}: ${manifest.range.from} to ${manifest.range.to}`,
     "",
     `Releases: ${manifest.sources.map((source) => printable(source.version)).join(", ")}`,
+    ...(result.placedByBundleDate.length === 0
+      ? []
+      : [
+          `Placed by when its bundle was made (no tag or Release date found): ${result.placedByBundleDate.map(printable).join(", ")}`,
+        ]),
     "Items:",
     ...manifest.items.map((item) => `  ${printable(item.version)}  ${printable(item.title)}`),
     "",

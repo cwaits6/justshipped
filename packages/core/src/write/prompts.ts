@@ -3,6 +3,13 @@ import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import type { LaunchChannel, LaunchPart } from "../outputs/launch";
 import type { ItemImpact } from "./impact";
 
+/**
+ * Part of every fingerprint (`fingerprint.ts`). A prompt's own wording is in the fingerprint
+ * already; bump this when what shapes a text outside the first prompt changes (the rewrite
+ * prompts, the checker, a finishing rule), so pieces kept as unchanged are written again.
+ */
+export const PROMPT_VERSION = 1;
+
 /** The most text of one change's body that goes into a prompt. */
 export const CHANGE_BODY_CAP = 2000;
 

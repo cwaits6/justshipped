@@ -50,7 +50,10 @@ export interface OverridePatch {
 export type RegenerateInstruction = "shorter" | "simpler" | "more-detail" | (string & {});
 
 export interface RegenerateRequest {
-  /** `all`, an output key (`changelog`, `social:<channel>`), or `changelog#<block index>`. */
+  /**
+   * `all`, `fallbacks` (only the files written by rules), an output key (`changelog`,
+   * `social:<channel>`), or `changelog#<block index>`.
+   */
   target: string;
   instruction?: RegenerateInstruction;
 }

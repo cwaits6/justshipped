@@ -120,6 +120,7 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped brand` | Find the app's logo, colors and fonts in the repo |
 | `justshipped generate [range]` | Collect, classify, and write a release bundle |
 | `justshipped render [bundle]` | Re-render images from their sidecars |
+| `justshipped rewrite <piece>...` | Write one or more pieces again, leaving the rest as they are |
 | `justshipped roundup` | Combine a month or quarter of releases into one kit |
 | `justshipped site` | Build a static changelog site and the What's new widget |
 | `justshipped studio` | Open the local web app to refine a bundle; `--from-branch <version>` first fetches a preview's bundle from its branch |

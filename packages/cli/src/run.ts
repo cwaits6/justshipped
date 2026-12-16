@@ -10,7 +10,7 @@ import { GLOBAL_OPTIONS_HELP, type GlobalFlags, takeGlobalFlags } from "./diagno
 import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
-import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
+import { type CommandResult, type GenerateEnv, generateCommand, printable } from "./generate";
 import { initCommand } from "./init";
 import { itemCommand } from "./item";
 import { keepCommand } from "./keep";
@@ -20,6 +20,7 @@ import { publishCommand } from "./publish";
 import { pullCommand } from "./pull";
 import { renderCommand } from "./render";
 import { reviewCommand } from "./review";
+import { rewriteCommand } from "./rewrite";
 import { roundupCommand } from "./roundup";
 import { siteCommand } from "./site";
 import { studioCommand } from "./studio";
@@ -36,6 +37,7 @@ const COMMANDS = [
   ["brand", "Find the app's logo, colors and fonts in the repo"],
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
+  ["rewrite <piece>...", "Write one or more pieces again, leaving the rest as they are"],
   ["roundup", "Combine a month or quarter of releases into one kit"],
   ["site", "Build a static changelog site and the What's new widget"],
   ["studio", "Open the local web app to refine a bundle"],
@@ -51,16 +53,22 @@ const COMMANDS = [
   ["keep [bundle]", "Keep a bundle on a branch or in a pull request, for later"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["channels <target>", "List the channels a scheduler's key can see"],
-  ["voice learn", "Propose a voice profile from your edits"],
+  ["voice <command>", "Learn how the app's notes are written"],
   ["plugins", "List plugins and check their settings"],
   ["doctor", "Check git, config, keys, and browser"],
 ] as const;
+
+/** Subcommands listed under their command, as `justshipped voice learn` is typed. */
+const SUBCOMMANDS: Partial<Record<string, readonly (readonly [string, string])[]>> = {
+  "voice <command>": [["learn", "Propose a voice profile from your edits"]],
+};
 
 const BUILT: Partial<
   Record<string, (args: readonly string[], env: GenerateEnv) => Promise<CommandResult>>
 > = {
   generate: generateCommand,
   render: renderCommand,
+  rewrite: rewriteCommand,
   roundup: roundupCommand,
   site: siteCommand,
   studio: studioCommand,
@@ -85,7 +93,10 @@ const BUILT: Partial<
 
 function help(env: ColorEnv): string {
   const width = Math.max(...COMMANDS.map(([name]) => name.length));
-  const lines = COMMANDS.map(([name, desc]) => `  ${name.padEnd(width)}  ${desc}`);
+  const lines = COMMANDS.flatMap(([name, desc]) => [
+    `  ${name.padEnd(width)}  ${desc}`,
+    ...(SUBCOMMANDS[name] ?? []).map(([sub, text]) => `    ${sub.padEnd(width - 2)}  ${text}`),
+  ]);
   return [
     `${style(env).prompt} justshipped ${pkg.version}`,
     "",
@@ -145,6 +156,17 @@ export async function run(argv: readonly string[], env: RunEnv = {}): Promise<Ru
   return {
     code: ExitCode.Unexpected,
     stdout: "",
-    stderr: `Unknown command: ${first}\nRun "justshipped --help" to see commands.\n`,
+    stderr: `Unknown command: ${printable(first)}\n${spacedHint(first)}Run "justshipped --help" to see commands.\n`,
   };
+}
+
+/**
+ * A known command and its subcommand passed as one quoted argument ("voice learn") is a
+ * shell quoting slip: name the form with the words apart.
+ */
+function spacedHint(first: string): string {
+  const words = first.trim().split(/\s+/);
+  const [head] = words;
+  if (words.length < 2 || head === undefined || !Object.hasOwn(BUILT, head)) return "";
+  return `Type the words apart: justshipped ${printable(words.join(" "))}\n`;
 }

@@ -226,6 +226,9 @@
     "changelog.md": "2e0e416e2c22ed50f8843c679f6e331b3cc2a8680d1faaffdc47f05b5d0de6a3"
   },
   "overrides": [],
+  "writtenBy": {
+    "changelog.md": "rules"
+  },
   "leftOut": [
     {
       "changeId": "commit:cf346412077900e19fca22bfddf6ce8650a33363",

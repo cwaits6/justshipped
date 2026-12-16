@@ -145,13 +145,13 @@ describe("readinessFindings", () => {
       id: "written-without-model",
       severity: "warning",
       message:
-        "1 file was written by rules, not by the model, because the model call failed: email.md.",
-      where: "Run `justshipped generate` again once the model works",
+        "1 file was written by rules, not by the model, because a model call failed or the token cap was reached: email.md.",
+      where: "Run `justshipped generate --retry-fallbacks` once the model works",
     });
     const many = ["changelog.md", "social/x.md", "store/play.txt", "email.md", "chat/slack.md"];
     const [first] = findings(bundleWith({ model: { ...model, rulesWritten: many } }));
     expect(first?.message).toBe(
-      "5 files were written by rules, not by the model, because the model call failed: changelog.md, social/x.md, store/play.txt and 2 more.",
+      "5 files were written by rules, not by the model, because a model call failed or the token cap was reached: changelog.md, social/x.md, store/play.txt and 2 more.",
     );
   });
 
@@ -166,14 +166,45 @@ describe("readinessFindings", () => {
       bundleWith({ model: { ...model, rulesWritten: ["internal/support.md", "email.md"] } }),
     );
     expect(mixed?.message).toBe(
-      "2 files were written by rules, not by the model, because the model call failed: email.md and 1 more.",
+      "2 files were written by rules, not by the model, because a model call failed or the token cap was reached: email.md and 1 more.",
     );
     const [only] = findings(
       bundleWith({ model: { ...model, rulesWritten: ["Internal/support.md"] } }),
     );
     expect(only?.message).toBe(
-      "1 file was written by rules, not by the model, because the model call failed.",
+      "1 file was written by rules, not by the model, because a model call failed or the token cap was reached.",
     );
+  });
+
+  it("reads who wrote each file, and leaves out a file a person edited since", () => {
+    const model = {
+      provider: "anthropic",
+      classify: "default",
+      write: "default",
+      tokens: { input: 0, output: 0 },
+    };
+    const writtenBy = { "changelog.md": "ai", "social/x.md": "rules", "email.md": "rules" };
+    const [one] = findings(bundleWith({ model, writtenBy }));
+    expect(one).toEqual({
+      id: "written-without-model",
+      severity: "warning",
+      message:
+        "2 files were written by rules, not by the model, because a model call failed or the token cap was reached: social/x.md, email.md.",
+      where: "Run `justshipped generate --retry-fallbacks` once the model works",
+    });
+    const edited = findings(
+      bundleWith({
+        model,
+        writtenBy,
+        overrides: [{ kind: "text", target: "email.md", value: "Our own words." }],
+      }),
+    );
+    expect(edited[0]?.message).toContain("1 file was written by rules");
+    // The record wins over the older list, and a run without a model is not a fallback.
+    expect(
+      findings(bundleWith({ model: { ...model, rulesWritten: ["email.md"] }, writtenBy: {} })),
+    ).toEqual([]);
+    expect(findings(bundleWith({ writtenBy }))).toEqual([]);
   });
 
   it("asks for an image only when images are on, and leaves out items readers do not see", () => {

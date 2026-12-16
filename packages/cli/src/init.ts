@@ -55,6 +55,7 @@ import {
   STUDIO_LINE,
   schedulerQuestion,
 } from "./init-setup";
+import { modelKey, withModelKey } from "./init-workflow-key";
 import { style } from "./style";
 
 export interface InitEnv extends GenerateEnv {
@@ -100,6 +101,8 @@ const HELP = `Usage: justshipped init [options]
 Write a starter setup from what the repository already says:
   ${CONFIG_FILE}       the inferred config, made explicit
   a CI example for the detected host (GitHub Actions or GitLab CI)
+The GitHub workflow passes the key variable the config's model block reads from, by name
+from the repository's secrets; none for ollama, an agent CLI or rules.
 
 Nothing that exists is replaced unless --force is given. A .gitignore is only ever added to.
 When the origin remote is on github.com, gitlab.com or codeberg.org, the config gets that
@@ -424,6 +427,31 @@ async function runInit(args: readonly string[], env: InitEnv): Promise<CommandRe
     found,
   });
   notes.push(...setup.notes.flatMap((note) => [note, ""]));
+
+  // The GitHub workflow passes the key variable the written config's model block reads from.
+  const workflow = planned.find((file) => file.path === GITHUB_WORKFLOW);
+  if (workflow !== undefined) {
+    const oldModel = isRecord(existing) && isRecord(existing.model) ? existing.model : {};
+    const keptModel = Object.fromEntries(
+      Object.entries(oldModel).filter(([key]) => !setup.modelDropped.includes(key)),
+    );
+    const finalModel =
+      setup.model === undefined
+        ? isRecord(existing) && "model" in existing
+          ? keptModel
+          : undefined
+        : withTheRest({ ...setup.model }, keptModel);
+    const key = modelKey(finalModel);
+    const keyed = withModelKey(workflow.text, key);
+    workflow.text = keyed.text;
+    if (keyed.note !== undefined) notes.push(keyed.note, "");
+    else if (key.name !== undefined) {
+      notes.push(
+        `The GitHub workflow passes ${key.name} to the Just Shipped step from the repository's secrets: add a secret of that name.`,
+        "",
+      );
+    }
+  }
 
   // The one file init adds to instead of creating: a .gitignore that is there keeps its text.
   let ignore: Planned | undefined;

@@ -231,6 +231,29 @@
     "images/feature-card-newsletter.png": "6b77e8d9cdfe3aa16d49db786b1e544bbf6246801ea4660e58c38a7328af20da"
   },
   "overrides": [],
+  "writtenBy": {
+    "changelog.md": "ai",
+    "email.md": "ai",
+    "post.md": "ai",
+    "social/bluesky.md": "ai",
+    "social/x.md": "ai",
+    "store/app-store.txt": "ai",
+    "store/play.txt": "ai"
+  },
+  "fingerprints": {
+    "files": {
+      "email.md": "38feabf1c6c412f8366af12664451f6f1171b68be4f7e80474483c6461bee597",
+      "post.md": "434f86bdeba630ad5f332e918350c1ad3c1c2b64f49f62e908f77b2c389e3c7f",
+      "social/bluesky.md": "bde9ccd515596d452f11eb134c3de5a33683f435506a4881b58417add3997d1d",
+      "social/x.md": "9259c98be85efe99dfe6af9103bc866c8db761f734f8aeaeb0978a22d1d2d5fa",
+      "store/app-store.txt": "c346295df3401b06cc463d4ed17b8c20ea57821cc59cf8045efc5a3687294ad9",
+      "store/play.txt": "d83c985e14ce7f3cee165dde36ec2f782592d34c65c3cfbc0299d13feb61b5e9"
+    },
+    "items": {
+      "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c": "b0bd6edc987eed523988e20b9a86e16af37cf997c0bc9ac22df6e4ace453a562",
+      "item:commit:1a9b9325942adc60a0d195072f7c270dec602c79": "c05d14e4610b7bccbb763509cd2f0602947dddc39c34e261dca1bd75d596dd54"
+    }
+  },
   "claims": [
     {
       "file": "changelog.md",

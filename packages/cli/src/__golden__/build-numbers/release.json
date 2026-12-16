@@ -74,6 +74,9 @@
     "changelog.md": "542409f088ec22e343a82b0e051e5ddea6ccea4ff4baf84eeb05d26a97a4ce2a"
   },
   "overrides": [],
+  "writtenBy": {
+    "changelog.md": "rules"
+  },
   "leftOut": [],
   "unsure": []
 }

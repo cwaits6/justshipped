@@ -21,10 +21,13 @@ import {
   ModelError,
   type ModelRequestEvent,
   ModelRunError,
+  NothingToRetryError,
   ReleaseRangeError,
   SECTION_HEADINGS,
   SourceError,
   TargetError,
+  UNCHANGED_PIECES_MODES,
+  type UnchangedPiecesMode,
   type VisualsRenderer,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
@@ -115,6 +118,8 @@ const OPTIONS = {
   claims: { type: "string" },
   "edited-files": { type: "string" },
   "item-renames": { type: "string" },
+  "unchanged-pieces": { type: "string" },
+  "retry-fallbacks": { type: "boolean" },
   "show-prompts": { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -159,6 +164,14 @@ Options:
                      written into every generated piece (rewrite), or the
                      rename is only reported as not applied yet (mark).
                      Default: review.item_renames
+  --unchanged-pieces <keep|rewrite>
+                     A piece nobody edited keeps its text, with no model call,
+                     when what it is made from did not change (keep), or is
+                     written again on every run (rewrite).
+                     Default: review.unchanged_pieces
+  --retry-fallbacks  Call the model only for the files an earlier run wrote by
+                     rules (after a failed call or the token cap); every other
+                     file keeps its text. Not with --fresh or --no-ai
   --show-prompts     Print what would be sent to the model, and stop: no model
                      is called and nothing is written
   --json             Print one JSON object on stdout
@@ -181,9 +194,14 @@ export async function generateCommand(
 
   let editedFiles: EditedFilesMode | undefined;
   let itemRenames: ItemRenamesMode | undefined;
+  let unchangedPieces: UnchangedPiecesMode | undefined;
   try {
     itemRenames = itemRenamesMode(values["item-renames"]);
     editedFiles = editedFilesMode(values["edited-files"]);
+    unchangedPieces = unchangedPiecesMode(values["unchanged-pieces"]);
+    if (values["retry-fallbacks"] === true && (values.fresh === true || values["no-ai"] === true)) {
+      throw new Error("--retry-fallbacks cannot be used with --fresh or --no-ai");
+    }
   } catch (error) {
     return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
   }
@@ -239,6 +257,8 @@ export async function generateCommand(
       claimsLevel: values.claims,
       editedFiles,
       itemRenames,
+      unchangedPieces,
+      retryFallbacks: values["retry-fallbacks"] === true,
       fetch: diagnostics.fetch,
       env: env.getEnv,
       warn,
@@ -246,6 +266,13 @@ export async function generateCommand(
       observe: diagnostics.observe,
     });
   } catch (error) {
+    if (error instanceof NothingToRetryError) {
+      stderr += diagnostics.close(ExitCode.Ok);
+      const stdout = values.json
+        ? `${JSON.stringify({ retried: [], message: error.message })}\n`
+        : `${error.message}\n`;
+      return { code: ExitCode.Ok, stdout, stderr };
+    }
     const failed = failure(exitCodeOf(error), messageOf(error));
     return { ...failed, stderr: stderr + diagnostics.close(failed.code) + failed.stderr };
   }
@@ -278,6 +305,16 @@ export function editedFilesMode(value: string | undefined): EditedFilesMode | un
   const mode = EDITED_FILES_MODES.find((candidate) => candidate === value);
   if (mode === undefined) {
     throw new Error(`--edited-files must be ${EDITED_FILES_MODES.join(" or ")}`);
+  }
+  return mode;
+}
+
+/** The value of `--unchanged-pieces`: absent leaves the choice to `review.unchanged_pieces`. */
+export function unchangedPiecesMode(value: string | undefined): UnchangedPiecesMode | undefined {
+  if (value === undefined) return undefined;
+  const mode = UNCHANGED_PIECES_MODES.find((candidate) => candidate === value);
+  if (mode === undefined) {
+    throw new Error(`--unchanged-pieces must be ${UNCHANGED_PIECES_MODES.join(" or ")}`);
   }
   return mode;
 }
@@ -402,6 +439,8 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     warnings: result.warnings.map(printable),
     rulesWritten: result.rulesWritten.map(shown),
     keptExisting: result.keptExisting.map(shown),
+    keptUnchanged: result.keptUnchanged.map(shown),
+    trimmed: result.trimmed.map(shown),
     model:
       bundle.model === null
         ? null
@@ -610,6 +649,7 @@ function report(
   lines.push(...keptLines(result, shown, check));
   lines.push(...renameLines(result.itemRenames));
   for (const line of fallbackLines(result, shown)) lines.push(line);
+  for (const line of unchangedLines(result, shown)) lines.push(line);
   for (const file of result.removed) {
     lines.push(
       result.written
@@ -718,6 +758,22 @@ export function fallbackLines(
     ...result.keptExisting.map(
       (file) =>
         `${result.written ? "Kept" : "A real run keeps"} the existing text of ${shown(file)} (the model call failed)`,
+    ),
+  ];
+}
+
+/** The files that kept their text with no model call, and the ones trimmed to fit. */
+export function unchangedLines(
+  result: Pick<GenerateResult, "keptUnchanged" | "trimmed" | "written">,
+  shown: (file: string) => string,
+): string[] {
+  return [
+    ...result.keptUnchanged.map(
+      (file) =>
+        `${result.written ? "Kept" : "A real run keeps"} ${shown(file)} as it was, with no model call`,
+    ),
+    ...result.trimmed.map(
+      (file) => `Trimmed by rule to fit its limit: ${shown(file)} (outputs.trim_over_limit)`,
     ),
   ];
 }

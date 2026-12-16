@@ -450,6 +450,35 @@
     "images/feature-card-newsletter.png": "0e59f75853aade69e84fa58a21aac5ed76a5622db5d9ce1864446175090b0d5a"
   },
   "overrides": [],
+  "writtenBy": {
+    "changelog.md": "ai",
+    "email.md": "ai",
+    "post.md": "ai",
+    "social/bluesky.md": "ai",
+    "social/instagram.md": "ai",
+    "social/linkedin.md": "ai",
+    "social/mastodon.md": "ai",
+    "social/producthunt.md": "ai",
+    "store/app-store.txt": "ai",
+    "store/play.txt": "ai"
+  },
+  "fingerprints": {
+    "files": {
+      "email.md": "044739c1c50f6382dadeeb58642993e33429b36c43d763fe5ae30eaf13a2ef76",
+      "post.md": "73b6e7f7e43939aaf2c2c93a585af44d17bae5958714ef88a4bd388f53435814",
+      "social/bluesky.md": "ae1da3167e6085ac9ae3a2c56cca2abd95515553d7b39d303b1f00de7fe0df68",
+      "social/instagram.md": "b4edf770cd602506da692190fbd2f838aa09db96aad4778ab8e3bb3b3221bfe7",
+      "social/linkedin.md": "7b553f64f7b5719acfe2dc9805da3794349cbb08dcf9ae545ff093f2af4c9be7",
+      "social/mastodon.md": "d1d54f08e9c6d6f545503f173f16e1cda164acaf0b48d26a7840feede7f5f7db",
+      "social/producthunt.md": "89d672b1845c01ef5f7d3727909d744ac94ecb5dcb2728cd9dd77600b6931a26",
+      "store/app-store.txt": "ba577748d56f708bc5489f9d44451a2aebf8a77427f57f69d43e135b28b726cb",
+      "store/play.txt": "ce2fb78626dc8ad55ad0809f22ac24be3101d11faf9ba13fabb021e713cc7158"
+    },
+    "items": {
+      "item:commit:d845d6591fec1b24782df2ba099f51c657417a23": "8a33e6c31c82c54393908cc12c7b53bfce74891e6667068e30aa425069441b57",
+      "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29": "1d9b739f6df87a0d2c632e664a16d011d4d2d63c4f2180a0fa1bafa1d9d9bda6"
+    }
+  },
   "claims": [
     {
       "file": "changelog.md",

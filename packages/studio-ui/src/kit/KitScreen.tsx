@@ -353,7 +353,15 @@ export function KitScreen({
         </section>
       )}
 
-      {findings !== undefined && <ReadinessList findings={findings} />}
+      {findings !== undefined && (
+        <ReadinessList
+          findings={findings}
+          onRetry={async () => {
+            await regenerate(version, { target: "fallbacks" });
+            onChanged?.();
+          }}
+        />
+      )}
 
       {checklist !== undefined && (
         <LaunchChecklist

@@ -78,6 +78,8 @@ function fakeGitHub(
   repository: "public" | "private" | "hidden" = "public",
 ) {
   const calls: Recorded[] = [];
+  /** HTTP statuses an asset upload or rename answers with instead of succeeding. */
+  const failures: { upload?: number; rename?: number } = {};
   let nextAssetId = 100;
   const make = (body: string | null, draft: boolean, name = "v1.4.0") => ({
     id: 7,
@@ -156,6 +158,20 @@ function fakeGitHub(
       if (typeof patch.body === "string") release.body = patch.body;
       return reply(200, release);
     }
+    const renamed =
+      /^PATCH api\.github\.com\/repos\/example\/pebble\/releases\/assets\/(\d+)$/.exec(route);
+    if (release !== null && renamed) {
+      if (failures.rename !== undefined) return reply(failures.rename, { message: "failed" });
+      const target = release.assets.find((a) => a.id === Number(renamed[1]));
+      const name = (call.json as { name?: string }).name ?? "";
+      if (target === undefined) return reply(404, { message: "Not Found" });
+      if (release.assets.some((a) => a.name === name)) return reply(422, { message: "exists" });
+      target.name = name;
+      if (target.browser_download_url !== undefined) {
+        target.browser_download_url = target.browser_download_url.replace(/[^/]+$/, name);
+      }
+      return reply(200, target);
+    }
     const asset = /^DELETE api\.github\.com\/repos\/example\/pebble\/releases\/assets\/(\d+)$/.exec(
       route,
     );
@@ -169,6 +185,7 @@ function fakeGitHub(
       route === "POST uploads.github.com/repos/example/pebble/releases/7/assets"
     ) {
       const name = url.searchParams.get("name") ?? "";
+      if (failures.upload !== undefined) return reply(failures.upload, { message: "failed" });
       if (release.assets.some((a) => a.name === name)) return reply(422, { message: "exists" });
       // As GitHub answers: a draft's asset sits under an untagged address only a login opens.
       const at = release.draft ? "untagged-0f3a9c1d2b4e5f6a7b8c" : "v1.4.0";
@@ -186,6 +203,7 @@ function fakeGitHub(
   return {
     fetch,
     calls,
+    failures,
     get release() {
       return release;
     },
@@ -231,7 +249,11 @@ function expectNeverCreatesOrPublishes(calls: readonly Recorded[]): void {
     const path = new URL(call.url).pathname;
     expect(call.method === "POST" && /\/releases\/?$/.test(path)).toBe(false);
     expect(["GET", "PATCH", "DELETE", "POST"]).toContain(call.method);
-    if (call.method === "PATCH") expect(Object.keys(call.json as object)).toEqual(["body"]);
+    if (call.method === "PATCH") {
+      // An asset may be renamed; a release only ever gets its body.
+      const keys = /\/releases\/assets\/\d+$/.test(path) ? ["name"] : ["body"];
+      expect(Object.keys(call.json as object)).toEqual(keys);
+    }
     if (call.json !== undefined) {
       for (const key of ["draft", "prerelease", "tag_name", "make_latest", "target_commitish"]) {
         expect(call.json).not.toHaveProperty(key);
@@ -319,9 +341,13 @@ describe("githubReleaseTarget", () => {
       "GET /repos/example/pebble/releases/tags/v1.4.0",
       "PATCH /repos/example/pebble/releases/7",
       "GET /repos/example/pebble/releases/7/assets",
-      "DELETE /repos/example/pebble/releases/assets/100",
       "POST /repos/example/pebble/releases/7/assets",
+      "DELETE /repos/example/pebble/releases/assets/100",
+      "PATCH /repos/example/pebble/releases/assets/101",
     ]);
+    expect(new URL(github.calls[first + 3]?.url ?? "").searchParams.get("name")).toBe(
+      `justshipped-upload-${ASSET}`,
+    );
     expect(result.ids).toEqual({ release: "7", asset: "101" });
     expectNeverCreatesOrPublishes(github.calls);
   });
@@ -576,7 +602,11 @@ describe("create_draft_release", () => {
       // The tag is only ever read.
       if (call.method !== "GET") expect(path).not.toMatch(/\/(tags|refs)(\/|$)/);
       expect(["GET", "PATCH", "DELETE", "POST"]).toContain(call.method);
-      if (call.method === "PATCH") expect(Object.keys(call.json as object)).toEqual(["body"]);
+      if (call.method === "PATCH") {
+        // An asset may be renamed; a release only ever gets its body.
+        const keys = /\/releases\/assets\/\d+$/.test(path) ? ["name"] : ["body"];
+        expect(Object.keys(call.json as object)).toEqual(keys);
+      }
     }
     for (const call of creates(calls)) {
       expect(call.json).toEqual({ tag_name: "v1.4.0", name: "v1.4.0", draft: true });
@@ -840,5 +870,185 @@ describe("image_assets", () => {
       "the Release is a draft, so its image assets have no public address until it is published",
     );
     expect(draft.calls.every((call) => call.method === "GET")).toBe(true);
+  });
+
+  it("a failed upload leaves the earlier asset and its address in place", async () => {
+    const github = fakeGitHub({ body: "" });
+    const noZip = on({ attach_zip: false });
+    const first = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, noZip);
+    const before = structuredClone(github.release?.assets);
+    github.failures.upload = 413;
+    github.calls.length = 0;
+    await expect(githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, noZip)).rejects.toThrow(
+      "HTTP 413",
+    );
+    expect(github.calls.filter((call) => call.method === "DELETE")).toEqual([]);
+    expect(github.release?.assets).toEqual(before);
+    const kept = github.release?.assets.find((asset) => asset.name === X);
+    expect(kept?.browser_download_url).toBe(first.images?.urls["images/social-x.png"]);
+  });
+
+  it("a successful re-run ends with one asset of each name, at the same address", async () => {
+    const github = fakeGitHub({ body: "" });
+    const first = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    await writeFile(join(dir, "images/social-x.png"), "x-png-bytes-v2");
+    const again = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    expect(github.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [ASSET, POST, X].sort(),
+    );
+    expect(again.images).toEqual(first.images);
+    expectNeverCreatesOrPublishes(github.calls);
+  });
+
+  it("a failed rename says what happened, and the next run repairs the Release", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on({ attach_zip: false }));
+    github.failures.rename = 500;
+    const failed = githubReleaseTarget.publish(
+      ctxFor(github.fetch),
+      { dir },
+      on({ attach_zip: false }),
+    );
+    await expect(failed).rejects.toThrow(
+      `The new ${POST} was uploaded as justshipped-upload-${POST} and the earlier ${POST} removed, but renaming it failed`,
+    );
+    await expect(failed).rejects.toThrow("Run publish again");
+    expect(github.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [`justshipped-upload-${POST}`, X].sort(),
+    );
+
+    delete github.failures.rename;
+    const repaired = await githubReleaseTarget.publish(
+      ctxFor(github.fetch),
+      { dir },
+      on({ attach_zip: false }),
+    );
+    expect(github.release?.assets.map((asset) => asset.name).sort()).toEqual([POST, X].sort());
+    expect(repaired.images?.urls["images/post.jpg"]).toBe(
+      `https://github.com/example/pebble/releases/download/v1.4.0/${POST}`,
+    );
+  });
+
+  it("removes a temporary asset an earlier run left beside the asset it replaces", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    github.release?.assets.push({
+      id: 900,
+      name: `justshipped-upload-${X}`,
+      browser_download_url: `https://github.com/example/pebble/releases/download/v1.4.0/justshipped-upload-${X}`,
+    });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    expect(github.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [ASSET, POST, X].sort(),
+    );
+  });
+});
+
+describe("zip asset replacement", () => {
+  it("a failed upload of the zip leaves the earlier zip in place", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings());
+    github.failures.upload = 413;
+    await expect(
+      githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings()),
+    ).rejects.toThrow("HTTP 413");
+    expect(github.release?.assets).toMatchObject([{ id: 100, name: ASSET }]);
+    expect(github.calls.some((call) => call.method === "DELETE")).toBe(false);
+  });
+
+  it("a failed rename of the zip is repaired by the next run", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings());
+    github.failures.rename = 502;
+    await expect(
+      githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings()),
+    ).rejects.toThrow(`uploaded as justshipped-upload-${ASSET}`);
+    delete github.failures.rename;
+    const result = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings());
+    expect(github.release?.assets.map((asset) => asset.name)).toEqual([ASSET]);
+    expect(result.ids?.asset).toBe(String(github.release?.assets[0]?.id));
+  });
+});
+
+describe("merge_layout", () => {
+  it("defaults to append, the Developer changelog title, and skipping maintainer-only credits", () => {
+    expect(settings()).toMatchObject({
+      merge_layout: "append",
+      developer_notes_title: "Developer changelog",
+      credits_maintainers_only: "skip",
+    });
+  });
+
+  it("collapse folds the release tool's notes, and a re-run keeps one wrapper", async () => {
+    const github = fakeGitHub({ body: TOOL_NOTES });
+    const collapse = settings({ merge_layout: "collapse", developer_notes_title: "Commits" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, collapse);
+    await writePebble("Reminders now follow your time zone.");
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, collapse);
+
+    const body = github.release?.body ?? "";
+    expect(
+      body.startsWith(
+        "<!-- justshipped:developer:start -->\n<details>\n<summary>Commits</summary>\n\n",
+      ),
+    ).toBe(true);
+    expect(body).toContain(`\n\n${TOOL_NOTES}\n\n</details>\n`);
+    expect(body.endsWith(END)).toBe(true);
+    expect(count(body, "<details>")).toBe(1);
+    expect(count(body, START)).toBe(1);
+    expect(body).toContain("Reminders now follow your time zone.");
+    expect(body).not.toContain("Streak reminders arrive on time.");
+  });
+
+  it("public_first puts ours first, and a re-run keeps the notes once", async () => {
+    const github = fakeGitHub({ body: TOOL_NOTES });
+    const first = settings({ merge_layout: "public_first" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, first);
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, first);
+
+    const body = github.release?.body ?? "";
+    expect(body.startsWith(START)).toBe(true);
+    expect(body.endsWith(`${END}\n\n${TOOL_NOTES}`)).toBe(true);
+    expect(count(body, "### Features")).toBe(1);
+  });
+
+  it("append keeps today's layout", async () => {
+    const github = fakeGitHub({ body: TOOL_NOTES });
+    await githubReleaseTarget.publish(
+      ctxFor(github.fetch),
+      { dir },
+      settings({ merge_layout: "append" }),
+    );
+    expect(github.release?.body?.startsWith(`${TOOL_NOTES}\n\n${START}\n`)).toBe(true);
+  });
+});
+
+describe("credits_maintainers_only", () => {
+  const byMaintainer: ReleaseBundle = {
+    ...pebble,
+    changes: pebble.changes.map((change) => ({ ...change, authorRole: "maintainer" as const })),
+  };
+
+  beforeEach(async () => {
+    await writeBundle(dir, byMaintainer, {
+      "changelog.md": changelog("Streak reminders arrive on time."),
+      "social/x.md": "Pebble 1.4.0 is out.\n",
+    });
+  });
+
+  it("skips the credits line when the maintainer is everyone to thank", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings());
+    expect(github.release?.body).not.toContain("Thanks to");
+  });
+
+  it("keeps the line with always", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(
+      ctxFor(github.fetch),
+      { dir },
+      settings({ credits_maintainers_only: "always" }),
+    );
+    expect(github.release?.body).toContain("Thanks to river.");
   });
 });

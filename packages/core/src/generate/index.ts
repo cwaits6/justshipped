@@ -157,6 +157,13 @@ export {
   type TargetCheck,
 } from "./target-settings";
 export {
+  earlierWriter,
+  NothingToRetryError,
+  rulesWrittenFiles,
+  UNCHANGED_PIECES_MODES,
+  type UnchangedPiecesMode,
+} from "./unchanged";
+export {
   CLIP_SIZES,
   type ClipEntry,
   type ClipShape,
