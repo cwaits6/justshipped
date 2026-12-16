@@ -246,6 +246,14 @@ describe("voice-over", () => {
       "voice-002.mp3",
       "voice-003.wav",
     ]);
+    // Each voice-over's demuxer is named, never probed from its bytes.
+    for (const [name, format] of [
+      ["voice-002.mp3", "mp3"],
+      ["voice-003.wav", "wav"],
+    ]) {
+      const at = args.indexOf(name ?? "");
+      expect(args.slice(at - 3, at)).toEqual(["-f", format, "-i"]);
+    }
     // Inputs 0 to 2 are the frames; the voice-overs come after them.
     const graph = (args[args.indexOf("-filter_complex") + 1] ?? "").split(";");
     expect(graph.slice(-3)).toEqual([

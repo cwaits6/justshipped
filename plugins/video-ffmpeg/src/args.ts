@@ -315,7 +315,9 @@ export function ffmpegArgs(req: VideoRequest): string[] {
   const voices = voicesOf(req);
   const voiceInputs: number[] = [];
   for (const { index, voice } of voices) {
-    args.push("-i", voiceName(index, voice.format));
+    // The demuxer is named, never probed: audio whose first bytes pass the container check
+    // could otherwise be read as another format, such as a playlist that names other files.
+    args.push("-f", voice.format === "wav" ? "wav" : "mp3", "-i", voiceName(index, voice.format));
     voiceInputs.push(inputs++);
   }
   const graph = req.frames.map((_, index) => frameFilter(req, index, first[index] ?? 0));
