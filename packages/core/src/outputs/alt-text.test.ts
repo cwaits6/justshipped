@@ -12,7 +12,9 @@ import { graphemeLength } from "./text";
 
 describe("cleanAltText", () => {
   it("removes control characters and folds whitespace to one line", () => {
-    expect(cleanAltText("Streak\u0000 reminders\n\tare‮ here​")).toBe("Streak reminders are here");
+    expect(cleanAltText("Streak\u0000 reminders\n\tare\u202E here\u200B")).toBe(
+      "Streak reminders are here",
+    );
   });
 
   it("drops text shaped like a credential whole", () => {
