@@ -24,6 +24,8 @@ const LONG_POST = `${"Streak reminders now arrive when you need them. ".repeat(1
 
 /** Set in `extra` to have a warning finding: the release changes a docs path with no docs change. */
 const DOCS_WARNING = "DOCS_WARNING";
+/** Set in `extra` to write the Site feed, which follows the changelog's approval. */
+const FEED = "WITH_FEED";
 
 const config = (out: string, extra: string) => `app:
   name: Pebble
@@ -34,10 +36,10 @@ ${extra.includes(DOCS_WARNING) ? "  docs_paths: [habits.ts]\n" : ""}sources:
   - plugin: git
 outputs:
   social: { channels: [bluesky] }
-targets:
+${extra.includes(FEED) ? "  feed: { json: true }\n" : ""}targets:
   - plugin: folder
     path: ${JSON.stringify(out)}
-${extra.replace(DOCS_WARNING, "")}`;
+${extra.replace(DOCS_WARNING, "").replace(FEED, "")}`;
 
 /** A recorded event payload, edited in place by a test. */
 // biome-ignore lint/suspicious/noExplicitAny: a recorded payload is read and edited as loose JSON
@@ -791,6 +793,32 @@ describe("approving on the pull request", () => {
       expect(JSON.parse(result.stdout)).toMatchObject({ approved: [], refused: "changed-since" });
     }
     expect(await hasBranchReviews(w)).toBe(false);
+  });
+
+  it("approves a piece again when only the piece that follows it changed", async () => {
+    const w = await world(`${SHARED}  pull_request: { comment: true }\n${FEED}`);
+    const first = await onPullRequest(w, "issue_comment", "issue_comment.approve.json");
+    expect(JSON.parse(first.stdout)).toMatchObject({ approved: ["changelog"] });
+    expect((await branchReviews(w)).pieces.feed?.state).toBe("approved");
+    const before = (await branchReviews(w)).pieces.feed?.hash;
+    // Only the feed changes: the changelog's approval still holds, the feed's does not.
+    await onBranch(w, async (bundle) => {
+      const file = join(bundle, "whats-new.json");
+      await writeFile(file, `${await readFile(file, "utf8")}\n`);
+    });
+    const tip = await branchTip(w);
+    const again = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+      p.comment.body = `/justshipped approve changelog rev=${tip.slice(0, 7)}`;
+    });
+    expect(JSON.parse(again.stdout)).toMatchObject({ approved: ["changelog"], already: [] });
+    const feed = (await branchReviews(w)).pieces.feed;
+    expect(feed?.state).toBe("approved");
+    expect(feed?.hash).not.toBe(before);
+    // With nothing changed since, it is a no-op.
+    const third = await onPullRequest(w, "issue_comment", "issue_comment.approve.json", (p) => {
+      p.comment.body = `/justshipped approve changelog rev=${tip.slice(0, 7)}`;
+    });
+    expect(JSON.parse(third.stdout)).toMatchObject({ approved: [], already: ["changelog"] });
   });
 
   it("with require_revision, approves only a command that names the revision", async () => {

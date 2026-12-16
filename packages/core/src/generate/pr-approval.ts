@@ -301,8 +301,12 @@ export async function approveFromPullRequest(
   }
 
   const statuses = await reviewStatus(dir, pieces);
-  const already = wanted.filter(
-    (id) => statuses.find((status) => status.id === id)?.state === "approved",
+  // Approved already only when the pieces that follow it are too: when only a follower (the
+  // feed) changed, approving the piece again is how it is approved, for both at once.
+  const already = wanted.filter((id) =>
+    statuses.every(
+      (status) => (status.id !== id && status.follows !== id) || status.state === "approved",
+    ),
   );
   const approved = wanted.filter((id) => !already.includes(id));
   for (const id of approved) {
