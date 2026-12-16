@@ -13,6 +13,7 @@ import { looksLikeSecret } from "../bundle/secrets";
 import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepted";
 import { editedFileGaps, gapSentence } from "../generate/edited";
 import { compareItems } from "../generate/group";
+import { readRecordedImageUrls } from "../generate/published";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
 import { isMisplaced, nestedSentence, nestedSettings } from "../generate/target-settings";
 import { rulesWrittenFiles } from "../generate/unchanged";
@@ -582,6 +583,11 @@ export interface CheckReadinessOptions {
   strict?: boolean | undefined;
   /** Paths of the CI workflows that run `ship`. Left out, approvals reaching CI is not checked. */
   shipWorkflows?: readonly string[];
+  /**
+   * The ids (`id`, else `plugin`) of the destinations this run sends to, as `publish --to`
+   * names them. Left out or empty, every configured destination is checked.
+   */
+  targetIds?: readonly string[] | undefined;
 }
 
 /**
@@ -610,17 +616,29 @@ function filesToRead(bundle: ReleaseBundle): string[] {
 export async function checkReadiness(options: CheckReadinessOptions): Promise<Finding[]> {
   const { bundle, config } = options;
   const { files, approved, accepted } = await readForCheck(options);
+  // `publish --to`: only the chosen targets' own findings count.
+  const selected = (target: string) =>
+    !options.targetIds?.length || options.targetIds.includes(target);
   return readinessFindings({
     bundle,
     config,
     files,
     approved,
     accepted,
-    targets: targetReadiness(config, options.plugins, options.env),
+    targets: targetReadiness(config, options.plugins, options.env).filter((_, index) =>
+      selected(config.targets[index]?.id ?? config.targets[index]?.plugin ?? ""),
+    ),
     imageGaps: imageAddressGaps(
       config,
       options.plugins.filter((plugin) => plugin.kind === "target"),
-    ),
+      {
+        ...(options.targetIds?.length ? { targetIds: options.targetIds } : {}),
+        recorded:
+          config.outputs.images.public === "release" &&
+          // Read as `publish` reads it, so the check and the run agree on what was recorded.
+          Object.keys(await readRecordedImageUrls(options.dir)).length > 0,
+      },
+    ).filter((gap) => selected(gap.target)),
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });

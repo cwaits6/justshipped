@@ -2,21 +2,29 @@
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  assertReady,
+  type CHECK_LEVELS,
   ConfigError,
+  checkLevel,
+  checkReadiness,
   createGitRunner,
   ExitCode,
   githubReleaseDefaultsById,
+  isRoundupFolder,
   LAUNCH_CHECKLIST_MD,
   loadConfig,
+  NotReadyError,
   newestBundle,
   PUBLISHED_JSON,
   type PublishReport,
   publishReport,
   publishTargetsDetailed,
+  readBundle,
   repoOf,
   retryingFetch,
 } from "@justshipped/core";
 import type { Config } from "@justshipped/sdk";
+import { notReady } from "./flow";
 import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, shownPath } from "./generate";
 import {
   checklistLines,
@@ -36,6 +44,7 @@ const OPTIONS = {
   strict: { type: "boolean" },
   "skip-invalid": { type: "boolean" },
   "no-checklist": { type: "boolean" },
+  check: { type: "string" },
   config: { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -60,6 +69,10 @@ Options:
   --skip-invalid     Run the valid targets when another target's entry is not
                      valid, and say which were not sent. Still exits 2
                      (also: publish.skip_invalid in the config)
+  --check <off|errors|warnings>
+                     Run the readiness check (as check --strict) first, and
+                     send nothing on an error (errors) or on any finding
+                     (warnings). Default: publish.check (off)
   --no-checklist     Do not print or write the launch checklist this time
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --json             Print one JSON object on stdout
@@ -72,7 +85,8 @@ ${LAUNCH_CHECKLIST_MD} beside it lists what still needs a person (publish.checkl
 Exit codes:
   0  Every target asked for ran. Pieces not approved yet may have been held
      back: the first line then says "Partly sent" and names them
-  7  With --strict: a piece was held back or a target was skipped
+  7  With --strict: a piece was held back or a target was skipped. Or the
+     readiness check (--check, publish.check) stopped the run: nothing was sent
   6  A target failed. What it and the targets before it made is recorded,
      so the next run updates those drafts and creates only what is missing
   2  The config is not valid. Nothing was sent, unless --skip-invalid let
@@ -96,6 +110,12 @@ export async function publishCommand(
   }
   const { values, positionals } = parsed;
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+  let level: (typeof CHECK_LEVELS)[number] | undefined;
+  try {
+    level = values.check === undefined ? undefined : checkLevel(values.check);
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped publish --help".`);
+  }
 
   let stderr = "";
   const warn = (message: string) => {
@@ -132,6 +152,27 @@ export async function publishCommand(
     if (ids.length === 0 && config.targets.length === 0) {
       throw new ConfigError(configFile, ["targets: no target is configured, and --to names none"]);
     }
+    const gate = level ?? config.publish.check;
+    if (gate !== "off" && (await isRoundupFolder(dir))) {
+      // The check reads a release bundle; a roundup has none, so it is sent unchecked.
+      warn(
+        `The readiness check (--check ${gate}) reads release bundles only: this roundup was not checked.`,
+      );
+    } else if (gate !== "off") {
+      assertReady(
+        await checkReadiness({
+          dir,
+          bundle: await readBundle(dir),
+          config,
+          plugins: TARGETS,
+          env: env.getEnv,
+          acceptedFrom: { cwd: env.cwd, configFile: loaded.file, warn },
+          strict: true,
+          targetIds: ids,
+        }),
+        gate,
+      );
+    }
     report = await publishTargetsDetailed({
       dir,
       config,
@@ -154,6 +195,16 @@ export async function publishCommand(
       ...(values["skip-invalid"] ? { skipInvalid: true } : {}),
     });
   } catch (error) {
+    if (error instanceof NotReadyError) {
+      const blocked = notReady(
+        "publish",
+        error,
+        values.json === true,
+        () => stderr,
+        () => [],
+      );
+      return blocked;
+    }
     // A target failed part-way, or one was not valid: what the run did, or would do, for the
     // others is still said, on standard output, so a failure never hides the drafts that
     // were made.

@@ -19,6 +19,13 @@ export {
   type ReviewListsInput,
 } from "./lists";
 export {
+  APPROVE_COMMAND,
+  MAX_COMMAND_BODY,
+  MAX_NAMED_PIECES,
+  type ParsedApproval,
+  parseApproveCommands,
+} from "./pr-commands";
+export {
   type AddCommentOptions,
   type ApproveClearOptions,
   type ApproveClearResult,

@@ -34,9 +34,25 @@ import { isRoundupFolder, readRoundup } from "../roundup/manifest";
 import { refuseReleaseTarget, withRoundupAsRelease } from "../roundup/publish";
 import { type LaunchChecklist, launchChecklist, writeLaunchChecklist } from "./checklist";
 import { TargetError } from "./errors";
+import {
+  imageRecord,
+  PUBLISHED_JSON,
+  type PublishedEntry,
+  type PublishedTargets,
+  publishedTargetsOf,
+  publishedText,
+  recordedImageUrls,
+  unavailableOf,
+} from "./published";
 import { checkTargets } from "./target-settings";
 
-export const PUBLISHED_JSON = "published.json";
+export {
+  PUBLISHED_JSON,
+  type PublishedEntry,
+  type PublishedTargets,
+  parsePublished,
+  publishedText,
+} from "./published";
 
 type Settings = Readonly<Record<string, unknown>>;
 
@@ -157,28 +173,6 @@ interface Progress {
   sent: Set<string>;
   /** The pieces held back from a target asked for, by id. */
   held: Map<string, string>;
-}
-
-/** What one target recorded in `published.json`. */
-export interface PublishedEntry {
-  publishedAt: string;
-  links: { label: string; url: string }[];
-  ids: Record<string, string>;
-  /**
-   * A forge Release target only (`outputs.images.public: release`): bundle path of each image
-   * to the address of its asset, so a later run of another target finds them.
-   */
-  images?: Record<string, string>;
-  /** Why the Release's image assets cannot be linked, when they cannot. */
-  imagesUnavailable?: ImagesUnavailable;
-}
-
-/** The targets `published.json` holds, keyed by target id. */
-export type PublishedTargets = Record<string, PublishedEntry>;
-
-interface PublishedFile {
-  schemaVersion: 1;
-  targets: PublishedTargets;
 }
 
 /**
@@ -503,12 +497,9 @@ function imageRun(
     }
     return { current: { from: "site", urls, pending: true } };
   }
-  let urls: Record<string, string> = {};
+  const urls = recordedImageUrls(published);
   let unavailable: ImagesUnavailable | undefined;
-  for (const entry of Object.values(published)) {
-    urls = { ...urls, ...(entry.images ?? {}) };
-    unavailable ??= entry.imagesUnavailable;
-  }
+  for (const entry of Object.values(published)) unavailable ??= entry.imagesUnavailable;
   if (Object.keys(urls).length > 0) return { current: { from: "release", urls } };
   const configured = config.targets.some((target) => RELEASE_TARGET_IDS.has(target.plugin));
   return {
@@ -713,14 +704,6 @@ interface Uploaded {
   unavailable?: ImagesUnavailable;
 }
 
-const UNAVAILABLE: ReadonlySet<string> = new Set(["draft", "private", "unknown"]);
-
-function unavailableOf(value: unknown): ImagesUnavailable | undefined {
-  return typeof value === "string" && UNAVAILABLE.has(value)
-    ? (value as ImagesUnavailable)
-    : undefined;
-}
-
 /**
  * What a Release target says it uploaded, checked: an address that is not a plain https one
  * (a signed link, one with a login) is dropped and counted, never handed to another service.
@@ -857,21 +840,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The image fields of a `published.json` entry, each only when it holds something. */
-function imageRecord(
-  from:
-    | { urls?: unknown; images?: unknown; unavailable?: unknown; imagesUnavailable?: unknown }
-    | undefined,
-): Pick<PublishedEntry, "images" | "imagesUnavailable"> {
-  if (from === undefined) return {};
-  const images = safeImageUrls(from.urls ?? from.images);
-  const unavailable = unavailableOf(from.unavailable ?? from.imagesUnavailable);
-  return {
-    ...(Object.keys(images).length === 0 ? {} : { images }),
-    ...(unavailable === undefined ? {} : { imagesUnavailable: unavailable }),
-  };
-}
-
 /**
  * A target's links and ids without any shaped like a credential: a plugin, an exec program
  * above all, may hand back a signed URL. Such a value is neither stored nor shown.
@@ -886,59 +854,6 @@ export function withoutSecrets(result: {
       Object.entries(result.ids).filter(([key, value]) => !looksLikeSecret(`${key}\n${value}`)),
     ),
   };
-}
-
-/**
- * The targets a `published.json` text holds, each with string ids and well-formed links only;
- * none when it cannot be read. The CLI and the studio both read the file through this.
- */
-export function parsePublished(text: string): PublishedTargets {
-  return publishedTargetsOf(text) ?? {};
-}
-
-/**
- * As `parsePublished`, but `undefined` for a text that is not a `published.json` at all. A file
- * written before `schemaVersion` 1 holds its targets at the top level, each with `at` for
- * `publishedAt`: it is read as the same entries, so its recorded ids are kept.
- */
-function publishedTargetsOf(text: string): PublishedTargets | undefined {
-  let file: unknown;
-  try {
-    file = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(file)) return undefined;
-  const targets = Object.hasOwn(file, "schemaVersion") ? file.targets : file;
-  if (!isRecord(targets)) return undefined;
-  // Copied as own entries, so a "__proto__" key in the file stays plain data.
-  return Object.fromEntries(
-    Object.entries(targets).flatMap(([id, entry]) => {
-      if (!isRecord(entry)) return [];
-      const ids = Object.fromEntries(
-        Object.entries(isRecord(entry.ids) ? entry.ids : {}).filter(
-          ([, value]) => typeof value === "string",
-        ),
-      ) as Record<string, string>;
-      const links = (Array.isArray(entry.links) ? entry.links : []).filter(
-        (link): link is PublishedEntry["links"][number] =>
-          isRecord(link) && typeof link.label === "string" && typeof link.url === "string",
-      );
-      const publishedAt =
-        typeof entry.publishedAt === "string"
-          ? entry.publishedAt
-          : typeof entry.at === "string"
-            ? entry.at
-            : "";
-      return [[id, { publishedAt, links, ids, ...imageRecord(entry) }]];
-    }),
-  );
-}
-
-/** The text of a `published.json` that holds `targets`. */
-export function publishedText(targets: PublishedTargets): string {
-  const file: PublishedFile = { schemaVersion: 1, targets };
-  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 /**

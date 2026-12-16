@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { parsePublished, recordedImageUrls } from "../generate/published";
 import { imageAddressGaps } from "../outputs/public-images";
-import { readinessFindings, type TargetReadiness, targetReadiness } from "./readiness";
+import {
+  checkReadiness,
+  readinessFindings,
+  type TargetReadiness,
+  targetReadiness,
+} from "./readiness";
 
 const fake = (id: string, settings: z.ZodType) =>
   defineTargetPlugin({
@@ -595,6 +604,145 @@ describe("images-no-public-address", () => {
       targets: [],
     });
     expect(unasked.map((finding) => finding.id)).not.toContain("images-no-public-address");
+  });
+
+  it("leaves out a target that `publish --to` did not choose", async () => {
+    const config = pebble({}, [buffer, { id: "notes", plugin: "folder", path: "out" }]);
+    const ids = async (targetIds?: string[]) =>
+      (
+        await checkReadiness({
+          dir: "/nonexistent/pebble-bundle",
+          bundle: withImage(),
+          config,
+          plugins: [],
+          env: () => undefined,
+          ...(targetIds === undefined ? {} : { targetIds }),
+        })
+      ).map((finding) => finding.id);
+    expect(await ids()).toContain("images-no-public-address");
+    expect(await ids(["notes"])).not.toContain("images-no-public-address");
+    expect(await ids(["buffer"])).toContain("images-no-public-address");
+  });
+
+  it("with --to, counts only a chosen Release target, or addresses an earlier run recorded", async () => {
+    const config = pebble({ public: "release" }, [
+      { plugin: "github-release" },
+      buffer,
+      { id: "notes", plugin: "folder", path: "out" },
+    ]);
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-readiness-images-"));
+    try {
+      const gaps = async (targetIds?: string[]) =>
+        (
+          await checkReadiness({
+            dir,
+            bundle: withImage(),
+            config,
+            plugins: [],
+            env: () => undefined,
+            ...(targetIds === undefined ? {} : { targetIds }),
+          })
+        ).filter((finding) => finding.id === "images-no-public-address");
+      // Every target, or the Release with it: the Release uploads the images first.
+      expect(await gaps()).toEqual([]);
+      expect(await gaps(["github-release", "buffer"])).toEqual([]);
+      // Buffer alone, and nothing recorded: its drafts would carry no image.
+      const alone = await gaps(["buffer"]);
+      expect(alone).toHaveLength(1);
+      expect(alone[0]?.message).toContain("this run sends to no forge Release target");
+      expect(alone[0]?.message).toContain("name it in --to");
+      // An earlier run's Release recorded the addresses: publish hands those to buffer.
+      await writeFile(
+        join(dir, "published.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          targets: {
+            "github-release": {
+              publishedAt: "2026-05-04T12:00:00Z",
+              links: [],
+              ids: {},
+              images: {
+                "images/social-x.png":
+                  "https://github.com/example/pebble/releases/download/v1.2.0/social-x.png",
+              },
+            },
+          },
+        }),
+      );
+      expect(await gaps(["buffer"])).toEqual([]);
+      // With no Release target that uploads at all, recorded addresses are still handed over.
+      for (const targets of [
+        [buffer],
+        [{ plugin: "github-release", image_assets: false }, buffer],
+      ]) {
+        const none = pebble({ public: "release" }, targets);
+        const found = async (at: string) =>
+          (
+            await checkReadiness({
+              dir: at,
+              bundle: withImage(),
+              config: none,
+              plugins: [],
+              env: () => undefined,
+            })
+          ).filter((finding) => finding.id === "images-no-public-address");
+        expect(await found(dir)).toEqual([]);
+        expect(await found(join(dir, "nothing-recorded"))).toHaveLength(1);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads recorded addresses as publish does: only kept addresses, in either file shape", async () => {
+    const config = pebble({ public: "release" }, [buffer]);
+    const address = "https://github.com/example/pebble/releases/download/v1.2.0/social-x.png";
+    const gaps = async (file: unknown) => {
+      const dir = await mkdtemp(join(tmpdir(), "justshipped-readiness-recorded-"));
+      try {
+        await writeFile(join(dir, "published.json"), JSON.stringify(file));
+        // What publish would hand the target, through the same reader.
+        const handed = parsePublished(JSON.stringify(file));
+        const findings = (
+          await checkReadiness({
+            dir,
+            bundle: withImage(),
+            config,
+            plugins: [],
+            env: () => undefined,
+          })
+        ).filter((finding) => finding.id === "images-no-public-address");
+        return { findings, handed: Object.keys(recordedImageUrls(handed)).length };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    };
+    const entry = (images: unknown) => ({
+      publishedAt: "2026-05-04T12:00:00Z",
+      links: [],
+      ids: {},
+      images,
+    });
+    // A value publish drops (not a string, not a plain https address): nothing recorded.
+    for (const images of [
+      { "images/social-x.png": 42 },
+      { "images/social-x.png": "http://pebble.example.com/x.png" },
+    ]) {
+      const result = await gaps({ schemaVersion: 1, targets: { "github-release": entry(images) } });
+      expect(result.handed).toBe(0);
+      expect(result.findings).toHaveLength(1);
+    }
+    // A file written before schemaVersion keeps its targets at the top level: still read.
+    const legacy = await gaps({
+      "github-release": {
+        at: "2026-05-04T12:00:00Z",
+        links: [],
+        ids: {},
+        images: { "images/social-x.png": address },
+      },
+    });
+    expect(legacy.handed).toBe(1);
+    expect(legacy.findings).toEqual([]);
   });
 });
 

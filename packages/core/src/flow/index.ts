@@ -8,11 +8,15 @@ export {
   pushBundle,
 } from "./branch";
 export {
+  announcedRevision,
   PREVIEW_MARKER,
   type PreviewCommentOptions,
   type PreviewCost,
+  type PreviewGates,
   parseRegenerateChecklist,
   renderPreviewComment,
+  revisionMarker,
+  shortRevision,
 } from "./comment";
 export {
   changesetsVersion,
@@ -38,8 +42,17 @@ export {
   withoutCredentials,
 } from "./git-errors";
 export {
+  type CommitStatus,
+  canWrite,
+  collaboratorPermission,
+  createComment,
   type FindReleasePullRequestOptions,
   findReleasePullRequest,
+  type GitHubAccess,
+  GitHubApiError,
+  getPullRequest,
+  isGitHubLogin,
+  postCommitStatus,
   type UpsertCommentOptions,
   type UpsertCommentResult,
   upsertComment,

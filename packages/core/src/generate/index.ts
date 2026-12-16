@@ -21,6 +21,8 @@ export {
   selectImagePlugin,
 } from "./backdrops";
 export {
+  type BranchCopy,
+  copyBundleBranch,
   LocalEditsError,
   type PullBundleOptions,
   type PulledBundle,
@@ -110,6 +112,14 @@ export {
   generate,
 } from "./pipeline";
 export {
+  APPROVAL_EVENTS,
+  approveFromPullRequest,
+  isApprovalEvent,
+  NO_WRITE_ACCESS_REPLY,
+  type PullRequestApprovalOptions,
+  type PullRequestApprovalResult,
+} from "./pr-approval";
+export {
   botIdentity,
   DEFAULT_BOT,
   type FlowOptions,
@@ -150,6 +160,7 @@ export {
   type ShipResult,
   ship,
 } from "./ship";
+export { postReadinessStatus, type ReadinessStatusResult } from "./status";
 export {
   type CheckTargetsOptions,
   checkTargets,

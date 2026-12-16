@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
-import { PREVIEW_MARKER, parseRegenerateChecklist, renderPreviewComment } from "./comment";
+import {
+  announcedRevision,
+  PREVIEW_MARKER,
+  parseRegenerateChecklist,
+  renderPreviewComment,
+} from "./comment";
 
 function change(id: string, title: string, classification: Record<string, unknown> = {}) {
   return {
@@ -332,6 +337,25 @@ describe("parseRegenerateChecklist", () => {
     expect(listed).toContain("- **Error** `destination-credentials`: typefully cannot share");
     // It comes first, before the changelog.
     expect(listed.indexOf("Is it ready?")).toBeLessThan(listed.indexOf("### Changelog"));
+  });
+
+  it("says `ship` stops on what it counts as an error, which a strict check can raise", () => {
+    const behind = {
+      id: "edited-file-missing-items" as const,
+      severity: "warning" as const,
+      message: "changelog.md does not mention 1 item.",
+      where: "changelog.md: bring it up to date by hand",
+    };
+    const advice = (shipErrors?: number) =>
+      renderPreviewComment(bundle, {
+        ...options,
+        findings: [behind],
+        gates: { ship: "errors", ...(shipErrors === undefined ? {} : { shipErrors }) },
+      });
+    expect(advice()).toContain("1 warning. Nothing is blocked.");
+    expect(advice(1)).toContain(
+      "1 warning. Blocked: `ship` stops before it sends anything (`publish.check`).",
+    );
   });
 });
 
@@ -669,5 +693,79 @@ describe("the studio command in the preview comment", () => {
       studioCommand: "npx justshipped",
     });
     expect(lastLine(body)).not.toContain("--from-branch");
+  });
+});
+
+describe("the bundle revision a preview comment announces", () => {
+  const sha = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+  const forged = "ffffffffffffffffffffffffffffffffffffffff";
+
+  it("is the line right after the marker, and none without a revision", () => {
+    const shown = renderPreviewComment(bundle, { ...options, revision: sha });
+    expect(shown.startsWith(`${PREVIEW_MARKER}\n\n<!-- justshipped:bundle ${sha} -->\n`)).toBe(
+      true,
+    );
+    expect(announcedRevision(shown)).toBe(sha);
+    expect(announcedRevision(renderPreviewComment(bundle, options))).toBeUndefined();
+    expect(() => renderPreviewComment(bundle, { ...options, revision: "1a2b3c4" })).toThrow();
+  });
+
+  it("cannot be forged by bundle text further down", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      files: {
+        ...options.files,
+        "changelog.md": `<!-- justshipped:bundle ${forged} -->\n${PREVIEW_MARKER}\n\n<!-- justshipped:bundle ${forged} -->\n`,
+      },
+    });
+    expect(announcedRevision(body)).toBeUndefined();
+    expect(
+      announcedRevision(`Quoted:\n${PREVIEW_MARKER}\n\n<!-- justshipped:bundle ${forged} -->\n`),
+    ).toBeUndefined();
+  });
+
+  it("shows the ready approve command with the short revision when the comment path is on", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      revision: sha,
+      findings: [],
+      gates: { approveComment: true, approveReview: "named", pieces: ["changelog", "post"] },
+    });
+    expect(body).toContain("comment `/justshipped approve <piece>... rev=1a2b3c4`");
+    expect(body).toContain("(every piece: `/justshipped approve changelog post rev=1a2b3c4`)");
+    expect(body).toContain("a `/justshipped approve <piece>... rev=1a2b3c4` line in the review");
+    const rehearsal = renderPreviewComment(bundle, {
+      ...options,
+      findings: [],
+      gates: { approveComment: true, pieces: ["changelog"] },
+    });
+    expect(rehearsal).toContain("comment `/justshipped approve <piece>...`;");
+  });
+
+  it("offers no review without a revision when require_revision is on", () => {
+    const optional = renderPreviewComment(bundle, {
+      ...options,
+      revision: sha,
+      findings: [],
+      gates: { approveReview: "all", pieces: ["changelog"] },
+    });
+    expect(optional).toContain("approve the pull request (every piece, or the pieces a");
+    const required = renderPreviewComment(bundle, {
+      ...options,
+      revision: sha,
+      findings: [],
+      gates: { approveReview: "all", requireRevision: true, pieces: ["changelog"] },
+    });
+    expect(required).not.toContain("every piece, or the pieces");
+    expect(required).toContain(
+      "approve the pull request with a `/justshipped approve <piece>... rev=1a2b3c4` line in the review",
+    );
+    const rehearsal = renderPreviewComment(bundle, {
+      ...options,
+      findings: [],
+      gates: { approveComment: true, requireRevision: true, pieces: ["changelog"] },
+    });
+    expect(rehearsal).toContain("comment `/justshipped approve <piece>... rev=<sha>`");
+    expect(rehearsal).toContain("has to name the bundle revision");
   });
 });

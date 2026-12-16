@@ -18,11 +18,13 @@ import {
   upsertComment,
 } from "../flow";
 import { checkReadiness } from "../readiness/readiness";
+import { reviewPieces } from "../review/reviews";
 import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
 import { findComment } from "./comment-read";
 import { MissingCredentialsError } from "./errors";
 import { repoOf } from "./event";
 import { type GenerateOptions, type GenerateResult, generate } from "./pipeline";
+import { postReadinessStatus, type ReadinessStatusResult } from "./status";
 
 /** What `preview` and `ship` share: the event, and everything `generate` needs besides a range. */
 export interface FlowOptions
@@ -89,6 +91,11 @@ export type PreviewResult =
       /** Files written again because their box was ticked in the comment. */
       regenerated: string[];
       generated: GenerateResult;
+      /**
+       * The readiness commit status (`review.status`): posted, or in a rehearsal only what it
+       * would be. Absent when the setting is off.
+       */
+      status?: ReadinessStatusResult;
     };
 
 export const DEFAULT_BOT = "github-actions[bot]";
@@ -178,6 +185,19 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           expectedTip: restored?.tip ?? null,
           warn: options.warn,
         });
+  const readiness = (strict?: boolean) =>
+    checkReadiness({
+      dir: generated.dir,
+      bundle: generated.bundle,
+      config,
+      plugins: options.targets ?? [],
+      env: options.env,
+      acceptedFrom: { cwd, configFile },
+      ...(strict ? { strict } : {}),
+    });
+  const findings = await readiness();
+  // `ship` checks with `strict`, so the comment's word on it counts by the same severities.
+  const shipFindings = config.publish.check === "off" ? [] : await readiness(true);
   const body = renderPreviewComment(generated.bundle, {
     kept: generated.kept,
     behind: generated.editedFiles,
@@ -196,6 +216,10 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           },
     branch,
     repo,
+    // The commit the comment shows: an approval written after the comment named it is for it.
+    ...(push !== undefined && /^[0-9a-f]{40,64}$/.test(push.commit)
+      ? { revision: push.commit }
+      : {}),
     ...(config.review.studio_command.comment
       ? { studioCommand: config.review.studio_command.run, studioConfig: options.configPath }
       : {}),
@@ -211,14 +235,24 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
         ? { unsure: { maxRows: config.review.unsure.max_rows } }
         : {}),
     },
-    findings: await checkReadiness({
-      dir: generated.dir,
-      bundle: generated.bundle,
-      config,
-      plugins: options.targets ?? [],
-      env: options.env,
-      acceptedFrom: { cwd, configFile },
-    }),
+    findings,
+    gates: {
+      ship: config.publish.check,
+      shipErrors: shipFindings.filter((finding) => finding.severity === "error").length,
+      ...(config.review.status.enabled
+        ? {
+            status: { context: config.review.status.context, failOn: config.review.status.fail_on },
+          }
+        : {}),
+      approveComment: config.review.pull_request.comment,
+      approveReview: config.review.pull_request.review,
+      requireRevision: config.review.pull_request.require_revision,
+      pieces: reviewPieces(generated.bundle.outputs, generated.bundle.translations, {
+        feed: config.review.feed_approval,
+      })
+        .filter((piece) => piece.follows === undefined)
+        .map((piece) => piece.id),
+    },
   });
   if (api === undefined || push === undefined) {
     const commentFile = await writeCommentFile({
@@ -236,10 +270,32 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
       local: { commentFile, bytes: new TextEncoder().encode(body).length },
       regenerated: regenerate,
       generated,
+      ...(config.review.status.enabled
+        ? {
+            status: await postReadinessStatus({
+              access: undefined,
+              sha: undefined,
+              config,
+              findings,
+              warn: options.warn,
+            }),
+          }
+        : {}),
     };
   }
   const { apiUrl, ...rest } = api;
   const comment = await upsertComment({ ...rest, body, ...(apiUrl ? { apiUrl } : {}) });
+  // Read again after the comment: an approval saved meanwhile counts in the status.
+  const status = config.review.status.enabled
+    ? await postReadinessStatus({
+        access: { fetch: options.fetch, repo, token: api.token, apiUrl },
+        sha: headSha(options.event.payload),
+        config,
+        findings: await readiness(),
+        targetUrl: comment.url,
+        warn: options.warn,
+      })
+    : undefined;
   return {
     ran: true,
     detection,
@@ -249,6 +305,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     comment,
     regenerated: regenerate,
     generated,
+    ...(status === undefined ? {} : { status }),
   };
 }
 
@@ -270,6 +327,17 @@ async function writeCommentFile(options: {
   }
   await writeFile(file, options.body);
   return file;
+}
+
+/** The pull request's head commit in a `pull_request` payload. */
+function headSha(payload: unknown): string | undefined {
+  const pull =
+    typeof payload === "object" && payload !== null && "pull_request" in payload
+      ? payload.pull_request
+      : undefined;
+  const head = typeof pull === "object" && pull !== null && "head" in pull ? pull.head : undefined;
+  const sha = typeof head === "object" && head !== null && "sha" in head ? head.sha : undefined;
+  return typeof sha === "string" && /^[0-9a-f]{40,64}$/.test(sha) ? sha : undefined;
 }
 
 /** The identity a bot's commits carry on GitHub. */

@@ -1,0 +1,65 @@
+{
+  "action": "submitted",
+  "review": {
+    "id": 80001,
+    "user": {
+      "login": "river",
+      "type": "User"
+    },
+    "body": "Looks good to me.",
+    "state": "approved",
+    "html_url": "https://github.com/example/pebble/pull/41#pullrequestreview-80001",
+    "submitted_at": "2026-05-04T12:30:00Z",
+    "author_association": "MEMBER"
+  },
+  "pull_request": {
+    "number": 41,
+    "state": "open",
+    "draft": false,
+    "title": "chore: release 1.2.0",
+    "body": ":robot: I have created a release *beep* *boop*",
+    "html_url": "https://github.com/example/pebble/pull/41",
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "labels": [
+      {
+        "id": 9001,
+        "name": "autorelease: pending",
+        "color": "ededed"
+      }
+    ],
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "head": {
+      "label": "example:release-please--branches--main--components--pebble",
+      "ref": "release-please--branches--main--components--pebble",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": {
+        "full_name": "example/pebble",
+        "default_branch": "main"
+      }
+    },
+    "base": {
+      "label": "example:main",
+      "ref": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repo": {
+        "full_name": "example/pebble",
+        "default_branch": "main"
+      }
+    }
+  },
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "sender": {
+    "login": "river",
+    "type": "User"
+  }
+}
