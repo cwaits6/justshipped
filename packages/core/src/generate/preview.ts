@@ -54,6 +54,8 @@ export interface FlowOptions
     | "imageModels"
     | "observe"
     | "videos"
+    | "voices"
+    | "loadVoice"
   > {
   event: ReleaseEvent;
 }

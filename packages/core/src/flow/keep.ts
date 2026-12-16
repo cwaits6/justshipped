@@ -13,6 +13,7 @@ import { writeTreeFiles } from "../generate/branch-read";
 import {
   assertRemote,
   branchBackdrops,
+  branchVoices,
   bundleFiles,
   bundlePath,
   publicManifest,
@@ -98,7 +99,8 @@ export async function keepOnBranch(options: KeepOnBranchOptions): Promise<KeepOn
   const listed = await bundleFiles(dir, false);
   if (listed.text.length === 0) throw new Error("The bundle folder has no text files to keep.");
   const pictures = await branchBackdrops(dir, listed.backdrops, options.warn);
-  const names = [...listed.text, ...pictures.kept].sort();
+  const voices = await branchVoices(dir, listed.voices, options.warn);
+  const names = [...listed.text, ...pictures.kept, ...voices.kept].sort();
 
   let lastError: unknown;
   for (let attempt = 0; attempt < PUSH_ATTEMPTS; attempt++) {

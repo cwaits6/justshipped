@@ -203,3 +203,15 @@ export {
   type VisualsRenderer,
   withBackdrop,
 } from "./visuals";
+export {
+  isVoiceAudio,
+  type LoadVoicePlugin,
+  MAX_VOICE_BYTES,
+  type MadeVoiceOver,
+  makeVoiceOver,
+  selectVoicePlugin,
+  VOICE_DIR,
+  VOICE_PATH,
+  type VoiceOver,
+  voiceText,
+} from "./voice-over";

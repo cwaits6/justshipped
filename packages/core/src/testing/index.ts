@@ -7,6 +7,13 @@
 // `./testing/bundle` and `./testing/launch` have.
 
 export { type FakeModel, type FakeReply, fakeModel } from "./fake-model";
+export {
+  type FakeVoice,
+  type FakeVoiceOptions,
+  fakeVoice,
+  mp3Payload,
+  wavPayload,
+} from "./fake-voice";
 export { buildFixtureRepo, type FixtureRepo, isolatedGitEnv } from "./fixture-repo";
 export { type FixtureName, fixtureNames } from "./fixtures";
 export { readZip } from "./zip";

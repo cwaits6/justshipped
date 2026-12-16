@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitRunner, type GitRunner, NO_ORIGIN_REMOTE } from "@justshipped/core";
-import { fakeModel, isolatedGitEnv } from "@justshipped/core/testing";
+import { fakeModel, fakeVoice, isolatedGitEnv } from "@justshipped/core/testing";
+import { defineRendererPlugin, defineVideoPlugin, type VideoRequest } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { VISUALS } from "./registry";
 import { type RunEnv, run } from "./run";
 
 const EVENTS = fileURLToPath(new URL("../../core/src/flow/fixtures/events/", import.meta.url));
@@ -455,6 +458,66 @@ describe("preview and ship", () => {
     });
     expect(w.github.release.body).toContain("Add streak reminders");
     expect(w.github.uploads).toHaveLength(1);
+  });
+
+  it("never calls the voice plugin when it generates the bundle itself", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      CONFIG.replace(
+        "outputs:\n",
+        "outputs:\n  video:\n    enabled: true\n    voice_over:\n      plugin: pebble-voice\n      format: wav\n",
+      ),
+    );
+    await w.git(["commit", "--quiet", "--all", "-m", "chore: read the clips aloud"]);
+    await w.git(["tag", "v1.2.0"]);
+    const voice = fakeVoice();
+    const requests: VideoRequest[] = [];
+    const renderer = {
+      plugin: defineRendererPlugin({
+        id: "fake",
+        kind: "renderer",
+        version: "0.0.0",
+        settings: z.object({}),
+        render: async () => ({
+          files: [
+            {
+              path: "image.png",
+              bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+            },
+          ],
+        }),
+      }),
+      size: VISUALS.size,
+    };
+    const video = defineVideoPlugin({
+      id: "ffmpeg",
+      kind: "video",
+      version: "0.0.0",
+      settings: z.object({}),
+      async compose(_ctx, req) {
+        requests.push(req);
+        return { mp4: new TextEncoder().encode("mp4"), durationMs: 1 };
+      },
+    });
+    const shipped = await run(
+      ["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai", "--json"],
+      {
+        ...w.env,
+        renderer,
+        videos: [video],
+        voices: [voice],
+        getEnv: (name) => (name === "PEBBLE_VOICE_KEY" ? "pebble-voice-key" : w.env.getEnv?.(name)),
+      },
+    );
+    expect(shipped.code).toBe(0);
+    expect(JSON.parse(shipped.stdout)).toMatchObject({ ran: true, generated: true });
+    expect(voice.calls).toEqual([]);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.flatMap((req) => req.frames).some((frame) => "voice" in frame)).toBe(false);
+    expect(shipped.stderr).toContain("never asks the voice plugin");
   });
 
   it("runs the Release target once when its config entry has its own id", async () => {

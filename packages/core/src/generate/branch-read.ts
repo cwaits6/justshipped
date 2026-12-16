@@ -13,10 +13,16 @@ import {
   MAX_BRANCH_BACKDROP_BYTES,
   MAX_BRANCH_BACKDROPS_BYTES,
 } from "./backdrops";
+import {
+  isVoiceAudio,
+  MAX_BRANCH_VOICE_BYTES,
+  MAX_BRANCH_VOICES_BYTES,
+  voiceFormatOf,
+} from "./voice-over";
 
 /**
- * The same files `pushBundle` commits: text files and the pictures behind the words. Anything
- * else on the branch is left there.
+ * The same files `pushBundle` commits: text files, the pictures behind the words and the
+ * voice-overs. Anything else on the branch is left there.
  */
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
 const BRANCH = /^justshipped\/[A-Za-z0-9._@+-]+$/;
@@ -180,9 +186,9 @@ async function branchEntries(
   git: GitRunner,
   tip: string,
   prefix: string,
-): Promise<{ rel: string; blob: string; picture: boolean }[]> {
+): Promise<{ rel: string; blob: string; picture: boolean; voice: boolean }[]> {
   const listing = await git(["ls-tree", "-r", "-z", "--full-tree", tip, "--", `${prefix}/`]);
-  const entries: { rel: string; blob: string; picture: boolean }[] = [];
+  const entries: { rel: string; blob: string; picture: boolean; voice: boolean }[] = [];
   for (const entry of listing.split("\0")) {
     const match = /^(\d+) (\w+) ([0-9a-f]+)\t(.+)$/s.exec(entry);
     if (match === null) continue;
@@ -191,8 +197,9 @@ async function branchEntries(
     if (!path.startsWith(`${prefix}/`)) continue;
     const rel = path.slice(prefix.length + 1);
     const picture = isBackdropPath(rel);
-    if (!picture && !TEXT_EXTENSIONS.has(extname(rel).toLowerCase())) continue;
-    entries.push({ rel, blob, picture });
+    const voice = voiceFormatOf(rel) !== undefined;
+    if (!picture && !voice && !TEXT_EXTENSIONS.has(extname(rel).toLowerCase())) continue;
+    entries.push({ rel, blob, picture, voice });
   }
   return entries;
 }
@@ -215,7 +222,30 @@ async function compareWithBranch(options: {
   let same = 0;
   const scratch = await mkdtemp(join(tmpdir(), "justshipped-compare-"));
   try {
-    for (const { rel, blob } of await branchEntries(git, tip, prefix)) {
+    const entries = await branchEntries(git, tip, prefix);
+    const onBranch = new Set(entries.map((entry) => entry.rel));
+    // Local audio beside a voice-over sidecar the branch holds without its audio is deleted by
+    // `writeTreeFiles`: an edit unless it is a copy the branch once held.
+    for (const { rel } of entries) {
+      const match = VOICE_SIDECAR.exec(rel);
+      if (match === null) continue;
+      for (const ext of ["mp3", "wav"]) {
+        const audio = `${match[1]}.${ext}`;
+        if (onBranch.has(audio)) continue;
+        let target: string;
+        try {
+          target = safeJoin(dir, audio);
+        } catch {
+          continue;
+        }
+        const stat = await lstat(target).catch(() => undefined);
+        if (stat === undefined || !stat.isFile()) continue;
+        const local = (await git(["hash-object", "--no-filters", "--", target])).trim();
+        differing++;
+        if (!(await wasOnBranch(git, tip, `${prefix}/${audio}`, local))) edits.push(audio);
+      }
+    }
+    for (const { rel, blob } of entries) {
       let target: string;
       try {
         target = safeJoin(dir, rel);
@@ -406,9 +436,33 @@ export async function writeTreeFiles(options: {
   const { git, tip, prefix, dir, where } = options;
   const files: string[] = [];
   let pictureBytes = 0;
-  for (const { rel, blob, picture: isPicture } of await branchEntries(git, tip, prefix)) {
+  let voiceBytes = 0;
+  for (const { rel, blob, picture: isPicture, voice } of await branchEntries(git, tip, prefix)) {
     let bytes: string | Uint8Array;
-    if (isPicture) {
+    if (voice) {
+      const size = Number((await git(["cat-file", "-s", blob])).trim());
+      if (size > MAX_BRANCH_VOICE_BYTES || voiceBytes + size > MAX_BRANCH_VOICES_BYTES) {
+        options.warn?.(
+          `The voice-over ${rel} on ${where} is over the size cap, so it was not used.`,
+        );
+        await dropLocal(dir, rel);
+        continue;
+      }
+      const audio = Buffer.from(
+        await git(["cat-file", "blob", blob], { encoding: "base64" }),
+        "base64",
+      );
+      const format = voiceFormatOf(rel);
+      if (audio.length !== size || format === undefined || !isVoiceAudio(audio, format)) {
+        options.warn?.(
+          `The voice-over ${rel} on ${where} is not ${format} audio, so it was not used.`,
+        );
+        await dropLocal(dir, rel);
+        continue;
+      }
+      voiceBytes += size;
+      bytes = audio;
+    } else if (isPicture) {
       const size = Number((await git(["cat-file", "-s", blob])).trim());
       if (size > MAX_BRANCH_BACKDROP_BYTES || pictureBytes + size > MAX_BRANCH_BACKDROPS_BYTES) {
         options.warn?.(`The picture ${rel} on ${where} is over the size cap, so it was not used.`);
@@ -436,5 +490,29 @@ export async function writeTreeFiles(options: {
     await writeFile(target, bytes);
     files.push(rel);
   }
+  // A sidecar whose audio the branch does not hold (left off when pushed, or refused above) must
+  // not be paired with older local audio of the same name.
+  const written = new Set(files);
+  for (const rel of files) {
+    const match = VOICE_SIDECAR.exec(rel);
+    if (match === null) continue;
+    for (const ext of ["mp3", "wav"]) {
+      const audio = `${match[1]}.${ext}`;
+      if (!written.has(audio)) await dropLocal(dir, audio);
+    }
+  }
   return files;
+}
+
+const VOICE_SIDECAR = /^(video\/voice\/[a-z0-9][a-z0-9-]{0,63})\.json$/;
+
+/**
+ * Removes a voice-over left by an earlier run where the branch's was not used: its sidecar is
+ * still restored, and older audio beside it would be taken for the restored text.
+ */
+async function dropLocal(dir: string, rel: string): Promise<void> {
+  if (await linkOnBundlePath(dir, rel, { missingOk: true })) {
+    throw new Error(`Refusing ${JSON.stringify(rel)}: it passes through a symlink`);
+  }
+  await rm(safeJoin(dir, rel), { force: true });
 }

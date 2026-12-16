@@ -12,12 +12,22 @@ import type {
   VideoFrame,
   VideoMotion,
   VideoPlugin,
+  VideoStill,
 } from "@justshipped/sdk";
 import { z } from "zod";
 import { brand as coreBrand } from "../brand";
 import { linkOnBundlePath, safeJoin } from "../bundle";
 import { cardAltText, frameAltText } from "../outputs/alt-text";
 import type { VisualsRenderer } from "./visuals";
+import {
+  isVoiceAudio,
+  MAX_VOICE_BYTES,
+  MAX_VOICE_MS,
+  MIN_VOICE_MS,
+  readVoiceFile,
+  type VoiceOver,
+  voiceFormatOf,
+} from "./voice-over";
 
 export type ClipShape = "vertical" | "square";
 export type ClipEntry = NonNullable<ReleaseBundle["outputs"]["video"]>[number];
@@ -101,6 +111,10 @@ const ClipSidecar = z.object({
         video: z.string().optional(),
         /** Where the demo's last step touched, as 0 to 1 of the picture: the zoom goes toward it. */
         focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+        /** A voice-over (`video/voice/<slug>.mp3|wav`) read from this frame's start. */
+        voice: z.string().optional(),
+        /** The most of the voice-over played: the item's part of the clip. */
+        voiceMs: z.number().int().optional(),
       }),
     )
     .min(1),
@@ -131,6 +145,8 @@ export interface PlanClipsInput {
   screenshots: readonly { path: string; itemId?: string | undefined }[];
   /** The demos this run recorded, each with the item it shows. */
   demos?: readonly DemoFrameInput[] | undefined;
+  /** Each item's voice-over, laid under its part of the clip. */
+  voiceOver?: readonly VoiceOver[] | undefined;
   renderer: VisualsRenderer | undefined;
   cwd: string;
   warn: (message: string) => void;
@@ -171,7 +187,14 @@ interface Slot {
   index?: number;
   screenshot?: string;
   demo?: DemoFrameInput;
+  /** On an item's slot: its voice-over and how much of the clip it may run over. */
+  voice?: { path: string; maxMs: number };
 }
+
+/** What a voice-over is given past its own end, so it is not cut by the next item's fade. */
+const VOICE_TAIL_MS = 250;
+/** The longest one frame is held, as the video plugin allows. */
+const MAX_FRAME_MS = 60_000;
 
 /**
  * The frames of a clip in order: the title, then each item (of highest importance first, as
@@ -181,6 +204,13 @@ interface Slot {
  */
 function slotsFor(input: PlanClipsInput): Slot[] {
   const maxMs = input.config.outputs.video.max_seconds * 1000;
+  const voices = new Map<string, VoiceOver>();
+  for (const voice of input.voiceOver ?? []) {
+    if (voiceFormatOf(voice.path) !== undefined && !voices.has(voice.itemId)) {
+      voices.set(voice.itemId, voice);
+    }
+  }
+  const lengthen = input.config.outputs.video.voice_over?.fit === "lengthen";
   const shots = new Map<string, string>();
   for (const shot of input.screenshots) {
     if (shot.itemId !== undefined && FRAME_PATH.test(shot.path) && !shots.has(shot.itemId)) {
@@ -214,6 +244,18 @@ function slotsFor(input: PlanClipsInput): Slot[] {
           ]),
       ...demoSlot(demos.get(item.id), item),
     ];
+    const voice = voices.get(item.id);
+    if (lengthen && voice !== undefined && more[0] !== undefined) {
+      // The item's frame is held until its part of the clip covers the voice-over.
+      const others = more.slice(1).reduce((sum, slot) => sum + slot.durationMs, 0);
+      const needed = voice.durationMs + VOICE_TAIL_MS + FADE_MS * more.length - others;
+      more[0].durationMs = Math.min(MAX_FRAME_MS, Math.max(ITEM_MS, Math.ceil(needed)));
+      // The first item always goes in, so it is held only as long as the clip allows.
+      const over = lengthOf([...slots, ...more, outro].map((slot) => slot.durationMs)) - maxMs;
+      if (slots.length === 1 && over > 0) {
+        more[0].durationMs = Math.max(ITEM_MS, more[0].durationMs - over);
+      }
+    }
     const next = [...slots, ...more, outro].map((slot) => slot.durationMs);
     // The first item always goes in; the rest only while the clip stays within its length.
     if (slots.length > 1 && lengthOf(next) > maxMs) break;
@@ -229,7 +271,46 @@ function slotsFor(input: PlanClipsInput): Slot[] {
   slots.push(outro);
   const items = slots.filter((slot) => slot.kind === "item");
   for (const [index, slot] of items.entries()) slot.index = index;
-  return holdToMinimum(slots, (slot) => slot.kind === "demo");
+  const held = holdToMinimum(slots, (slot) => slot.kind === "demo");
+  for (const [itemId, segmentMs] of segmentsOf(held)) {
+    const voice = voices.get(itemId);
+    const slot = held.find(
+      (candidate) => candidate.kind === "item" && candidate.item?.id === itemId,
+    );
+    if (voice === undefined || slot === undefined || segmentMs < MIN_VOICE_MS) continue;
+    slot.voice = { path: voice.path, maxMs: Math.min(MAX_VOICE_MS, segmentMs) };
+  }
+  return held;
+}
+
+/**
+ * Each item's part of a clip, in milliseconds: from its frame's start to the start of the
+ * frame after its screenshot and demo, crossfades counted.
+ */
+function segmentsOf(slots: readonly Slot[]): Map<string, number> {
+  const segments = new Map<string, number>();
+  let start = 0;
+  let current: { id: string; start: number } | undefined;
+  for (const [index, slot] of slots.entries()) {
+    if (index > 0) start += (slots[index - 1]?.durationMs ?? 0) - FADE_MS;
+    if (slot.kind === "item" || slot.kind === "outro" || slot.kind === "title") {
+      if (current !== undefined) segments.set(current.id, start - current.start);
+      current =
+        slot.kind === "item" && slot.item !== undefined ? { id: slot.item.id, start } : undefined;
+    }
+  }
+  return segments;
+}
+
+/**
+ * The items a clip would show, each with its part of the clip in milliseconds, before any
+ * voice-over: how much text fits it. Empty when no clip is made.
+ */
+export function clipSegments(
+  input: Omit<PlanClipsInput, "renderer" | "cwd" | "warn" | "voiceOver">,
+): Map<string, number> {
+  if (!input.config.outputs.video.enabled || input.items.length === 0) return new Map();
+  return segmentsOf(slotsFor({ ...input, renderer: undefined, cwd: "", warn: () => {} }));
 }
 
 /**
@@ -403,6 +484,7 @@ export async function planClips(input: PlanClipsInput): Promise<PlannedClips> {
               video: slot.demo.path,
               ...(slot.demo.focus === undefined ? {} : { focus: slot.demo.focus }),
             }),
+        ...(slot.voice === undefined ? {} : { voice: slot.voice.path, voiceMs: slot.voice.maxMs }),
       });
     }
     const clip: ClipSidecar = {
@@ -520,16 +602,13 @@ export interface MakeClipsInput {
   warn: (message: string) => void;
 }
 
-/** Said once for each run that makes clips while `outputs.video.voice_over` is set. */
-export const VOICE_OVER_UNAVAILABLE =
-  "outputs.video.voice_over is set, but voice-over is not available yet: no voice plugin is run, so the clips are made without it.";
-
 /**
  * Makes each clip from its sidecar with the video plugin. Nothing here fails a run: a plugin
  * that is unavailable or misconfigured, or a first clip that fails (ffmpeg missing, say), is
  * one warning and no clip; a frame that is missing is left out of its clip with a warning, a
- * recorded demo that is missing with one warning for all the clips. Frames are read only from
- * the paths `FRAME_PATH` and `DEMO_PATH` allow, inside the bundle, through no link.
+ * recorded demo or voice-over that is missing with one warning for all the clips. Frames are
+ * read only from the paths `FRAME_PATH`, `DEMO_PATH` and `VOICE_PATH` allow, inside the bundle,
+ * through no link; a voice-over must be audio of the container its name says.
  */
 export async function makeClips(
   input: MakeClipsInput,
@@ -541,9 +620,8 @@ export async function makeClips(
     input.warn(selected.problem);
     return made;
   }
-  // The voice-over setting and plugin kind are an interface only: no voice plugin is run yet.
-  if (input.config.outputs.video.voice_over !== undefined) input.warn(VOICE_OVER_UNAVAILABLE);
   const missingDemos = new Set(input.lostDemos ?? []);
+  const missingVoices = new Set<string>();
   for (const clip of input.clips) {
     if (!CLIP_SIDECAR.test(clip.sidecar) || clip.path !== clipPath(clip.shape)) {
       input.warn(`The clip ${clip.path} is not where clips go, so it was not made.`);
@@ -560,9 +638,24 @@ export async function makeClips(
       continue;
     }
     const frames: VideoFrame[] = [];
-    for (const frame of sidecar.frames) {
+    // The last voice-over laid and where its part of the planned clip ends. A frame left out
+    // inside that part brings the next item forward, so the voice-over is cut by as much.
+    let open: { frame: VideoStill; end: number } | undefined;
+    let start = 0;
+    const leaveOut = (durationMs: number) => {
+      const voice = open?.frame.voice;
+      if (open === undefined || voice === undefined || start >= open.end) return;
+      const maxMs = voice.maxMs - (durationMs - FADE_MS);
+      if (maxMs >= MIN_VOICE_MS) open.frame.voice = { ...voice, maxMs };
+      else delete open.frame.voice;
+    };
+    for (const [index, frame] of sidecar.frames.entries()) {
+      if (index > 0) start += (sidecar.frames[index - 1]?.durationMs ?? 0) - FADE_MS;
       if (frame.video !== undefined) {
-        if (missingDemos.has(frame.video)) continue;
+        if (missingDemos.has(frame.video)) {
+          leaveOut(frame.durationMs);
+          continue;
+        }
         const webm = DEMO_PATH.test(frame.video)
           ? (input.pending?.[frame.video] ??
             (await readBundleFile(input.dir, frame.video, MAX_DEMO_BYTES)))
@@ -572,6 +665,7 @@ export async function makeClips(
           input.warn(
             `The recorded demo ${frame.video} is not in the bundle, so the clips go without it.`,
           );
+          leaveOut(frame.durationMs);
           continue;
         }
         const caption = FRAME_PATH.test(frame.image)
@@ -593,19 +687,39 @@ export async function makeClips(
         input.warn(
           `The frame ${frame.image} is not in the bundle, so ${clip.path} goes without it.`,
         );
+        leaveOut(frame.durationMs);
         continue;
       }
-      frames.push({ png, durationMs: frame.durationMs, motion: frame.motion });
+      const voice =
+        frame.voice === undefined || missingVoices.has(frame.voice)
+          ? undefined
+          : await voiceOf(input, frame.voice, frame.voiceMs ?? frame.durationMs);
+      if (frame.voice !== undefined && voice === undefined && !missingVoices.has(frame.voice)) {
+        missingVoices.add(frame.voice);
+        input.warn(
+          `The voice-over ${frame.voice} is not in the bundle, so the clips go without it.`,
+        );
+      }
+      const still: VideoStill = {
+        png,
+        durationMs: frame.durationMs,
+        motion: frame.motion,
+        ...(voice === undefined ? {} : { voice }),
+      };
+      frames.push(still);
+      if (frame.voice !== undefined) {
+        open = voice === undefined ? undefined : { frame: still, end: start + voice.maxMs };
+      }
     }
     if (frames.length === 0) {
       input.warn(`The clip ${clip.path} has no frames, so it was not made.`);
       continue;
     }
-    try {
-      const result = await selected.plugin.compose(
+    const compose = (withFrames: VideoFrame[]) =>
+      selected.plugin.compose(
         input.ctx,
         {
-          frames,
+          frames: withFrames,
           width: sidecar.width,
           height: sidecar.height,
           fps: sidecar.fps,
@@ -614,14 +728,54 @@ export async function makeClips(
         },
         selected.settings as never,
       );
-      made[clip.path] = new Uint8Array(result.mp4);
+    const voiced = frames.some((frame) => frame.kind !== "recording" && frame.voice !== undefined);
+    try {
+      made[clip.path] = new Uint8Array((await compose(frames)).mp4);
     } catch (error) {
+      // A voice-over the tool cannot read (or an older tool that cannot mix it) costs that clip
+      // its audio only: it is made again without, and the other clips are still tried.
+      if (voiced) {
+        const silent = frames.map((frame) => {
+          if (frame.kind === "recording" || frame.voice === undefined) return frame;
+          const { voice: _voice, ...rest } = frame;
+          return rest;
+        });
+        try {
+          made[clip.path] = new Uint8Array((await compose(silent)).mp4);
+          input.warn(
+            `The clip ${clip.path} was made without its voice-over, which the video plugin could not mix: ${messageOf(error)}`,
+          );
+          continue;
+        } catch {
+          // The tool itself failed: said once below.
+        }
+      }
       // The first failure is almost always the tool itself (not installed): say it once.
       input.warn(`No clip was made: ${messageOf(error)}`);
       break;
     }
   }
   return made;
+}
+
+/** A frame's voice-over from this run's files or the bundle, checked, or `undefined`. */
+async function voiceOf(
+  input: MakeClipsInput,
+  path: string,
+  maxMs: number,
+): Promise<{ audio: Uint8Array; format: "mp3" | "wav"; maxMs: number } | undefined> {
+  const format = voiceFormatOf(path);
+  if (format === undefined) return undefined;
+  const pending = input.pending?.[path];
+  const audio =
+    pending !== undefined && pending.length <= MAX_VOICE_BYTES
+      ? pending
+      : pending === undefined
+        ? await readVoiceFile(input.dir, path)
+        : undefined;
+  if (audio === undefined || !isVoiceAudio(audio, format)) return undefined;
+  const ms = Number.isFinite(maxMs) ? Math.round(maxMs) : MIN_VOICE_MS;
+  return { audio, format, maxMs: Math.min(MAX_VOICE_MS, Math.max(MIN_VOICE_MS, ms)) };
 }
 
 function isPng(bytes: Uint8Array): boolean {
@@ -649,8 +803,8 @@ async function readBundleFile(
  * The MP4s of `clips` that the bundle being replaced generated (they are in its `fileHashes`),
  * that are still in the folder, and whose inputs this run leaves as they were, by path: written
  * again as they are by a run that does not make clips, so they are not deleted as stale. The
- * inputs are the clip's sidecar, the sidecar of each frame it names and each screenshot and
- * recorded demo it names, compared byte for byte between what this run writes (`current`) and the folder. A
+ * inputs are the clip's sidecar, the sidecar of each frame it names and each screenshot,
+ * recorded demo and voice-over it names, compared byte for byte between what this run writes (`current`) and the folder. A
  * clip whose inputs changed is left out, so it is deleted as stale and made again later.
  */
 export async function keptClips(
@@ -671,7 +825,11 @@ export async function keptClips(
       const input = frame.image.startsWith(`${FRAMES_DIR}/`)
         ? `${frame.image.slice(0, -".png".length)}.json`
         : frame.image;
-      const inputs = frame.video === undefined ? [input] : [input, frame.video];
+      const inputs = [
+        input,
+        ...(frame.video === undefined ? [] : [frame.video]),
+        ...(frame.voice === undefined ? [] : [frame.voice]),
+      ];
       for (const path of inputs) {
         const now = current[path];
         if (now === undefined || !(await sameAsOnDisk(dir, path, now, MAX_DEMO_BYTES))) {

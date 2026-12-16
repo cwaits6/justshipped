@@ -116,6 +116,8 @@ async function runGenerate(
     screenshots: studio.screenshots,
     imageModels: studio.images,
     videos: studio.videos,
+    voices: studio.voices,
+    loadVoice: studio.loadVoice,
     models: { plugins: studio.models, defaults: studio.modelDefaults },
     noAi: false,
     now: studio.now,

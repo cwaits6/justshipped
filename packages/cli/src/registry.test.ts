@@ -107,6 +107,22 @@ describe("loadThirdParty", () => {
       { "index.js": "export default 1;" },
     );
     await pkg(
+      "justshipped-voice-pebble",
+      { type: "module", main: "index.js" },
+      {
+        "index.js": `
+          const settings = { safeParse: (value) => ({ success: true, data: value }) };
+          export default {
+            id: "pebble-voice",
+            kind: "voice",
+            version: "1.0.0",
+            settings,
+            speak: async () => ({ audio: new Uint8Array(), mime: "audio/mpeg", durationMs: 1, model: "x" }),
+          };
+        `,
+      },
+    );
+    await pkg(
       "justshipped-plugin-escape",
       { type: "module", exports: { ".": { import: "../../package.json" } } },
       {},
@@ -125,6 +141,20 @@ describe("loadThirdParty", () => {
   ])("imports %s from the project's node_modules", async (name) => {
     const plugin = await loadThirdParty(name, "target", { cwd, compiled: false });
     expect(plugin).toMatchObject({ id: "pebble-notes", kind: "target" });
+  });
+
+  it("imports a voice plugin, and refuses another kind as one", async () => {
+    const voice = await loadThirdParty("justshipped-voice-pebble", "voice", {
+      cwd,
+      compiled: false,
+    });
+    expect(voice).toMatchObject({ id: "pebble-voice", kind: "voice" });
+    await expect(
+      loadThirdParty("justshipped-plugin-pebble", "voice", { cwd, compiled: false }),
+    ).rejects.toThrow(/it is a target plugin, not a voice plugin/);
+    await expect(
+      loadThirdParty("justshipped-voice-absent", "voice", { cwd, compiled: false }),
+    ).rejects.toThrow(/No first-party voice plugin ships; an npm plugin must be installed/);
   });
 
   it("finds an import-only package in a node_modules above the project", async () => {

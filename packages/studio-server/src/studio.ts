@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   type LoadPlugin,
+  type LoadVoicePlugin,
   type ModelDefaults,
   retryingFetch,
   type VisualsRenderer,
@@ -17,6 +18,7 @@ import type {
   SourcePlugin,
   TargetPlugin,
   VideoPlugin,
+  VoicePlugin,
 } from "@justshipped/sdk";
 import type { HeldProposal, KeptRewrite } from "./rewrites";
 
@@ -28,6 +30,8 @@ export interface StudioOptions {
   plugins: readonly Plugin[];
   /** Loads a source or target the config names that is neither first-party nor `exec`. */
   loadPlugin?: LoadPlugin | undefined;
+  /** Loads a voice plugin `outputs.video.voice_over` names that is not first-party. */
+  loadVoice?: LoadVoicePlugin | undefined;
   /**
    * The renderer **Regenerate all** draws the kit's images with, with its sidecar and each
    * template's size, as `generate` takes it. Without it a full regeneration writes no image.
@@ -106,8 +110,11 @@ export interface Studio {
   readonly images: readonly ImagePlugin[];
   /** The video plugins `outputs.video.plugin` may name. */
   readonly videos: readonly VideoPlugin[];
+  /** The voice plugins `outputs.video.voice_over` may name. */
+  readonly voices: readonly VoicePlugin[];
   readonly plugins: readonly Plugin[];
   readonly loadPlugin: LoadPlugin | undefined;
+  readonly loadVoice: LoadVoicePlugin | undefined;
   /** What `generate` draws images with on a full regeneration. */
   readonly visuals: VisualsRenderer | undefined;
   /** The renderers `outputs.screenshots` may name on a full regeneration. */
@@ -190,6 +197,7 @@ export function createStudio(options: StudioOptions): Studio {
     configSeen: startingConfigFile(resolve(options.cwd), options.configPath),
     plugins,
     loadPlugin: options.loadPlugin,
+    loadVoice: options.loadVoice,
     visuals: options.visuals,
     screenshots: options.screenshots ?? [],
     sources: plugins.filter((p): p is SourcePlugin => p.kind === "source"),
@@ -198,6 +206,7 @@ export function createStudio(options: StudioOptions): Studio {
     targets: plugins.filter((p): p is TargetPlugin => p.kind === "target"),
     images: plugins.filter((p): p is ImagePlugin => p.kind === "image"),
     videos: plugins.filter((p): p is VideoPlugin => p.kind === "video"),
+    voices: plugins.filter((p): p is VoicePlugin => p.kind === "voice"),
     configPath: options.configPath,
     modelDefaults: options.modelDefaults ?? {},
     env,

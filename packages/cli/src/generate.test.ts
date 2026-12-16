@@ -20,6 +20,7 @@ import {
   type FixtureName,
   type FixtureRepo,
   fakeModel,
+  fakeVoice,
   fixtureNames,
   isolatedGitEnv,
 } from "@justshipped/core/testing";
@@ -39,7 +40,7 @@ import {
 } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { flaggedLine, type Row, shownPath, table } from "./generate";
+import { estimateLines, flaggedLine, type Row, shownPath, table, voiceOverLine } from "./generate";
 import { VISUALS } from "./registry";
 import { type RunEnv, run } from "./run";
 
@@ -1351,6 +1352,155 @@ describe("generate with clips", () => {
   });
 });
 
+describe("generate with clips and a voice-over", () => {
+  const KEY = "pebble-voice-secret-value";
+  const VOICE = `outputs:
+  video:
+    enabled: true
+    voice_over:
+      plugin: pebble-voice
+      settings: { api_key_env: PEBBLE_VOICE_KEY }
+      format: wav
+`;
+  async function repo(config = VOICE): Promise<string> {
+    const made = await buildFixtureRepo("squash-merge");
+    repos.push(made);
+    await writeFile(join(made.dir, "justshipped.config.yaml"), `${APP}${config}`);
+    return made.dir;
+  }
+  function recorder() {
+    const requests: VideoRequest[] = [];
+    const plugin = defineVideoPlugin({
+      id: "ffmpeg",
+      kind: "video",
+      version: "0.0.0",
+      settings: z.object({}),
+      async compose(_ctx, req) {
+        requests.push(req);
+        return { mp4: new TextEncoder().encode(`mp4 ${req.width}x${req.height}`), durationMs: 1 };
+      },
+    });
+    return { plugin, requests };
+  }
+  const voicedFrames = (requests: readonly VideoRequest[]) =>
+    requests.flatMap((req) => req.frames).filter((frame) => "voice" in frame && frame.voice);
+  const withKey = (name: string) => (name === "PEBBLE_VOICE_KEY" ? KEY : undefined);
+
+  it("reads each item aloud into the clips, and render uses the saved voice-overs again", async () => {
+    const dir = await repo();
+    const voice = fakeVoice();
+    const video = recorder();
+    const result = await generate(dir, ["--no-ai"], {
+      renderer: fakeRenderer,
+      videos: [video.plugin],
+      voices: [voice],
+      getEnv: withKey,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stderr).not.toMatch(/voice/i);
+    expect(voice.calls.length).toBeGreaterThan(0);
+    expect(voice.calls.every((call) => call.format === "wav" && call.language === "en")).toBe(true);
+    const bundle = join(dir, "releases", "1.1.0");
+    const files = (await readdir(join(bundle, "video", "voice"))).sort();
+    expect(files.filter((name) => name.endsWith(".wav"))).toHaveLength(voice.calls.length);
+    const sidecar = JSON.parse(
+      await readFile(join(bundle, "video", "release-vertical.json"), "utf8"),
+    );
+    const named = sidecar.frames.filter((frame: { voice?: string }) => frame.voice !== undefined);
+    expect(named).toHaveLength(voice.calls.length);
+    for (const frame of named) expect(frame.voice).toMatch(/^video\/voice\/[a-z0-9-]+\.wav$/);
+    // Both clips carry each voice-over.
+    expect(voicedFrames(video.requests)).toHaveLength(2 * voice.calls.length);
+    // The key is read by its env var name only: its value is in no bundle file.
+    for (const entry of await readdir(bundle, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const content = await readFile(join(entry.parentPath, entry.name));
+      expect(content.toString("latin1")).not.toContain(KEY);
+    }
+    expect(result.stdout).not.toContain(KEY);
+
+    // A second run reads nothing aloud again; render makes the clips from the bundle alone.
+    const again = fakeVoice();
+    await generate(dir, ["--no-ai"], {
+      renderer: fakeRenderer,
+      videos: [recorder().plugin],
+      voices: [again],
+      getEnv: withKey,
+    });
+    expect(again.calls).toEqual([]);
+    await rm(join(bundle, "video", "release-vertical.mp4"));
+    const rendered = recorder();
+    const output = await run(["render", "1.1.0"], {
+      cwd: dir,
+      now: () => NOW,
+      fetch: () => Promise.reject(new Error("render must not use the network")),
+      getEnv: () => undefined,
+      renderer: fakeRenderer,
+      videos: [rendered.plugin],
+    });
+    expect(output.code).toBe(0);
+    expect(voicedFrames(rendered.requests)).toHaveLength(2 * voice.calls.length);
+  });
+
+  it("without a key: one warning, and the clips are made without voice-over", async () => {
+    const dir = await repo();
+    const video = recorder();
+    const result = await generate(dir, ["--no-ai"], {
+      renderer: fakeRenderer,
+      videos: [video.plugin],
+      voices: [fakeVoice()],
+    });
+    expect(result.code).toBe(0);
+    expect(result.stderr.match(/voice-over/g)).toHaveLength(1);
+    expect(result.stderr).toContain("PEBBLE_VOICE_KEY is not set");
+    expect(video.requests).toHaveLength(2);
+    expect(voicedFrames(video.requests)).toEqual([]);
+  });
+
+  it("with no voice plugin of that name: one warning, and the clips are made without it", async () => {
+    const dir = await repo();
+    const video = recorder();
+    const result = await generate(dir, ["--no-ai"], {
+      renderer: fakeRenderer,
+      videos: [video.plugin],
+      getEnv: withKey,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stderr.match(/warning:/g)).toHaveLength(1);
+    expect(result.stderr).toContain(
+      'outputs.video.voice_over names the voice plugin "pebble-voice", which',
+    );
+    expect(video.requests).toHaveLength(2);
+    expect(voicedFrames(video.requests)).toEqual([]);
+  });
+
+  it("a dry run sends nothing and says what a real run sends, priced or not", async () => {
+    const dir = await repo();
+    const unpriced = fakeVoice();
+    const plain = await generate(dir, ["--no-ai", "--dry-run"], {
+      renderer: fakeRenderer,
+      videos: [recorder().plugin],
+      voices: [unpriced],
+      getEnv: withKey,
+    });
+    expect(plain.code).toBe(0);
+    expect(unpriced.calls).toEqual([]);
+    expect(plain.stdout).toMatch(
+      /Voice-over by pebble-voice: a real run sends up to \d+ characters for \d+ items?; not included in the estimate \(the plugin gives no price\)\./,
+    );
+    const priced = await generate(dir, ["--no-ai", "--dry-run", "--json"], {
+      renderer: fakeRenderer,
+      videos: [recorder().plugin],
+      voices: [fakeVoice({ usdPerCharacter: 0.001 })],
+      getEnv: withKey,
+    });
+    const report = JSON.parse(priced.stdout);
+    expect(report.voiceOver).toMatchObject({ plugin: "pebble-voice", sent: false });
+    expect(report.voiceOver.costUsd).toBeCloseTo(report.voiceOver.characters * 0.001);
+    expect(existsSync(join(dir, "releases", "1.1.0", "video", "voice"))).toBe(false);
+  });
+});
+
 describe("generate when the model fails", () => {
   const KEY = "pebble-placeholder-key-000";
   const CAUSE = `HTTP 401: the key ${KEY} is not valid`;
@@ -2186,6 +2336,40 @@ describe("generate: the dry run, the estimate and the cost of a run", () => {
     }
   });
 
+  it("holds a priced voice-over to the limit when the text model has no known price", async () => {
+    const cwd = await repo(
+      `${withSetting("write_model: pebble-own-model").replace("model:", "model:\n  max_estimated_cost: 0.01")}  video:
+    enabled: true
+    voice_over:
+      plugin: pebble-voice
+      settings: { api_key_env: PEBBLE_VOICE_KEY }
+      format: wav
+`,
+    );
+    const { env } = recording();
+    const voice = fakeVoice({ usdPerCharacter: 1 });
+    const result = await generate(cwd, [], {
+      ...env,
+      videos: [
+        defineVideoPlugin({
+          id: "ffmpeg",
+          kind: "video",
+          version: "0.0.0",
+          settings: z.object({}),
+          async compose() {
+            return { mp4: new TextEncoder().encode("mp4"), durationMs: 1 };
+          },
+        }),
+      ],
+      voices: [voice],
+      getEnv: (name) => (name === "PEBBLE_VOICE_KEY" ? "pebble-voice-key" : env.getEnv?.(name)),
+    });
+    expect(result.code).toBe(5);
+    expect(result.stderr).toContain("over the limit of $0.0100 (model.max_estimated_cost)");
+    expect(voice.calls).toEqual([]);
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  });
+
   it("runs as ever under the limit, and makes no estimate when none is set", async () => {
     const plain = recording();
     expect((await generate(await repo(), ["--json"], plain.env)).code).toBe(0);
@@ -2329,5 +2513,32 @@ describe("generate: the dry run, the estimate and the cost of a run", () => {
       expect(parsed.estimatedCostUsd).toBe(null);
       expect(parsed.reportedCostUsd).toBe(null);
     }
+  });
+});
+
+describe("voiceOverLine", () => {
+  it("with nothing sent, claims no voice-over is in the bundle", () => {
+    const line = voiceOverLine(
+      { plugin: "pebble-voice", items: 0, characters: 0, costUsd: null },
+      true,
+    );
+    expect(line).toContain("nothing to send");
+    expect(line).not.toContain("every voice-over is already in the bundle");
+  });
+});
+
+describe("estimateLines with a priced voice-over", () => {
+  const estimate = {
+    byStage: {} as never,
+    calls: 0,
+    inputTokens: 0,
+    cost: { low: 0.05, high: 0.1 },
+    unpriced: [],
+    capReached: false,
+  };
+  it("says a real run would be refused when the voice-over takes it over the limit", () => {
+    const lines = estimateLines(estimate, "anthropic", 0.5, 1);
+    expect(lines.join("\n")).toContain("A real run would be refused");
+    expect(estimateLines(estimate, "anthropic", 0.5, 0).join("\n")).not.toContain("refused");
   });
 });

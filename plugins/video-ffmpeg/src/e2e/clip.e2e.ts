@@ -276,3 +276,77 @@ function rgbaPng(
     ]),
   );
 }
+
+/** A WAV of `ms` milliseconds of a 440 Hz tone: 8 kHz, mono, 16-bit. */
+function toneWav(ms: number): Uint8Array {
+  const rate = 8000;
+  const samples = Math.round((rate * ms) / 1000);
+  const out = Buffer.alloc(44 + samples * 2);
+  out.write("RIFF", 0, "ascii");
+  out.writeUInt32LE(36 + samples * 2, 4);
+  out.write("WAVEfmt ", 8, "ascii");
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(rate, 24);
+  out.writeUInt32LE(rate * 2, 28);
+  out.writeUInt16LE(2, 32);
+  out.writeUInt16LE(16, 34);
+  out.write("data", 36, "ascii");
+  out.writeUInt32LE(samples * 2, 40);
+  for (let n = 0; n < samples; n++) {
+    out.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * n) / rate)), 44 + n * 2);
+  }
+  return new Uint8Array(out);
+}
+
+test("mixes a voice-over under its frame: an AAC track as long as the clip", async () => {
+  const result = await ffmpegVideo.compose(
+    ctx,
+    {
+      width: 108,
+      height: 192,
+      fps: 10,
+      frames: [
+        { png: solidPng(108, 192, [20, 30, 40]), durationMs: 1000, motion: "none" },
+        {
+          png: solidPng(108, 192, [200, 220, 120]),
+          durationMs: 2000,
+          motion: "none",
+          // Longer than its part: cut at maxMs with a fade.
+          voice: { audio: toneWav(3000), format: "wav", maxMs: 1500 },
+        },
+        { png: solidPng(108, 192, [240, 240, 240]), durationMs: 1000, motion: "none" },
+      ],
+    },
+    { timeout_ms: 60_000 },
+  );
+  const dir = await mkdtemp(join(tmpdir(), "clip-e2e-"));
+  try {
+    const file = join(dir, "clip.mp4");
+    await writeFile(file, result.mp4);
+    const probe = execFileSync(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=codec_type,codec_name,duration",
+        "-of",
+        "json",
+        file,
+      ],
+      { encoding: "utf8" },
+    );
+    const info = JSON.parse(probe) as {
+      streams: { codec_type: string; codec_name: string; duration: string }[];
+    };
+    const audio = info.streams.find((stream) => stream.codec_type === "audio");
+    expect(audio?.codec_name).toBe("aac");
+    // The clip is 3 s (4 s of frames less two crossfades); the track runs as long, padded.
+    expect(Number(audio?.duration)).toBeGreaterThan(2.5);
+    expect(Number(audio?.duration)).toBeLessThan(3.5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

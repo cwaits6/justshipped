@@ -37,6 +37,7 @@ import {
   type ModelPlugin,
   type RendererPlugin,
   type VideoPlugin,
+  type VoicePlugin,
 } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import {
@@ -55,6 +56,8 @@ import {
   thirdPartyLoader,
   VIDEOS,
   VISUALS,
+  VOICES,
+  voiceLoader,
 } from "./registry";
 import { SHOW_PROMPTS_NOTE, showPrompts } from "./show-prompts";
 import { type ColorEnv, type Style, style } from "./style";
@@ -76,6 +79,8 @@ export interface GenerateEnv extends ColorEnv {
   imageModels?: readonly ImagePlugin[];
   /** Replaces the bundled video plugins. Tests pass a fake here. */
   videos?: readonly VideoPlugin[];
+  /** Replaces the bundled voice plugins. Tests pass a fake here. */
+  voices?: readonly VoicePlugin[];
   /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
   git?: GitRunner;
   /** Standard error while the command runs. Without it no stage line is written. */
@@ -242,6 +247,8 @@ export async function generateCommand(
       screenshots: env.screenshots ?? SCREENSHOTS,
       imageModels: env.imageModels ?? IMAGES,
       videos: env.videos ?? VIDEOS,
+      voices: env.voices ?? VOICES,
+      loadVoice: voiceLoader(env.cwd),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       allowRulesFallback: values["allow-rules-fallback"] === true,
@@ -470,6 +477,12 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
             ...(result.estimateLimit === undefined ? {} : { limitUsd: result.estimateLimit }),
           },
         }),
+    ...(result.voiceOver === undefined
+      ? {}
+      : {
+          // Not counted: voice-overs already in the bundle, used again at no cost.
+          voiceOver: { ...result.voiceOver, sent: result.written },
+        }),
     // An estimate wrote no text to check.
     flaggedSentences: result.dryRunMode === "estimate" ? null : flaggedClaims(bundle.claims).length,
     claimsLevel: result.claimsLevel,
@@ -673,9 +686,39 @@ function report(
     lines.push(...costLines(result));
   }
   if (estimated && result.estimate !== undefined && bundle.model !== null) {
-    lines.push("", ...estimateLines(result.estimate, bundle.model.provider, result.estimateLimit));
+    lines.push(
+      "",
+      ...estimateLines(
+        result.estimate,
+        bundle.model.provider,
+        result.estimateLimit,
+        result.voiceOver?.costUsd ?? 0,
+      ),
+    );
+  }
+  if (result.voiceOver !== undefined) {
+    lines.push("", voiceOverLine(result.voiceOver, result.written));
   }
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * What the voice-over sends, and its price when the voice plugin gives one; otherwise that it
+ * is not in the estimate. Voice-overs already in the bundle are used again and not counted.
+ */
+export function voiceOverLine(
+  report: NonNullable<GenerateResult["voiceOver"]>,
+  written: boolean,
+): string {
+  const plugin = printable(report.plugin);
+  if (report.items === 0) {
+    return `Voice-over by ${plugin}: nothing to send (voice-overs already in the bundle are used again; items with a security, embargoed or excluded change are never sent).`;
+  }
+  const what = `${report.characters} ${report.characters === 1 ? "character" : "characters"} for ${report.items} ${report.items === 1 ? "item" : "items"}`;
+  const sent = written ? `sent ${what}` : `a real run sends up to ${what}`;
+  return report.costUsd === null
+    ? `Voice-over by ${plugin}: ${sent}; not included in the estimate (the plugin gives no price).`
+    : `Voice-over by ${plugin}: ${sent}, about ${formatCost(report.costUsd)}.`;
 }
 
 /**
@@ -705,9 +748,20 @@ export function estimateLines(
   estimate: NonNullable<GenerateResult["estimate"]>,
   provider: string,
   limit?: number,
+  voiceUsd = 0,
 ): string[] {
+  // Held as the real run holds it: the text's high end plus a priced voice-over.
+  const held = (estimate.cost?.high ?? 0) + voiceUsd;
+  const refused =
+    limit !== undefined && held > limit
+      ? [
+          voiceUsd > 0
+            ? `A real run would be refused: the high end with the voice-over (${formatCost(held)}) is over model.max_estimated_cost (${formatCost(limit)}).`
+            : `A real run would be refused: the high end is over model.max_estimated_cost (${formatCost(limit)}).`,
+        ]
+      : [];
   if (estimate.calls === 0) {
-    return ["Estimate for the rest of the run: no model call is left to make."];
+    return ["Estimate for the rest of the run: no model call is left to make.", ...refused];
   }
   const lines = [
     "Estimate for the rest of the run (not measured: token counts are a local approximation, about 4 bytes per token):",
@@ -728,12 +782,8 @@ export function estimateLines(
     lines.push(
       `Estimated cost of the rest: ${formatCostRange(estimate.cost.low, estimate.cost.high)} (an estimate: from every call made once with a short reply, to every rewrite round with a long one)`,
     );
-    if (limit !== undefined && estimate.cost.high > limit) {
-      lines.push(
-        `A real run would be refused: the high end is over model.max_estimated_cost (${formatCost(limit)}).`,
-      );
-    }
   }
+  lines.push(...refused);
   if (AGENT_CLI_PROVIDERS.has(provider)) {
     lines.push(
       "Each call to an agent CLI also carries the CLI's own prompt, which is not counted here.",

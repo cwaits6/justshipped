@@ -1186,6 +1186,31 @@
                     "type": "string"
                   },
                   "additionalProperties": {}
+                },
+                "max_characters": {
+                  "default": 300,
+                  "description": "The most characters of one item's summary sent to the voice plugin (20 to 2000, default 300, about 20 seconds of speech). Longer text is cut at a sentence, else a word.",
+                  "type": "integer",
+                  "minimum": 20,
+                  "maximum": 2000
+                },
+                "format": {
+                  "default": "mp3",
+                  "description": "The one audio container accepted back from the voice plugin: mp3 (default) or wav. A reply in any other is refused and the item goes without voice-over.",
+                  "type": "string",
+                  "enum": [
+                    "mp3",
+                    "wav"
+                  ]
+                },
+                "fit": {
+                  "default": "cut",
+                  "description": "When the voice-over and the item's part of the clip differ in length: cut (default) keeps the clip's timing, sends only as much text as fits (about 15 characters a second) and cuts the audio at the part's end; lengthen sends up to max_characters and holds the item's frame longer, within max_seconds, so fewer items may fit.",
+                  "type": "string",
+                  "enum": [
+                    "cut",
+                    "lengthen"
+                  ]
                 }
               },
               "required": [

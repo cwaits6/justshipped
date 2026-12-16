@@ -304,11 +304,11 @@ outputs:
       timeout_ms: 120000                       # the default: ffmpeg is stopped after this
 ```
 
-Each clip opens on a title frame (your app, the version and the top item), shows your most important items one frame each (up to five, as many as fit in `max_seconds`) with an item's screenshot after it when there is one, and ends on a frame with your version and site. Frames crossfade into each other, the title and screenshots zoom in slowly, and there is no sound. The frames are drawn by the built-in `clip-title`, `clip-item` and `clip-outro` templates in your brand's colors, fonts and logo. Long text is drawn smaller rather than cut off, and an item with a long summary shows its first sentence. Clips are made in the first language of `outputs.languages` only; a translated language gets none.
+Each clip opens on a title frame (your app, the version and the top item), shows your most important items one frame each (up to five, as many as fit in `max_seconds`) with an item's screenshot after it when there is one, and ends on a frame with your version and site. Frames crossfade into each other, the title and screenshots zoom in slowly, and there is no sound unless you turn on a [voice-over](#voice-over). The frames are drawn by the built-in `clip-title`, `clip-item` and `clip-outro` templates in your brand's colors, fonts and logo. Long text is drawn smaller rather than cut off, and an item with a long summary shows its first sentence. Clips are made in the first language of `outputs.languages` only; a translated language gets none.
 
 | File | What |
 | --- | --- |
-| `video/release-vertical.mp4`, `video/release-square.mp4` | The clips: H.264, no audio |
+| `video/release-vertical.mp4`, `video/release-square.mp4` | The clips: H.264; AAC audio only with a [voice-over](#voice-over) |
 | `video/release-<shape>.json` | The clip's sidecar: each frame and how long it is shown |
 | `video/frames/<shape>-<nn>.png` and `.json` | The frames, each with its own sidecar like any image |
 
@@ -387,7 +387,45 @@ Up to `max_per_run` items are recorded, most important first. A person can drop 
 
 **In the studio.** The **Short videos** card plays each recording under the clips, with **Drop demo** beside it. Dropping one asks first, then records the choice in the bundle (an override that survives regeneration), takes the recording out of each clip's sidecar, deletes it, and makes the clips again when ffmpeg is available (otherwise `justshipped render` makes them). Flows themselves are edited in the config file by hand: the studio's settings never add or change `outputs.demos.flows` or turn on `from_pull_requests`.
 
-**Voice-over (interface only).** A `voice` plugin kind (`VoicePlugin.speak`: text in, audio out) and its setting, `outputs.video.voice_over: { plugin, settings }` with the provider's key by env var name in its settings, like an [image model](#a-picture-behind-the-words), are defined so a text-to-speech plugin can read each item's summary over its part of the clip. It is off by default. No voice plugin ships yet, and no run uses one even when you set it: clips are still silent. With `voice_over` set, each run that makes clips (`generate`, `ship`, `render`) says once that voice-over is not available yet and that the clips are made without it. This setting is not the writing voice (`voice:`).
+## Voice-over
+
+A clip can have each item read aloud over its part of the clip: its summary (its title when a rules-only run wrote no summary), by a `voice` plugin, mixed in by `video-ffmpeg`. It is off by default and needs clips on:
+
+```yaml
+outputs:
+  video:
+    enabled: true
+    voice_over:
+      plugin: justshipped-voice-pebble       # a voice plugin (see below)
+      settings:
+        api_key_env: PEBBLE_VOICE_KEY        # the plugin's own settings: its key by env var name, voice, model, speed
+      max_characters: 300                    # the default: the most of one summary sent (20 to 2000)
+      format: mp3                            # the default: the one container accepted back (mp3 or wav)
+      fit: cut                               # the default: cut or lengthen
+```
+
+This is not the writing voice (`voice:`).
+
+**What you can plug in today.** No first-party voice plugin ships yet. A voice plugin is an npm package made with `defineVoicePlugin` from `@justshipped/sdk` ([Plugin guide](plugins.md#voice-plugins)), installed in your project and named by its package name in `plugin`, like an npm source or target. The single-file executable cannot load npm packages, and the exec protocol does not carry voice plugins yet, so there run `justshipped` with `npx`. Voice, model, speed and the key are the plugin's own `settings`; the settings above are the tool's, the same for every plugin.
+
+**What is sent.** For each item the clips show, one call: the item's text as the speech input, its language (the first of `outputs.languages`; clips are made in that language only) and `format`. Nothing else, and the text never reaches a command line, a file name or a prompt. An item with a security, embargoed or excluded change is never sent, nor an item the clips leave out before any voice-over is made (with `fit: lengthen`, see below). The text is one line, cut at a sentence end (else a word) to:
+
+- `fit: cut` (the default): what fits the item's part of the clip at about 15 characters a second, and never more than `max_characters`. The clip keeps its timing exactly; a voice-over longer than its part is cut at the part's end with a short fade.
+- `fit: lengthen`: up to `max_characters`. The item's frame is held until its part covers the voice-over, up to a minute and within `max_seconds`: an item that no longer fits is left out, as for any long clip, and the first item is always kept (its voice-over cut where the clip must end). The clip is planned after the voice-overs come back, so an item left out this way has already been sent, and counts in the cost.
+
+**What comes back.** The plugin's audio is untrusted bytes: it must be `format`'s container (checked by its first bytes and its MIME type), at most 10 MiB, and say a length from 1 ms to 60 s. Anything else is one warning and no more calls in that run; the clips are made without the rest. `video-ffmpeg` checks the container and size again before ffmpeg reads it, under a name it makes itself (`voice-002.mp3`), never one from the plugin, and tells ffmpeg the container rather than letting it guess from the bytes. Each voice-over starts with its item's frame, is mixed to AAC at 128 kb/s, and the clip's length does not change. Mixing needs ffmpeg 4.4 or later (for `amix normalize=0`, which keeps each voice at its own level); when the video plugin cannot mix a clip's voice-overs, that clip is made again without them, with one warning, and the other clips are still made.
+
+| File | What |
+| --- | --- |
+| `video/voice/<item>.mp3` or `.wav` | An item's voice-over, named from the item's id |
+| `video/voice/<item>.json` | What it reads and how: the text, language, plugin, format, a hash of the plugin's settings, length and the model the plugin named |
+| `video/release-<shape>.json` | Each item's frame names its voice-over (`voice`) and how much of it plays (`voiceMs`) |
+
+**Cached like pictures.** A voice-over already in the bundle for the same text, language, plugin, format and plugin settings is used again with no call, so a second run of the same release pays nothing; a changed summary, or a changed voice, model or speed in the plugin's settings, is read again. `render` and `ship` never call the voice plugin: they mix the files the bundle holds. That holds when `ship` generates the bundle itself ([single-shot mode](release-flow.md#single-shot-mode), no bundle branch): it uses only the voice-overs already in the bundle folder, and warns once that the clips go without the rest; run `preview` or `generate` first to make them. The bundle branch carries the voice-overs like the pictures behind the words, each one checked for its container, up to 2 MiB each and 16 MiB together; one over a cap is left off with a warning, and a clip made from the branch goes without it (one warning). Nothing is written under `internal/`.
+
+**Cost.** A dry run (`--dry-run`) never calls the voice plugin (a configured model may still be called, as in any dry run) and says what a real run sends: `Voice-over by justshipped-voice-pebble: a real run sends up to 412 characters for 3 items, about $0.0062.` when the plugin gives a price (its optional `estimateUsd`), else `...; not included in the estimate (the plugin gives no price).` `--json` reports it as `voiceOver` (`plugin`, `items`, `characters`, `costUsd`, `sent`). Voice-overs used again are not counted. With a model, the estimate is made before the summaries are written, so an item with no summary yet is counted at the most it may send (its `max_characters`, or what fits its part with `fit: cut`). A priced voice-over counts toward `model.max_estimated_cost`, even when the text model has no known price; an unpriced one does not.
+
+**When it cannot.** Apart from the cost limit above (a priced voice-over that takes a run with a model over `model.max_estimated_cost` stops it before anything is written, as any estimate over the limit does), nothing about a voice-over fails the run, and the clips are always made. With `voice_over` set and no plugin of that name (or settings it refuses), one warning, and the clips are made without it, as before this existed. A missing key or a provider error is one warning (from the plugin, naming the variable, never its value) and no further calls. The studio's settings never add or change `voice_over`.
 
 ## Slack and Discord
 

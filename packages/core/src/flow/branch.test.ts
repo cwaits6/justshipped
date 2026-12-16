@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { writeBundle } from "../bundle";
 import { MAX_BRANCH_BACKDROP_BYTES } from "../generate/backdrops";
+import { MAX_BRANCH_VOICE_BYTES } from "../generate/voice-over";
+import { wavPayload } from "../testing/fake-voice";
 import { isolatedGitEnv, removeTree } from "../testing/fixture-repo";
 import { bundleBranch, deleteBundleBranch, pushBundle } from "./branch";
 import { createGitRunner, type GitRunner } from "./git";
@@ -243,6 +245,47 @@ describe("pushBundle", () => {
     );
     expect(Buffer.from(blob, "base64")).toEqual(Buffer.from(picture));
     expect(await untouched()).toEqual(before);
+    expect(await deleteBundleBranch({ git, branch })).toBe(true);
+  });
+
+  it("carries the voice-overs of their container, within the caps", async () => {
+    const voiced = join(work, "releases", "1.3.5");
+    const voices = join(voiced, "video", "voice");
+    await mkdir(voices, { recursive: true });
+    await writeFile(join(voiced, "release.json"), '{ "version": "1.3.5" }\n');
+    const audio = wavPayload(300);
+    await writeFile(join(voices, "pr-1.wav"), audio);
+    await writeFile(join(voices, "pr-1.json"), '{ "text": "Dark mode" }\n');
+    // A WAV under an .mp3 name, and one over the cap.
+    await writeFile(join(voices, "pr-2.mp3"), audio);
+    const big = new Uint8Array(MAX_BRANCH_VOICE_BYTES + 1);
+    big.set(audio.subarray(0, 12));
+    await writeFile(join(voices, "pr-3.wav"), big);
+    await writeFile(join(voiced, "video", "release-vertical.mp4"), audio);
+    const warnings: string[] = [];
+    const branch = "justshipped/1.3.5";
+    const result = await pushBundle({
+      git,
+      dir: voiced,
+      branch,
+      message: "docs: preview Pebble 1.3.5",
+      author,
+      warn: (message) => warnings.push(message),
+    });
+    expect(lines(await remote(["ls-tree", "-r", "--name-only", branch]))).toEqual([
+      "releases/1.3.5/release.json",
+      "releases/1.3.5/video/voice/pr-1.json",
+      "releases/1.3.5/video/voice/pr-1.wav",
+    ]);
+    expect(result.leftOff).toEqual(["video/voice/pr-3.wav"]);
+    expect(warnings).toHaveLength(1);
+    const blob = await remote(
+      ["cat-file", "blob", `${branch}:releases/1.3.5/video/voice/pr-1.wav`],
+      {
+        encoding: "base64",
+      },
+    );
+    expect(new Uint8Array(Buffer.from(blob, "base64"))).toEqual(audio);
     expect(await deleteBundleBranch({ git, branch })).toBe(true);
   });
 
