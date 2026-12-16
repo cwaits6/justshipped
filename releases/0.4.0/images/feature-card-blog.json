@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Alt text, threads and draft links",
-    "summary": "Images get alt text automatically, social posts can go out as threads, and Loops now reads engagement.",
+    "title": "Start releases right in the studio",
+    "summary": "A new New release button shows the cost first. The CLI can now manage changes and images too.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Alt text, threads, draft links and engagement",
-    "item2": "Readiness can block a ship, and approve from the pull request",
-    "item3": "Use the release note from the pull request",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,44 +14,44 @@
   "variation": 0,
   "variations": [
     {
+      "template": "feature-card",
+      "fields": {
+        "title": "Start releases right in the studio",
+        "summary": "A new New release button shows the cost first. The CLI can now manage changes and images too.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:256"
+    },
+    {
       "template": "release-summary",
       "fields": {
-        "title": "Alt text, threads and draft links",
-        "summary": "Images get alt text automatically, social posts can go out as threads, and Loops now reads engagement.",
+        "title": "Just Shipped 0.4.0: alt text and threads",
+        "summary": "Images get alt text automatically, and social posts can go out as threads of 2 to 10 posts.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "item1": "Alt text, threads, draft links and engagement",
-        "item2": "Readiness can block a ship, and approve from the pull request",
-        "item3": "Use the release note from the pull request",
-        "variant": "spotlight",
-        "emphasis": "bold"
+        "item2": "Start releases in the studio, manage changes from the CLI",
+        "item3": "Preview works out the next version",
+        "variant": "list",
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:257"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "A launch checklist after your drafts",
-        "summary": "See what still needs a person once drafts are created, with one line per target.",
+        "title": "New targets for docs changelogs and fastlane",
+        "summary": "Both write straight into your working folder, with no network call.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:236"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "A silent model failure now fails the run",
-        "summary": "You get a clear error instead of a quiet success, and your existing bundle stays as it was.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:228"
+      "itemId": "item:pr:github:255"
     }
   ],
-  "alt": "Just Shipped 0.4.0: Alt text, threads and draft links. Images get alt text automatically, social posts can go out as threads, and Loops now reads engagement."
+  "alt": "Just Shipped 0.4.0: Start releases right in the studio. A new New release button shows the cost first. The CLI can now manage changes and images too."
 }
