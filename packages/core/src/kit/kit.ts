@@ -19,7 +19,7 @@ import {
 } from "@justshipped/sdk";
 import { readBundle, refuseSymlinks } from "../bundle/bundle";
 import { isInternalPath } from "../bundle/internal";
-import { safeJoin } from "../bundle/paths";
+import { safeJoin, shownPath } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
 import { loadConfig } from "../config";
 import { type ChecklistItem, launchChecklist } from "../generate/checklist";
@@ -162,7 +162,6 @@ export async function buildKit(options: KitOptions): Promise<KitResult> {
   }));
   const copied = new Map<string, string | undefined>();
   const dropped = new Set<string>();
-  const droppedLabels = new Map<string, string>();
   let firstPieces: KitResult["pieces"] = [];
   for (const lang of languages) {
     const view = inLanguage(bundle, lang.tag) as NonNullable<ReturnType<typeof inLanguage>>;
@@ -175,6 +174,8 @@ export async function buildKit(options: KitOptions): Promise<KitResult> {
       }
     }
     const shown: KitPiece[] = [];
+    // This page's own: a piece left off in one language may be shown in another.
+    const droppedLabels = new Map<string, string>();
     for (const piece of pieces) {
       const read = await readPiece(dir, piece, view.outputs, bundle, files, copied, warn);
       if (read === undefined) {
@@ -416,7 +417,7 @@ async function copyMedia(
   } catch (error) {
     if (!hasCode(error, "ENOENT")) {
       warn(
-        `The image ${path} of ${bundle.version} is not copied to the launch kit: ${error instanceof Error ? error.message : String(error)}`,
+        `The image ${shownPath(path)} of ${bundle.version} is not copied to the launch kit: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -469,7 +470,7 @@ async function readPiece(
       text = await readText(dir, path);
     } catch (error) {
       warn(
-        `${path} of ${bundle.version} is not shown on the launch kit: ${error instanceof Error ? error.message : String(error)}`,
+        `${shownPath(path)} of ${bundle.version} is not shown on the launch kit: ${error instanceof Error ? error.message : String(error)}`,
       );
       continue;
     }
@@ -523,7 +524,7 @@ async function otherImagesOf(
     if (image === undefined) continue;
     if (looksLikeSecret(image.alt ?? "")) {
       warn(
-        `The image ${entry.path} is left off the launch kit: its alt text holds text shaped like a secret.`,
+        `The image ${shownPath(entry.path)} is left off the launch kit: its alt text holds text shaped like a secret.`,
       );
       continue;
     }

@@ -337,7 +337,102 @@ describe("buildKit", () => {
     const result = await buildKit(options());
     expect(result.files).not.toContain("media/images/social-x.png");
     expect(result.files).not.toContain("media/images/unlisted.png");
-    expect(warnings.join("\n")).toMatch(/images\/social-x\.png .*not copied/);
+    expect(warnings.join("\n")).toMatch(/"images\/social-x\.png" .*not copied/);
+  });
+
+  it("never copies or shows an image under internal/, in any language, unless asked", async () => {
+    const raw = JSON.parse(await readFile(join(dir, "release.json"), "utf8"));
+    raw.outputs.post.images.push("internal/plan.png");
+    raw.outputs.images.push({ path: "Internal/roadmap.png", kind: "screenshot" });
+    raw.translations.fr.outputs.social[0].images.push("internal/fr-plan.png");
+    raw.translations.fr.outputs.images = [{ path: "internal/fr-roadmap.png", kind: "screenshot" }];
+    await writeFile(join(dir, "release.json"), JSON.stringify(raw));
+    for (const path of [
+      "internal/plan.png",
+      "Internal/roadmap.png",
+      "internal/fr-plan.png",
+      "internal/fr-roadmap.png",
+    ]) {
+      await mkdir(join(dir, path, ".."), { recursive: true });
+      await writeFile(join(dir, path), PNG);
+    }
+    for (const internal of [undefined, true]) {
+      const result = await buildKit(options({ internal }));
+      expect(result.files.filter((file) => /internal/i.test(file))).toEqual([]);
+      for (const page of ["index.html", "fr/index.html"]) {
+        expect(await read(page)).not.toMatch(/plan\.png|roadmap\.png/);
+      }
+    }
+  });
+
+  it("copies no image whose listed path leaves the bundle, in any spelling", async () => {
+    const outside = join(cwd, "outside.png");
+    await writeFile(outside, PNG);
+    const raw = JSON.parse(await readFile(join(dir, "release.json"), "utf8"));
+    const evil = [
+      "../../outside.png",
+      "images/../../../outside.png",
+      "images\\..\\..\\..\\outside.png",
+      outside,
+      "%2e%2e/%2e%2e/outside.png",
+    ];
+    raw.outputs.images.push(...evil.map((path) => ({ path, kind: "screenshot" })));
+    await writeFile(join(dir, "release.json"), JSON.stringify(raw));
+    const result = await buildKit(options());
+    for (const file of result.files) expect(file).not.toMatch(/outside/);
+    expect(result.files).toContain("media/images/screenshot-1.png");
+    expect(warnings.join("\n")).toContain("outside.png");
+
+    // A warning names a refused path, unless it is shaped like a secret.
+    warnings = [];
+    raw.outputs.images.push({ path: `/${SECRET}.png`, kind: "screenshot" });
+    await writeFile(join(dir, "release.json"), JSON.stringify(raw));
+    await expect(buildKit(options())).rejects.toThrow(/shaped like a secret/);
+    expect(warnings.join("\n")).toContain("a path shaped like a secret");
+    expect(warnings.join("\n")).not.toContain(SECRET);
+    expect(await readdir(join(cwd))).not.toContain("media");
+  });
+
+  it("fails without writing when the finished page holds a secret that came another way", async () => {
+    await config({ app: { name: `Pebble ${SECRET}` } });
+    await expect(buildKit(options())).rejects.toThrow(/shaped like a secret/);
+    await expect(readdir(join(cwd, "launch-kit"))).rejects.toThrow();
+  });
+
+  it("names on each language's page only the pieces left off that page", async () => {
+    await writeFile(join(dir, "social", "x.md"), `Streak levels ${SECRET}\n`);
+    const result = await buildKit(options());
+    expect(result.dropped).toEqual(["social-x"]);
+    expect(await read("index.html")).toContain("Left off this page");
+    const fr = await read("fr/index.html");
+    expect(fr).toContain("Les niveaux de série sont là.");
+    expect(fr).not.toContain("Left off this page");
+  });
+
+  it("links a checklist line only to a plain https address", async () => {
+    await writeFile(
+      join(dir, "published.json"),
+      JSON.stringify({
+        buffer: {
+          links: [
+            { label: "Draft one", url: "javascript:alert(1)" },
+            { label: "Draft two", url: "//evil.example.com/x" },
+            { label: "Draft three", url: "http://pebble.example.com/d" },
+            { label: "Draft four", url: "https://pebble.example.com/d/4" },
+          ],
+          ids: {},
+        },
+      }),
+    );
+    await buildKit(options());
+    const html = await read("index.html");
+    expect(html).toContain(
+      '<a href="https://pebble.example.com/d/4" rel="noopener noreferrer">Draft four</a>',
+    );
+    for (const label of ["Draft one", "Draft two", "Draft three"]) {
+      expect(html).toContain(`<li>${label}`);
+    }
+    expect(html).not.toMatch(/href="(?:javascript:|\/\/|http:)/);
   });
 
   it("names each piece id's kind", () => {
