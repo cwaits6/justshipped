@@ -731,6 +731,50 @@ export const StudioCommandConfig = z.object({
     .default("npx justshipped"),
 });
 
+/**
+ * A commit status `preview` posts on the release pull request's head commit with the
+ * readiness result, so a branch rule can require it before the merge. Off by default.
+ */
+export const ReviewStatusConfig = z.object({
+  /**
+   * Post the status. The job needs `statuses: write`. A status that cannot be posted is a
+   * warning: the preview still succeeds.
+   */
+  enabled: z.boolean().default(false),
+  /**
+   * What fails the status: `errors` (the default), any error finding, as `check --strict`
+   * fails; `warnings`, any finding at all.
+   */
+  fail_on: z.enum(["errors", "warnings"]).default("errors"),
+  /** The status's name, which a branch rule requires. Plain words, slashes and dashes. */
+  context: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,99}$/, "Expected plain words, such as justshipped/ready")
+    .default("justshipped/ready"),
+});
+
+/**
+ * Approving pieces from the release pull request. Both paths are off by default, and either
+ * needs `review.share_on_branch`, since the approval travels on the bundle branch. Only a
+ * person the forge says has write access to the repository can approve this way.
+ */
+export const PullRequestApprovalConfig = z.object({
+  /**
+   * What an approving pull request review does. `off` (the default): nothing. `all`: it
+   * approves every piece, or only the pieces its body names on a `/justshipped approve` line.
+   * `named`: only the pieces its body names; a review that names none approves nothing.
+   */
+  review: z.enum(["off", "all", "named"]).default("off"),
+  /** A pull request comment with a `/justshipped approve <piece>...` line approves those pieces. */
+  comment: z.boolean().default(false),
+  /**
+   * An approval is accepted only when its command names the bundle revision it is for
+   * (`/justshipped approve <piece>... rev=<sha>`). Off (the default), an approval without one is
+   * also accepted when the tool's own preview comment showed the current revision before it.
+   */
+  require_revision: z.boolean().default(false),
+});
+
 export const ReviewConfig = z.object({
   require_approval: z.boolean().default(false),
   /**
@@ -782,6 +826,8 @@ export const ReviewConfig = z.object({
   left_out: z.prefault(LeftOutListConfig, {}),
   unsure: z.prefault(UnsureListConfig, {}),
   studio_command: z.prefault(StudioCommandConfig, {}),
+  status: z.prefault(ReviewStatusConfig, {}),
+  pull_request: z.prefault(PullRequestApprovalConfig, {}),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */
@@ -824,6 +870,14 @@ export const PublishConfig = z.object({
    * still 2. `publish --plan` shows the valid targets' plans either way.
    */
   skip_invalid: z.boolean().default(false),
+  /**
+   * Run the readiness check (`justshipped check`, as with `--strict`) on the bundle before
+   * anything is sent, and stop when it finds what this blocks. `off` (the default): no check.
+   * `errors`: an error finding blocks. `warnings`: any finding blocks. A blocked run sends,
+   * pushes and deletes nothing, names the findings and exits 7. `--check` on `ship` and
+   * `publish` overrides it for one run.
+   */
+  check: z.enum(["off", "errors", "warnings"]).default("off"),
   checklist: z.prefault(ChecklistConfig, {}),
 });
 
@@ -949,6 +1003,16 @@ export const Config = z
     {
       message: "outputs.docs.target must be the id of a configured target",
       path: ["outputs", "docs", "target"],
+    },
+  )
+  .refine(
+    ({ review }) =>
+      review.share_on_branch ||
+      (review.pull_request.review === "off" && !review.pull_request.comment),
+    {
+      message:
+        "review.pull_request needs review.share_on_branch: true, since an approval made on the pull request travels on the bundle branch",
+      path: ["review", "pull_request"],
     },
   );
 

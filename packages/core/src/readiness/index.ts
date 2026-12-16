@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+
+export {
+  assertReady,
+  blockingFindings,
+  CHECK_LEVELS,
+  type CheckLevel,
+  checkLevel,
+  NotReadyError,
+  readinessStatus,
+} from "./gate";
 export {
   type CheckReadinessOptions,
   checkReadiness,

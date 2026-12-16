@@ -8,6 +8,32 @@ import { mayBeNamed, openLeftOut, openUnsure } from "../review/lists";
 /** First line of the preview comment; `upsertComment` finds the comment by it. */
 export const PREVIEW_MARKER = "<!-- justshipped:preview -->";
 const CHECKLIST_START = "<!-- justshipped:regenerate -->";
+/** A full commit id of the bundle branch, as the preview comment announces it. */
+const REVISION_SHA = /^[0-9a-f]{40,64}$/;
+/** The approve command's grammar takes at most this many piece names on a line. */
+const COMMAND_PIECES_MAX = 32;
+const COMMAND_PIECE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/**
+ * The hidden line after the marker that says which bundle revision the comment shows. Only
+ * the line right after `PREVIEW_MARKER` counts, so bundle text further down cannot forge it.
+ */
+export function revisionMarker(sha: string): string {
+  if (!REVISION_SHA.test(sha)) throw new Error("A bundle revision is a full commit id.");
+  return `<!-- justshipped:bundle ${sha} -->`;
+}
+
+/** The bundle revision a preview comment's body announces, or `undefined`. */
+export function announcedRevision(body: string): string | undefined {
+  const match =
+    /^<!-- justshipped:preview -->\n\n<!-- justshipped:bundle ([0-9a-f]{40,64}) -->\n/.exec(body);
+  return match?.[1];
+}
+
+/** The short form of a revision a person types after `@`. */
+export function shortRevision(sha: string): string {
+  return sha.slice(0, 7);
+}
 const CHECKLIST_END = "<!-- /justshipped:regenerate -->";
 
 /** GitHub rejects a comment over 65,536 characters; this leaves room to spare. */
@@ -61,6 +87,12 @@ export interface PreviewCommentOptions {
   /** What `justshipped check` finds missing from the launch; no section when absent. */
   findings?: readonly Finding[];
   /**
+   * What the findings can block, from the config, for the "Is it ready?" advice: the ship's
+   * check (`publish.check`), the commit status (`review.status`) and how pieces are approved
+   * on the pull request (`review.pull_request`). Absent: nothing is said to block.
+   */
+  gates?: PreviewGates | undefined;
+  /**
    * Set when this run wrote files by rules because the model call failed: the comment says so
    * above everything else, with the redacted cause.
    */
@@ -85,6 +117,30 @@ export interface PreviewCommentOptions {
    * so the studio opens the bundle folder this preview wrote.
    */
   studioConfig?: string | undefined;
+  /**
+   * The bundle branch's commit this comment shows, as a full id: announced in a hidden line
+   * after the marker, and as `rev=<short>` in the approve command. Left out in a rehearsal.
+   */
+  revision?: string | undefined;
+}
+
+export interface PreviewGates {
+  ship?: "off" | "errors" | "warnings" | undefined;
+  /**
+   * The errors `ship` finds, which checks with `strict`: a file a person edited that is behind
+   * the release is an error there. Left out, the findings' own count is used.
+   */
+  shipErrors?: number | undefined;
+  status?: { context: string; failOn: "errors" | "warnings" } | undefined;
+  approveComment?: boolean | undefined;
+  approveReview?: "off" | "all" | "named" | undefined;
+  /** The ids of the pieces to approve (those that follow no other), for a ready command. */
+  pieces?: readonly string[] | undefined;
+  /**
+   * `review.pull_request.require_revision`: only a line that names the revision approves, so
+   * a review without one is not offered.
+   */
+  requireRevision?: boolean | undefined;
 }
 
 /** What `review.studio_command.run` may be: plain words, so it is safe in a code span. */
@@ -125,6 +181,7 @@ export function renderPreviewComment(
 
   const head = [
     PREVIEW_MARKER,
+    ...(options.revision === undefined ? [] : [revisionMarker(options.revision)]),
     // A provider's message is not ours: shown as plain words, like other untrusted text.
     ...(options.rulesOnly === undefined
       ? []
@@ -143,7 +200,9 @@ export function renderPreviewComment(
   ];
 
   const sections: string[] = [];
-  if (options.findings !== undefined) sections.push(readinessSection(options.findings));
+  if (options.findings !== undefined) {
+    sections.push(readinessSection(options.findings, options.gates, options.revision));
+  }
   const changelog = fileText(bundle.outputs.changelog.path);
   sections.push(
     `### Changelog\n\n${changelog === undefined ? "_Not shown here. See the bundle branch._" : block(changelog, CHANGELOG_MAX)}`,
@@ -377,9 +436,14 @@ function isChecklistFile(file: string): boolean {
 }
 
 /** The "Is it ready?" list: the same findings `justshipped check` prints. */
-function readinessSection(findings: readonly Finding[]): string {
+function readinessSection(
+  findings: readonly Finding[],
+  gates?: PreviewGates,
+  revision?: string,
+): string {
+  const approve = approveLine(gates, revision);
   if (findings.length === 0) {
-    return "### Is it ready?\n\nNothing is missing from this launch.";
+    return `### Is it ready?\n\nNothing is missing from this launch.${approve}`;
   }
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const warnings = findings.length - errors;
@@ -389,16 +453,69 @@ function readinessSection(findings: readonly Finding[]): string {
   ]
     .filter(Boolean)
     .join(" and ");
-  const advice =
-    errors > 0
-      ? " Fix the errors before the release ships: `justshipped check --strict` fails on them."
-      : " Nothing is blocked.";
+  const advice = blockAdvice(errors, warnings, gates);
   // A message may quote an item's title, which is bundle text: untrusted.
   const lines = findings.map(
     (finding) =>
       `- ${finding.severity === "error" ? "**Error**" : "Warning"} \`${finding.id}\`: ${plain(finding.message)} Fix: ${plain(finding.where)}`,
   );
-  return `### Is it ready?\n\n${counts}.${advice}\n\n${lines.join("\n")}`;
+  return `### Is it ready?\n\n${counts}.${advice}${approve}\n\n${lines.join("\n")}`;
+}
+
+/** A status context as it is shown: the config only allows plain words, slashes and dashes. */
+function contextSpan(context: string): string {
+  return /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,99}$/.test(context) ? `\`${context}\`` : "the status";
+}
+
+/** What the findings block, by the gates the config turns on. */
+function blockAdvice(errors: number, warnings: number, gates?: PreviewGates): string {
+  const blocks = (level: "errors" | "warnings" | "off" | undefined, errorCount = errors) =>
+    level === "warnings" ? errors + warnings > 0 : level === "errors" ? errorCount > 0 : false;
+  const blocked = [
+    gates?.status !== undefined && blocks(gates.status.failOn)
+      ? `the ${contextSpan(gates.status.context)} status fails, so a branch rule that requires it blocks the merge`
+      : "",
+    blocks(gates?.ship, gates?.shipErrors ?? errors)
+      ? "`ship` stops before it sends anything (`publish.check`)"
+      : "",
+  ].filter(Boolean);
+  if (blocked.length > 0) return ` Blocked: ${blocked.join("; ")}.`;
+  return errors > 0
+    ? " Fix the errors before the release ships: `justshipped check --strict` fails on them."
+    : " Nothing is blocked.";
+}
+
+/**
+ * How a person with write access approves here, when the config allows it. With the revision
+ * this comment shows, the command ends with its `rev=<short sha>`, and a ready command names every
+ * piece, so it can be copied as it is.
+ */
+function approveLine(gates?: PreviewGates, revision?: string): string {
+  const required = gates?.requireRevision === true;
+  // A rehearsal knows no revision: with one required, the line still shows where it goes.
+  const at =
+    revision === undefined ? (required ? " rev=<sha>" : "") : ` rev=${shortRevision(revision)}`;
+  const pieces = (gates?.pieces ?? []).filter((id) => COMMAND_PIECE.test(id));
+  const every =
+    revision !== undefined && pieces.length > 0 && pieces.length <= COMMAND_PIECES_MAX
+      ? ` (every piece: \`/justshipped approve ${pieces.join(" ")}${at}\`)`
+      : "";
+  const ways = [
+    gates?.approveComment ? `comment \`/justshipped approve <piece>...${at}\`${every}` : "",
+    gates?.approveReview === "all" && !required
+      ? `approve the pull request (every piece, or the pieces a \`/justshipped approve <piece>...${at}\` line in the review names)`
+      : gates?.approveReview === "named" || gates?.approveReview === "all"
+        ? `approve the pull request with a \`/justshipped approve <piece>...${at}\` line in the review`
+        : "",
+  ].filter(Boolean);
+  if (ways.length === 0) return "";
+  const held =
+    revision === undefined
+      ? required
+        ? " The line has to name the bundle revision (`rev=<sha>`) the preview comment shows."
+        : ""
+      : ` \`${at.trim()}\` names the bundle revision shown here: an approval counts for this text only.`;
+  return ` To approve pieces here, ${ways.join(", or ")}; it needs write access to the repository.${held}`;
 }
 
 function costLine(cost: PreviewCost | null | undefined): string {

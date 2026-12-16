@@ -18,6 +18,8 @@ import { retryingFetch } from "../http/retry";
 import { observedLogger } from "../observe/observer";
 import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
+import { assertReady, type CheckLevel } from "../readiness/gate";
+import { checkReadiness } from "../readiness/readiness";
 import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
 import { TargetError } from "./errors";
 import { repoOf } from "./event";
@@ -51,6 +53,17 @@ export interface ShipOptions extends FlowOptions {
    * written.
    */
   plan?: boolean | undefined;
+  /**
+   * What the readiness check stops the ship on, for this run: `off`, `errors` or `warnings`.
+   * Left out, `publish.check` decides. A ship it stops throws `NotReadyError` before anything
+   * is sent, pushed, kept or deleted.
+   */
+  check?: CheckLevel | undefined;
+  /**
+   * Paths of the CI workflows that run `ship`, for the check's `approvals-not-shared` finding.
+   * Left out, that finding is not looked for.
+   */
+  shipWorkflows?: readonly string[] | undefined;
 }
 
 export type ShipResult =
@@ -219,6 +232,24 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     } else if (bundle.outputs.images.length > 0) {
       options.warn("No renderer is available, so the bundle ships without its images.");
     }
+  }
+  // The readiness gate: on the bundle exactly as it would be sent, after its images are
+  // drawn, and before any target, push, keep or delete. A rehearsal is stopped the same way.
+  const level = options.check ?? config.publish.check;
+  if (level !== "off") {
+    assertReady(
+      await checkReadiness({
+        dir,
+        bundle,
+        config,
+        plugins: options.targets,
+        env: options.env,
+        acceptedFrom: { cwd, configFile: loaded.file, warn: options.warn },
+        strict: true,
+        ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
+      }),
+      level,
+    );
   }
   let outcomes: TargetOutcome[];
   let kept: KeptBundle | undefined;

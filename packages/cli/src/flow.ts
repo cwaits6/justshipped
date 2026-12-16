@@ -2,6 +2,8 @@
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  approveFromPullRequest,
+  checkLevel,
   checklistMarkdown,
   createGitRunner,
   DEFAULT_BOT,
@@ -10,10 +12,12 @@ import {
   findReleasePullRequest,
   GitRemoteError,
   type GitRunner,
+  isApprovalEvent,
   LAUNCH_CHECKLIST_MD,
   LAUNCH_MARKER,
   type LaunchChecklist,
   loadConfig,
+  NotReadyError,
   type PublishReport,
   preview,
   publishReport,
@@ -25,6 +29,7 @@ import {
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
+import { readWorkflowFiles, shipWorkflows, workflowRoot } from "./ci-start";
 import { PROGRESS_HELP } from "./diagnostics";
 import {
   type CommandResult,
@@ -78,6 +83,7 @@ const OPTIONS = {
   local: { type: "boolean" },
   "comment-file": { type: "string" },
   plan: { type: "boolean" },
+  check: { type: "string" },
   verbose: { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -105,6 +111,21 @@ const PREVIEW_HELP = `Usage: justshipped preview [options]
 For a release pull request: generate the bundle, push its text files to the
 justshipped/<version> branch, and create or update the preview comment. Edits
 made on that branch are kept. Any other event does nothing and exits 0.
+
+Needs a pull_request event (in a workflow, or saved to a file with --event).
+It sends nothing to a target: ship does that once the release is published.
+
+With review.status.enabled, it also posts the readiness result as a commit
+status on the pull request's head commit, so a branch rule can block the merge
+on it (the job needs statuses: write; a status that cannot be posted is a
+warning, and the preview still exits 0).
+
+Approving on the pull request (off by default, review.pull_request): for a
+pull_request_review event (an approving review) or an issue_comment event (a
+comment with a line "/justshipped approve <piece>..."), preview records the
+approval on the bundle branch instead of generating, and replies on the pull
+request. Only a person the forge says has write access can approve this way;
+an approval holds for the text as it is then.
 
 Options:
 ${SHARED_HELP}
@@ -136,6 +157,10 @@ For a published release, a release tag push, or a manual run: take the bundle
 from the justshipped/<version> branch (or generate it), write the Release body,
 attach the bundle zip, run every other target in the config, keep the bundle
 where outputs.keep.mode says (nowhere by default), and delete the branch.
+This is the command that finishes the job on GitHub. It needs a release,
+push (tag) or workflow_dispatch event; on a computer, --plan rehearses it with
+a saved event and sends nothing. To send a bundle from any computer or host,
+use justshipped publish.
 Scheduler targets only ever create drafts: nothing is posted, scheduled or
 queued. Any other event does nothing and exits 0. The release must already
 exist, unless the Release target sets create_draft_release: true, which makes a
@@ -152,12 +177,18 @@ ${SHARED_HELP}
                        target is skipped (also: publish.strict in the config)
   --plan               Rehearse: say what the Release target and every other
                        target would do. Nothing is sent, pushed or deleted
+  --check <off|errors|warnings>
+                       Run the readiness check (as check --strict) on the
+                       bundle first, and stop on an error (errors) or on any
+                       finding (warnings). A stopped ship sends, pushes and
+                       deletes nothing. Default: publish.check (off)
   --verbose            When git fails, also print what git itself said
   --json               Print one JSON object on stdout
   -h, --help           Show this help
 
 Exit codes: 0 every target ran (pieces not approved yet may have been held back,
-and the output says so); 7 with --strict, something was held back or skipped;
+and the output says so); 7 with --strict, something was held back or skipped,
+or the readiness check stopped the ship (the output names its findings);
 6 a target failed (what was made before it is recorded for the next run);
 2 a target's settings are not valid, said before anything is generated or pushed.
 
@@ -339,8 +370,18 @@ async function runPreview(
   const prepared = await prepare("preview", PREVIEW_HELP, args, env, held);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
-  const unknown = foreign(values, ["strict", "plan"]);
+  const unknown = foreign(values, ["strict", "plan", "check"]);
   if (unknown !== undefined) return failed("preview", unknown, warnings());
+  if (isApprovalEvent(flow.event.name)) {
+    if (values.local === true) {
+      return failed(
+        "preview",
+        new Error("--local rehearses a preview; a review or comment event is not rehearsed"),
+        warnings(),
+      );
+    }
+    return approvalResult(values, flow, warnings, warningList, env);
+  }
   if (values["comment-file"] !== undefined && values.local !== true) {
     return failed("preview", new Error("--comment-file needs --local"), warnings());
   }
@@ -390,6 +431,7 @@ async function runPreview(
       warnings: warningList(),
       rulesWritten: generated.rulesWritten,
       keptExisting: generated.keptExisting,
+      ...(result.status === undefined ? {} : { status: result.status }),
     };
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
   }
@@ -419,7 +461,14 @@ async function runPreview(
     ...renameLines(generated.itemRenames),
     ...fallbackLines(generated, (file) => file),
     ...result.regenerated.map((file) => `Wrote ${file} again: its box was ticked`),
-  ];
+    result.status === undefined
+      ? undefined
+      : result.status.posted
+        ? `${check} Set the ${printable(result.status.context)} status: ${result.status.state}`
+        : result.local !== undefined
+          ? `Would set the ${printable(result.status.context)} status: ${result.status.state}`
+          : undefined,
+  ].filter((line) => line !== undefined);
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
 }
 
@@ -438,10 +487,31 @@ async function runShip(
   const unknown = foreign(values, ["bot", "local", "comment-file"]);
   if (unknown !== undefined) return failed("ship", unknown, warnings());
   const plan = values.plan === true;
+  let level: ReturnType<typeof checkLevel> | undefined;
+  try {
+    level = values.check === undefined ? undefined : checkLevel(values.check);
+  } catch (error) {
+    return failed(
+      "ship",
+      new Error(`${messageOf(error)}\nRun "justshipped ship --help".`),
+      warnings(),
+    );
+  }
   let result: Awaited<ReturnType<typeof ship>>;
   try {
-    result = await ship({ ...flow, targets: TARGETS, plan });
+    // Read as data, as check reads them; a folder that cannot be read has no workflows.
+    const workflows = await readWorkflowFiles(await workflowRoot(env)).catch(() => []);
+    result = await ship({
+      ...flow,
+      targets: TARGETS,
+      plan,
+      ...(level === undefined ? {} : { check: level }),
+      shipWorkflows: shipWorkflows(workflows).map((workflow) => workflow.path),
+    });
   } catch (error) {
+    if (error instanceof NotReadyError) {
+      return notReady("ship", error, values.json === true, warnings, warningList);
+    }
     const planned = plan ? publishReport(error) : undefined;
     if (planned !== undefined) {
       // A target is not valid: the plans of the others are still said, as `publish --plan` does.
@@ -574,6 +644,106 @@ async function runShip(
 }
 
 const NOTHING_SENT = "Nothing was sent, pushed or deleted.";
+
+/** A run the readiness check stopped: each blocking finding, and exit 7. */
+export function notReady(
+  name: string,
+  error: NotReadyError,
+  json: boolean,
+  warnings: () => string,
+  warningList: () => string[],
+): CommandResult {
+  if (json) {
+    const body = {
+      ran: true,
+      blocked: true,
+      check: error.level,
+      findings: error.findings,
+      warnings: warningList(),
+    };
+    return { code: ExitCode.NotReady, stdout: `${JSON.stringify(body)}\n`, stderr: warnings() };
+  }
+  const lines = [
+    `Not ready: the readiness check (--check ${error.level}) found what blocks it.`,
+    ...error.findings.map(
+      (finding) =>
+        `${finding.severity === "error" ? "✗" : "!"} ${finding.id}: ${printable(finding.message)}\n    Fix: ${printable(finding.where)}`,
+    ),
+    NOTHING_SENT,
+  ];
+  return {
+    code: ExitCode.NotReady,
+    stdout: `${lines.join("\n")}\n`,
+    stderr: `${warnings()}justshipped ${name}: ${printable(error.message)}\n`,
+  };
+}
+
+/** `preview` for a review or comment event: an approval from the pull request, or nothing. */
+async function approvalResult(
+  values: Values,
+  flow: FlowOptions,
+  warnings: () => string,
+  warningList: () => string[],
+  env: GenerateEnv,
+): Promise<CommandResult> {
+  let result: Awaited<ReturnType<typeof approveFromPullRequest>>;
+  try {
+    result = await approveFromPullRequest({
+      cwd: flow.cwd,
+      configPath: flow.configPath,
+      event: flow.event,
+      version: flow.version,
+      bot: values.bot ?? DEFAULT_BOT,
+      fetch: flow.fetch,
+      env: flow.env,
+      git: flow.git,
+      now: flow.now,
+      warn: flow.warn,
+      targets: TARGETS,
+    });
+  } catch (error) {
+    return failed(
+      "preview",
+      error,
+      warnings(),
+      "",
+      values.verbose === true || env.diagnostics?.verbose === true,
+    );
+  }
+  if (!result.ran) {
+    return {
+      code: ExitCode.Ok,
+      stdout: nothingToDo(values.json, "none", result.reason),
+      stderr: warnings(),
+    };
+  }
+  if (values.json) {
+    const json = {
+      ran: true,
+      mode: "approve",
+      version: result.version,
+      pullRequest: result.prNumber,
+      by: result.by,
+      approved: result.approved,
+      already: result.already,
+      ...(result.refused === undefined ? {} : { refused: result.refused }),
+      replyUrl: result.replyUrl ?? null,
+      warnings: warningList(),
+    };
+    return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
+  }
+  const { check } = style(env);
+  const lines = [
+    result.refused !== undefined
+      ? `Nothing was approved on pull request #${result.prNumber} (${result.refused}).`
+      : result.approved.length > 0
+        ? `${check} Approved for ${printable(result.by)} on pull request #${result.prNumber}: ${result.approved.join(", ")}`
+        : `Nothing new to approve on pull request #${result.prNumber}.`,
+    result.already.length > 0 ? `Already approved: ${result.already.join(", ")}` : undefined,
+    result.replyUrl === undefined ? undefined : `${check} Replied: ${printable(result.replyUrl)}`,
+  ].filter((line) => line !== undefined);
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
+}
 
 type Shipped = Extract<Awaited<ReturnType<typeof ship>>, { ran: true }>;
 
