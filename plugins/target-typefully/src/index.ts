@@ -81,6 +81,7 @@ export function createTypefullyTarget(options: { sleep?: Sleep } = {}) {
     id: "typefully",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     settings: TypefullySettings,
     capabilities: { drafts: true, approval: false, media: "upload", channels: [...PLATFORMS] },
     async plan(_ctx, bundle, settings) {

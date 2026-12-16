@@ -28,6 +28,11 @@ export interface PluginRow {
    */
   version: string;
   configured: boolean;
+  /**
+   * Set on a first-party plugin not yet run against its live service (the plugin's
+   * `experimental`). A label only: it changes nothing a run does. Absent otherwise.
+   */
+  experimental?: true;
   /** Where the config names it, such as `sources[1]`. Only for configured plugins. */
   where?: string;
   settings?: { valid: boolean; issues: string[] };
@@ -104,6 +109,11 @@ function withDefaults(plugin: Plugin, settings: Record<string, unknown>): Record
   return { ...defaults, ...settings };
 }
 
+/** The row's mark for a plugin not yet run against its live service. */
+function experimental(plugin: Plugin): Pick<PluginRow, "experimental"> {
+  return plugin.experimental === true ? { experimental: true } : {};
+}
+
 function entryRows(
   kind: "source" | "target",
   entries: Config["sources"],
@@ -134,13 +144,20 @@ function entryRows(
       kind,
       version: BUNDLED_VERSION,
       configured: true,
+      ...experimental(plugin),
       where,
       ...check(plugin, where, settings, getEnv, filledAtRunTime(kind, plugin.id, settings)),
     });
   }
   for (const plugin of available) {
     if (!used.has(plugin.id)) {
-      rows.push({ id: plugin.id, kind, version: BUNDLED_VERSION, configured: false });
+      rows.push({
+        id: plugin.id,
+        kind,
+        version: BUNDLED_VERSION,
+        configured: false,
+        ...experimental(plugin),
+      });
     }
   }
   return rows;
@@ -331,6 +348,9 @@ environment variables it names are set. Values of variables are never read out.
 A first-party plugin is bundled into the CLI, so its VERSION is the CLI's. A plugin installed
 separately from npm shows the version of its installed package; an exec program shows "-".
 
+"(experimental)" after an ID marks a target not yet run against its live service. It is a
+label only: the target works the same. See docs/live-smoke.md.
+
 Options:
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --json             Print one JSON object on stdout
@@ -378,7 +398,12 @@ export async function pluginsCommand(
 function report(rows: readonly PluginRow[]): string {
   const cells = [
     ["ID", "KIND", "VERSION", "CONFIGURED"],
-    ...rows.map((row) => [row.id, row.kind, row.version, row.configured ? "yes" : "no"]),
+    ...rows.map((row) => [
+      row.experimental ? `${row.id} (experimental)` : row.id,
+      row.kind,
+      row.version,
+      row.configured ? "yes" : "no",
+    ]),
   ];
   const widths = [0, 1, 2].map((i) => Math.max(...cells.map((line) => (line[i] ?? "").length)));
   const lines: string[] = [];

@@ -13,7 +13,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 | **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/video-ffmpeg`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
 
-`justshipped plugins` lists the ones your CLI has. Its VERSION column shows the CLI's version for a first-party plugin, since they are bundled into it; an npm plugin shows the version of its installed `package.json` (read, never loaded), and an `exec` program shows `-`. A config entry under `sources` or `targets` picks a plugin by name:
+`justshipped plugins` lists the ones your CLI has. Its VERSION column shows the CLI's version for a first-party plugin, since they are bundled into it; an npm plugin shows the version of its installed `package.json` (read, never loaded), and an `exec` program shows `-`. A first-party target not yet run against its live service is marked `(experimental)` (`"experimental": true` in `--json`); the mark is a label only, see [`live-smoke.md`](live-smoke.md). A config entry under `sources` or `targets` picks a plugin by name:
 
 - a first-party id (`plugin: folder`),
 - `plugin: exec`, a program of yours in any language ([below](#the-exec-protocol)),

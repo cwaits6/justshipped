@@ -154,6 +154,7 @@ export function createMailchimpTarget() {
     id: "mailchimp",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "url", channels: [] },
     settings: MailchimpSettings,
     async plan(ctx, handle, settings) {

@@ -105,6 +105,7 @@ export function createDevtoTarget() {
     id: "devto",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "url", channels: [] },
     settings: DevtoSettings,
     async plan(ctx, handle, settings) {

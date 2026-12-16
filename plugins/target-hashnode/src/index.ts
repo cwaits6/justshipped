@@ -144,6 +144,7 @@ export function createHashnodeTarget() {
     id: "hashnode",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "url", channels: [] },
     settings: HashnodeSettings,
     async plan(ctx, handle, settings) {
