@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { chmod, lstat, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+
+import { existsSync } from "node:fs";
+import { chmod, lstat, mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -102,6 +104,23 @@ describe("config", () => {
     expect((await patch()).status).toBe(200);
     expect((await lstat(link)).isSymbolicLink()).toBe(true);
     expect(await readFile(missing, "utf8")).toContain("tone: plain");
+  });
+
+  it("follows a link reached through a folder link from where it really is", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const { cwd } = studio;
+    await mkdir(join(cwd, "shared", "inner"), { recursive: true });
+    await writeFile(join(cwd, "shared", "settings.yaml"), YAML);
+    await symlink("../settings.yaml", join(cwd, "shared", "inner", "config.yaml"));
+    await symlink(join(cwd, "shared", "inner"), join(cwd, "alias"));
+    await symlink("alias/config.yaml", join(cwd, "justshipped.config.yaml"));
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", { voice: { tone: "plain" } }),
+    );
+    expect(response.status).toBe(200);
+    expect(await readFile(join(cwd, "shared", "settings.yaml"), "utf8")).toContain("tone: plain");
+    expect(existsSync(join(cwd, "settings.yaml"))).toBe(false);
   });
 
   it("refuses a change that would make the config invalid, and writes nothing", async () => {

@@ -387,7 +387,10 @@ async function writeTarget(file: string): Promise<string> {
       const folder = await realpath(dirname(path)).catch(() => dirname(path));
       return join(folder, basename(path));
     }
-    path = resolve(dirname(path), await readlink(path));
+    // Against the link's real folder: a folder on the way may be a link, and `..` in the
+    // target goes up from where the link really is.
+    const folder = await realpath(dirname(path)).catch(() => dirname(path));
+    path = resolve(folder, await readlink(path));
   }
   throw new HttpError(409, "The config file is a chain of links that does not end.");
 }
