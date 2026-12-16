@@ -83,6 +83,7 @@ export function App() {
   const [info, setInfo] = useState<AppInfo>({});
   // The settings as the page loaded them: what the kit compares the release's pieces with.
   const [config, setConfig] = useState<Config>();
+  const settingsSaved = useRef(false);
   const notice = useConfigNotice();
   const clear = useRef<ReturnType<typeof setTimeout>>(undefined);
   const announce = useCallback<Announce>((message) => {
@@ -123,7 +124,8 @@ export function App() {
     let current = true;
     getConfig()
       .then((loaded) => {
-        if (!current || loaded === undefined) return;
+        // Settings saved before this answer came hold the newer config.
+        if (!current || loaded === undefined || settingsSaved.current) return;
         setInfo(infoFrom(loaded));
         setConfig(loaded);
       })
@@ -193,6 +195,7 @@ export function App() {
           <Settings
             announce={announce}
             onSaved={(saved) => {
+              settingsSaved.current = true;
               setInfo(infoFrom(saved));
               setConfig(saved);
             }}

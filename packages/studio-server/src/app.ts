@@ -653,7 +653,11 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.post("/api/roundups/:name/regenerate", async (c) => {
     const request = RegenerateRequest.parse(await jsonBody(c));
-    await studio.exclusive(async () => regenerateRoundup(studio, await roundupOf(c), request));
+    await studio.exclusive(async () => {
+      // As for a release: a change to the config file outside the studio counts at once.
+      await freshConfig(studio, "nothing was rewritten");
+      return regenerateRoundup(studio, await roundupOf(c), request);
+    });
     return c.body(null, 204);
   });
 

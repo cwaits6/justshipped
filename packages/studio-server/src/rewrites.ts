@@ -2,7 +2,7 @@
 // A rewrite held as a proposal until a person keeps it, and the undo of the last kept one.
 // Both live in memory for as long as the studio runs: nothing about them is written to the
 // bundle until a person keeps a rewrite.
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import type { ModelSession } from "@justshipped/core";
 import type { Override, ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
@@ -142,14 +142,17 @@ async function keepText(
 ): Promise<void> {
   const override = textOverrideOf(bundle, path);
   const claims = await claimSettings(studio);
+  const existed = (await bundleFile(dir, path)).exists;
   let saved: ReleaseBundle;
   try {
     saved = await saveEdits(dir, bundle, { [path]: after }, { byModel: true, claims });
   } catch (error) {
-    // The text may be written while the manifest is not: put the file back, so the rewrite is
-    // not left in it unrecorded and Keep can be tried again.
+    // The text may be written while the manifest is not: put the file back, or remove it when
+    // there was none, so the rewrite is not left in it unrecorded and Keep can be tried again.
     const file = await bundleFile(dir, path).catch(() => undefined);
-    if (file?.exists === true) await writeFile(file.path, before).catch(() => undefined);
+    if (file?.exists === true) {
+      await (existed ? writeFile(file.path, before) : rm(file.path)).catch(() => undefined);
+    }
     throw error;
   }
   studio.lastRewrites.set(undoKey(dir, bundle.version, path), {

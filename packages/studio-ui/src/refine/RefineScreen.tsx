@@ -498,10 +498,12 @@ function TextRefine({
                       version={version}
                       proposal={proposal}
                       keepHeld={stale || reviewing}
-                      onDone={async (reload) => {
+                      onDone={async (reload, kept) => {
                         setProposal(undefined);
                         if (reload) {
-                          adopt.current = true;
+                          // Only a kept rewrite replaces the draft: after a refused Keep,
+                          // typing that was not saved stays.
+                          adopt.current = kept;
                           await onChanged();
                         }
                       }}

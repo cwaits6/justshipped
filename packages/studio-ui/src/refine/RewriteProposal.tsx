@@ -14,8 +14,11 @@ export function tokensLine(tokens: number | undefined): string | undefined {
 interface Props {
   version: string;
   proposal: Proposal;
-  /** Told once the proposal is settled; `reload` when the file may have changed. */
-  onDone: (reload: boolean) => Promise<void> | void;
+  /**
+   * Told once the proposal is settled; `reload` when the file may have changed, `kept` only when
+   * Keep wrote it.
+   */
+  onDone: (reload: boolean, kept: boolean) => Promise<void> | void;
   announce: Announce;
   /** True when the text may not be written now (out of date, or under review): Keep waits. */
   keepHeld?: boolean;
@@ -31,14 +34,14 @@ export function RewriteProposal({ version, proposal, onDone, announce, keepHeld 
       if (keep) await keepRewrite(version, proposal.id);
       else await discardRewrite(version, proposal.id).catch(() => {});
       announce(keep ? "Kept the rewrite." : "Discarded the rewrite. Nothing was changed.");
-      await onDone(keep);
+      await onDone(keep, keep);
     } catch (error) {
       announce(`Could not keep the rewrite: ${errorMessage(error)}`);
       // Refused (the text changed under it, or the rewrite is no longer held): show the text
       // as it is now. After a dropped connection or a server failure the proposal stays, so
       // Keep can be tried again without another model call.
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-        await onDone(true);
+        await onDone(true, false);
       }
     } finally {
       setBusy(false);

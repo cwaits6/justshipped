@@ -94,7 +94,7 @@ interface Props {
   config?: Config | undefined;
   onShared: () => void;
   /** After a change made from the kit, such as a dropped recording: the bundle is read again. */
-  onChanged?: (() => void) | undefined;
+  onChanged?: (() => Promise<void> | void) | undefined;
   announce: Announce;
 }
 
@@ -470,7 +470,7 @@ function MissingPieces({
 }: {
   version: string;
   missing: MissingPiece[];
-  onChanged?: (() => void) | undefined;
+  onChanged?: (() => Promise<void> | void) | undefined;
   announce: Announce;
 }) {
   const [writing, setWriting] = useState<string>();
@@ -481,11 +481,13 @@ function MissingPieces({
     try {
       for (const target of piece.targets) await regenerate(version, { target });
       announce(`Wrote the ${piece.title}.`);
-      onChanged?.();
     } catch (error) {
       announce(`Could not write the ${piece.title}: ${errorMessage(error)}`);
       // A part written before the failure is in the kit now.
-      onChanged?.();
+    }
+    try {
+      // The buttons wait for the reload, so a piece just written is not offered again.
+      await onChanged?.();
     } finally {
       setWriting(undefined);
     }
@@ -583,7 +585,7 @@ interface CardProps {
   /** The name git gives for the person reviewing, when it has one. */
   reviewer?: string | null | undefined;
   info: AppInfo;
-  onChanged?: (() => void) | undefined;
+  onChanged?: (() => Promise<void> | void) | undefined;
   announce: Announce;
 }
 

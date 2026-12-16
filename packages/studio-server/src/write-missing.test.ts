@@ -13,8 +13,8 @@ const base = `/api/bundles/${VERSION}`;
 
 const X_POST = "Pebble 1.1.0 sums up your week.";
 
-function studioWith(outputs: ConfigInput["outputs"]) {
-  const model = fakeModel((req) => (req.schema ? { object: { items: [] } } : { text: X_POST }));
+function studioWith(outputs: ConfigInput["outputs"], post = X_POST) {
+  const model = fakeModel((req) => (req.schema ? { object: { items: [] } } : { text: post }));
   return {
     model,
     open: testStudio({
@@ -97,8 +97,24 @@ describe("writing a piece the release does not have yet", () => {
     expect(taken.status).toBe(409);
     expect(await readFile(join(studio.dir, "social/x.md"), "utf8")).toBe("A person's own file.");
     expect((await readBundle(studio.dir)).fileHashes).not.toHaveProperty("social/x.md");
-    expect(
-      model.calls.filter((call) => call.prompt.startsWith("Output: social post for threads")),
-    ).toEqual([]);
+    // Both refused before the model is called, so neither spends tokens.
+    expect(model.calls.filter((call) => !call.schema)).toEqual([]);
+  });
+
+  it("refuses model text shaped like a secret with a 409, writing nothing", async () => {
+    const { open } = studioWith(
+      { social: { channels: ["bluesky", "x"] } },
+      `Pebble ${`sk-ant-api03-${"c".repeat(90)}`}`,
+    );
+    studio = await open;
+    const before = await readBundle(studio.dir);
+    const response = await studio.app.request(
+      `${base}/regenerate`,
+      json("POST", { target: "social:x" }),
+    );
+    expect(response.status).toBe(409);
+    expect(JSON.stringify(await response.json())).not.toContain("sk-ant");
+    expect(await readBundle(studio.dir)).toEqual(before);
+    await expect(readFile(join(studio.dir, "social/x.md"), "utf8")).rejects.toThrow();
   });
 });

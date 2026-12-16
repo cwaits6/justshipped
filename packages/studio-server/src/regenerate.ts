@@ -32,7 +32,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { z } from "zod";
-import { bundleFile, generatedKey, type LocatedBundle, saveEdits } from "./bundles";
+import { bundleFile, generatedKey, holdsSecret, type LocatedBundle, saveEdits } from "./bundles";
 import { claimSettings } from "./claims";
 import { configFile } from "./config";
 import { readChangelogTemplate } from "./core-internals";
@@ -359,6 +359,13 @@ async function rewriteOutput(
   const missing = target !== "changelog" && !Object.hasOwn(bundle.fileHashes, path);
   // Only a piece whose platform is on may be written new; any other path must be generated.
   if (!missing || !turnedOn(config, target)) generatedKey(bundle, path);
+  // Checked before the model is called, so a write that would be refused spends no tokens.
+  if (missing && (await bundleFile(dir, path)).exists) {
+    throw new HttpError(
+      409,
+      "A file the release does not list is in that place. Nothing was changed.",
+    );
+  }
   const { session, model } = writer(studio);
   // A person's names for the items hold in a rewrite of one piece too.
   const overrides = validItemOverrides(bundle.overrides).overrides;
@@ -417,11 +424,10 @@ async function rewriteOutput(
     throw new HttpError(409, "This release has nothing to write there. Nothing was changed.");
   }
   if (missing) {
-    const file = await bundleFile(dir, path);
-    if (file.exists) {
+    if (holdsSecret(text)) {
       throw new HttpError(
         409,
-        "A file the release does not list is in that place. Nothing was changed.",
+        "The rewrite holds text shaped like a secret, so it is not shown or saved. Nothing was changed.",
       );
     }
     // Written as `generate` would have: a hash, no override, so the piece is not edited. The
@@ -434,7 +440,9 @@ async function rewriteOutput(
     await saveEdits(dir, written, { [path]: text }, { claims: await claimSettings(studio) });
     return { written: { path, ...tokensOf(session), undo: false } };
   }
-  const before = await readFile((await bundleFile(dir, path)).path, "utf8").catch(() => "");
+  // A listed file that is not there is rewritten from empty text; any other read error stops it.
+  const file = await bundleFile(dir, path);
+  const before = file.exists ? await readFile(file.path, "utf8") : "";
   return settleRewrite(studio, located, {
     path,
     file: { before, after: text },
