@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle } from "@justshipped/core";
+import { SKIPPED } from "@justshipped/plugin-target-pull-request";
 import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { b64, fixture, recorder } from "../../target-pull-request/src/__fixtures__/harness";
@@ -401,6 +402,22 @@ describe("changelog-file target", () => {
         base: "main",
       });
       // Nothing is written to the working tree in this mode.
+      await expect(readFile(join(repo, "docs", "changelog.mdx"))).rejects.toThrow();
+    });
+
+    it("says why nothing was sent when the pull request checks refuse the branch", async () => {
+      const data = await fixture("github");
+      // The branch is already there and no earlier run recorded leaving it at that commit.
+      const host = recorder({
+        [`GET ${API}`]: { body: data.repo },
+        [`GET ${API}/contents/docs/changelog.mdx?ref=main`]: { status: 404, body: {} },
+        [`GET ${API}/git/ref/heads/justshipped/changelog/1.4.0`]: { body: data.headRef },
+      });
+      const { ctx: context, logs } = ctx({ GITHUB_TOKEN: "pebble-test-token" }, host.fetch);
+      const result = await changelogFileTarget.publish(context, { dir }, settings(values));
+      expect(result).toEqual({ links: [], ids: {}, skipped: SKIPPED.notRecorded });
+      expect(host.calls().filter((call) => /^(POST|PATCH|PUT|DELETE) /.test(call))).toEqual([]);
+      expect(logs.join("\n")).toMatch(/already exists/);
       await expect(readFile(join(repo, "docs", "changelog.mdx"))).rejects.toThrow();
     });
   });

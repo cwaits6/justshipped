@@ -114,6 +114,12 @@ export interface TargetOutcome {
   /** Set when the target ran without some pieces, not approved yet: which. */
   leftOut?: string;
   /**
+   * Set when the target ran without error and sent nothing (its result's `skipped`), such as
+   * a pull request its checks refused: why, in the target's words. Its pieces do not count as
+   * sent, and `published.json` gets only ids that are new or changed, added to the earlier ones.
+   */
+  notSent?: string;
+  /**
    * Set when the target had nothing to send, such as the docs target (`outputs.docs.target`)
    * on a bundle with no docs updates: why. Nothing was sent and `published.json` is not touched.
    */
@@ -140,7 +146,7 @@ export interface PublishSummary {
   sent: number;
   /** The pieces held back because they are not approved, by label, each named once. */
   heldBack: string[];
-  /** Nothing was held back, skipped, failed, left unrun or not valid. */
+  /** Nothing was held back, skipped, not sent, failed, left unrun or not valid. */
   complete: boolean;
 }
 
@@ -309,6 +315,7 @@ export async function publishTargetsDetailed(
         outcomes.every(
           (outcome) =>
             outcome.skipped === undefined &&
+            outcome.notSent === undefined &&
             outcome.failed === undefined &&
             !outcome.notRun &&
             outcome.invalid === undefined,
@@ -642,6 +649,14 @@ async function runEach(
           throw new PartlyMade(error, made === undefined ? main : withRequesterIds(main, made));
         }
       }
+      const notSent = notSentReason(result.skipped);
+      if (notSent !== undefined) {
+        // The target sent nothing: its pieces are not counted as sent, and only ids it really
+        // made (a branch head it moved before it stopped) are added to what was recorded.
+        await recordUnsent(options, id, result);
+        outcomes.push({ id, plugin: plugin.id, notSent, ...noted });
+        continue;
+      }
       const uploaded = uploader ? uploadedImages(options, id, result) : undefined;
       const { links, ids } = await record(options, id, result, false, uploaded);
       if (uploaded !== undefined && images !== undefined) {
@@ -696,6 +711,34 @@ async function runEach(
     }
   }
   if (planFailed !== undefined) throw planFailed;
+}
+
+/**
+ * A target's `skipped`, as the report may show it: one line, at most 500 characters, and a
+ * generic sentence in place of text shaped like a credential. `undefined` when not set.
+ */
+function notSentReason(skipped: unknown): string | undefined {
+  if (typeof skipped !== "string") return undefined;
+  const line = skipped.replace(/\s+/g, " ").trim().slice(0, 500);
+  if (line === "") return undefined;
+  return looksLikeSecret(line) ? "The target sent nothing." : line;
+}
+
+/**
+ * What a target that sent nothing returned, recorded only when it holds a link or an id that
+ * is not on record yet: what an earlier run recorded (an open pull request) stays, and a
+ * refusal that changed nothing leaves `published.json` as it was.
+ */
+async function recordUnsent(
+  options: PublishTargetsOptions,
+  id: string,
+  result: TargetResult,
+): Promise<void> {
+  const { links, ids } = withoutSecrets(result);
+  const before = (await readPublished(options.dir))[id]?.ids ?? {};
+  const changed =
+    links.length > 0 || Object.entries(ids).some(([key, value]) => before[key] !== value);
+  if (changed) await record(options, id, result, true);
 }
 
 /** A Release target's image assets as the run keeps them: safe addresses only, or why none. */

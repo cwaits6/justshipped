@@ -164,7 +164,14 @@ export const fastlaneTarget = defineTargetPlugin({
       const pr = settings.pull_request;
       const root = repoPath(settings.path);
       // Every store skipped, each with its reason in the ids: there is nothing to commit.
-      if (layout.files.length === 0) return { links: [], ids: { ...layout.ids } };
+      if (layout.files.length === 0) {
+        return {
+          links: [],
+          ids: { ...layout.ids },
+          skipped:
+            "No pull request was opened or updated: every store was skipped, so there was nothing to commit.",
+        };
+      }
       const bundle = await readBundle(handle.dir);
       const name = `${bundle.app} ${bundle.version}`.replace(/\s+/g, " ").trim();
       const encoder = new TextEncoder();
@@ -184,7 +191,12 @@ export const fastlaneTarget = defineTargetPlugin({
           })),
         },
       );
-      return { links: result.links, ids: { ...layout.ids, ...result.ids } };
+      // A delivery the pull request checks refused says why, and is not reported as sent.
+      return {
+        links: result.links,
+        ids: { ...layout.ids, ...result.ids },
+        ...(result.skipped === undefined ? {} : { skipped: result.skipped }),
+      };
     }
     const { dir, targets } = await confinedTargets(ctx, handle, settings, layout);
     for (const [index, file] of layout.files.entries()) {

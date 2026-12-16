@@ -79,6 +79,24 @@ describe("execPlugin", () => {
     });
   });
 
+  it("carries a publish result's optional skipped reason, and answers without it as before", async () => {
+    const answer = (result: unknown) =>
+      execPlugin({ kind: "target", command: fake(reply({ ok: true, result })) });
+    const reason = "No pull request was opened or updated: the branch moved.";
+    const skipped = await answer({ links: [], ids: { head: "h1" }, skipped: reason }).publish(
+      ctxFor().ctx,
+      { dir: "." },
+      {},
+    );
+    expect(skipped).toEqual({ links: [], ids: { head: "h1" }, skipped: reason });
+    const plain = await answer({ links: [], ids: { path: "/work/notes.md" } }).publish(
+      ctxFor().ctx,
+      { dir: "." },
+      {},
+    );
+    expect(plain).toEqual({ links: [], ids: { path: "/work/notes.md" } });
+  });
+
   it("passes each argument as one argv entry, with no shell", async () => {
     const tricky = "streaks; echo hacked $(whoami) && true";
     const target = execPlugin({

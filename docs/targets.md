@@ -82,8 +82,8 @@ To paste or upload by hand:
 ✓ releases/1.2.0/published.json
 ```
 
-- **The first line** is "Drafts created for ..." when every target ran and some left drafts, "Files written for ..." when only file targets ran (`folder`, `zip`, and `changelog-file` or `fastlane` without `pull_request`), "Sent ..." otherwise, and **"Partly sent ..."** whenever a piece was held back, a target was skipped, or a target failed. A partial run never prints the line of a full one.
-- **One line per target** says what it made, with its link (several links go on the lines below it). `–` marks a target that was skipped (and why) or not run because an earlier one failed; `✗` marks the one that failed, with what it made before failing.
+- **The first line** is "Drafts created for ..." when every target ran and some left drafts, "Files written for ..." when only file targets ran (`folder`, `zip`, and `changelog-file` or `fastlane` without `pull_request`), "Sent ..." otherwise, and **"Partly sent ..."** whenever a piece was held back, a target was skipped or sent nothing, or a target failed. When the only targets that ran sent nothing (a pull request the [`pull-request`](#pull-request) checks refused, say), it is "Nothing sent for ...". A partial run never prints the line of a full one.
+- **One line per target** says what it made, with its link (several links go on the lines below it). `–` marks a target that was skipped (and why), that ran and sent nothing ("not sent", and why, in the target's words), or that was not run because an earlier one failed; `✗` marks the one that failed, with what it made before failing.
 - **"Sent N of M pieces."** counts the pieces the targets you asked for send between them (the changelog, each social post, the blog post and so on) and how many a target that finished was handed. With [`review.require_approval`](config.md#review) the pieces held back are named once: under the checklist's "Held back" heading, or on this line when the checklist is off.
 - **The launch checklist** follows; see [below](#the-launch-checklist).
 
@@ -92,7 +92,7 @@ To paste or upload by hand:
 | Code | When |
 | --- | --- |
 | 0 | Every target asked for ran. Pieces not approved yet may have been held back: the first line then says "Partly sent" and `--json` has `"complete": false` |
-| 7 | With `--strict`, or [`publish.strict`](config.md#publish) in the config: a piece was held back or a target was skipped. Everything that could be sent was still sent |
+| 7 | With `--strict`, or [`publish.strict`](config.md#publish) in the config: a piece was held back, or a target was skipped or sent nothing. Everything that could be sent was still sent |
 | 6 | A target failed. The targets before it ran, the ones after it did not, and what was made is recorded for the next run |
 | 2 | The config is not valid. Nothing was sent, unless `--skip-invalid` let the valid targets run: see [When a target is not valid](#when-a-target-is-not-valid) |
 
@@ -100,7 +100,7 @@ A script that must know everything went out should pass `--strict`, or read `com
 
 ### `--json`
 
-`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`, or `invalid` (why its config is not valid: nothing was planned for it or sent to it). When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6, or 2 when `--skip-invalid` (or `publish.skip_invalid: true`) also left out a target whose config is not valid: the config error is reported first. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
+`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`, or `invalid` (why its config is not valid: nothing was planned for it or sent to it), or `notSent` (it ran and sent nothing, such as a refused pull request: why; its pieces are not counted in `sent`). When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6, or 2 when `--skip-invalid` (or `publish.skip_invalid: true`) also left out a target whose config is not valid: the config error is reported first. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
 
 ## The launch checklist
 

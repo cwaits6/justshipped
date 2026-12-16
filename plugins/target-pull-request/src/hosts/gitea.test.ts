@@ -11,7 +11,7 @@ import {
   releaseJson,
   testCtx,
 } from "../__fixtures__/harness";
-import { pullRequestTarget } from "../index";
+import { pullRequestTarget, SKIPPED } from "../index";
 import { TRAILER } from "./ownership";
 
 const API = "https://git.pebble.example.com/api/v1/repos/example/pebble";
@@ -176,7 +176,11 @@ describe("Gitea", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({
+      links: [],
+      ids: {},
+      skipped: SKIPPED.notRecorded,
+    });
     expect(host.calls()).toEqual([`GET ${API}`, `GET ${BRANCH}`]);
     expect(logs.join("\n")).toMatch(/has no record of the commit it left there/);
   });
@@ -187,7 +191,11 @@ describe("Gitea", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({ links: [], ids });
+    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({
+      links: [],
+      ids,
+      skipped: SKIPPED.notRecorded,
+    });
     expect(host.calls()).toEqual([`GET ${API}`, `GET ${BRANCH}`]);
     expect(logs.join("\n")).toMatch(/no longer points at the commit this target recorded/);
   });
@@ -228,7 +236,11 @@ describe("Gitea", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({ links: [], ids });
+    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({
+      links: [],
+      ids,
+      skipped: SKIPPED.unknownAccount,
+    });
     expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     expect(host.calls().filter((call) => call.includes("/contents/"))).toEqual([]);
     expect(logs.join("\n")).toMatch(/does not say which account the token belongs to/);
@@ -276,6 +288,7 @@ describe("Gitea", () => {
     expect(await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, settings)).toEqual({
       links: [],
       ids: { branch: "justshipped/1.4.0", head: NEW_HEAD },
+      skipped: SKIPPED.notOwn,
     });
     expect(theirs.calls()).not.toContain(`PATCH ${API}/pulls/12`);
     expect(theirs.calls()).not.toContain(`POST ${API}/pulls`);

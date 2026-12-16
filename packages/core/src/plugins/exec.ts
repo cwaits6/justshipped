@@ -39,7 +39,7 @@ import { z } from "zod";
  * | model    | `complete`| `{ model, system, prompt, schema? }`  | `{ text?, object?, usage: { input, output } }` |
  * | renderer | `render`  | `{ job }`                             | `{ files: [{ path, base64 }] }`                |
  * | target   | `plan`    | `{ bundle: { dir } }`                 | `{ summary, actions }`                         |
- * | target   | `publish` | `{ bundle: { dir } }`                 | `{ links: [{ label, url }], ids }`             |
+ * | target   | `publish` | `{ bundle: { dir } }`                 | `{ links: [{ label, url }], ids, skipped? }`   |
  *
  * A model request's `schema` is JSON Schema; the `object` that comes back is checked against
  * the original schema.
@@ -129,6 +129,8 @@ const PlanResult = z.object({ summary: z.string(), actions: z.array(z.string()) 
 const PublishResult = z.object({
   links: z.array(z.object({ label: z.string(), url: z.url() })),
   ids: z.record(z.string(), z.string()),
+  // Optional, so a program written before it still answers as it did.
+  skipped: z.string().min(1).optional(),
 });
 
 export function execPlugin(options: ExecPluginOptions<"source">): SourcePlugin<AnySettings>;

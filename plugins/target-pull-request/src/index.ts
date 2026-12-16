@@ -246,8 +246,14 @@ async function deliver(
     throw new Error(`branch and base are both ${JSON.stringify(prepared.base)}`);
   }
   const host = adapterFor(ctx, settings, prepared);
-  // Refusals keep what an earlier run recorded, so a later run can still reuse it.
-  const kept: TargetResult = { links: [], ids: recordedIds(settings.existing) };
+  // Refusals keep what an earlier run recorded, so a later run can still reuse it, and say
+  // why nothing was sent.
+  const recorded = recordedIds(settings.existing);
+  const refuse = (skipped: string, ids: Record<string, string> = recorded): TargetResult => ({
+    links: [],
+    ids,
+    skipped,
+  });
   // The default branch is always looked up, so a branch setting that names it is refused
   // even when the pull request targets another base.
   const defaultBranch = branchName(await host.defaultBranch());
@@ -268,7 +274,7 @@ async function deliver(
       ctx.logger.warn(
         `No docs page is left to send, so no pull request was opened or updated on ${prepared.branch}.`,
       );
-      return kept;
+      return refuse(SKIPPED.noPages);
     }
     if (left.length < files.length) {
       const paths = new Set(left.map((file) => file.path));
@@ -297,13 +303,13 @@ async function deliver(
     // a commit's message and author can be written by anyone who can push.
     if (!isRecordedHead(settings.existing, prepared.branch, existing)) {
       ctx.logger.warn(notRecordedWarning(prepared.branch, settings.existing.head));
-      return kept;
+      return refuse(SKIPPED.notRecorded);
     }
     if (settings.docs_bases !== undefined) {
       const missing = pagesLeftOut(settings.existing.pages, files);
       if (missing !== undefined) {
         ctx.logger.warn(outOfDateWarning(prepared.branch, missing));
-        return kept;
+        return refuse(SKIPPED.outOfDate);
       }
     }
     const own = await who();
@@ -314,7 +320,7 @@ async function deliver(
     if (candidates.length > 0 && own.length > 0) {
       if (!candidates.some((candidate) => isOwnPull(candidate, own, [existing]))) {
         ctx.logger.warn(notOwnWarning(prepared.branch));
-        return kept;
+        return refuse(SKIPPED.notOwn);
       }
     } else if (candidates.length > 0) {
       // The host will not name the token's account. Only a commit this run makes is sure to be
@@ -324,7 +330,7 @@ async function deliver(
       const authorOf = host.authorOf?.bind(host);
       if (authorOf === undefined || host.checksBeforeMoving !== true) {
         ctx.logger.warn(unknownAccountWarning(prepared.branch));
-        return kept;
+        return refuse(SKIPPED.unknownAccount);
       }
       check = async (sha) => {
         const author = await authorOf(sha);
@@ -338,11 +344,12 @@ async function deliver(
   const result = await host.commit(prepared.branch, base, existing, files, prepared.title, check);
   if (result.stopped === true) {
     ctx.logger.warn(notOwnWarning(prepared.branch));
-    return kept;
+    return refuse(SKIPPED.notOwn);
   }
   if (!result.exists) {
+    // Not a refusal: what the pull request would carry is already on the base branch.
     ctx.logger.info(`Nothing to commit: ${base} already has these files. No pull request opened.`);
-    return kept;
+    return { links: [], ids: recorded };
   }
   ctx.logger.debug(
     result.committed
@@ -353,7 +360,7 @@ async function deliver(
   // The branch is at `result.head` now. That head is recorded however the rest goes, so the
   // next run can reuse the branch.
   // Ids an earlier run recorded (such as its pull request) carry over, so a refusal below keeps them.
-  const made: Record<string, string> = { ...kept.ids, branch: prepared.branch };
+  const made: Record<string, string> = { ...recorded, branch: prepared.branch };
   if (result.head !== undefined) made.head = result.head;
   if (settings.docs_bases !== undefined) {
     made.pages = JSON.stringify(files.map((file) => file.path));
@@ -383,13 +390,13 @@ async function deliver(
       const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
       if (adopted === undefined && own.length === 0) {
         ctx.logger.warn(unknownAccountWarning(prepared.branch));
-        return { links: [], ids: made };
+        return refuse(SKIPPED.unknownAccount, made);
       }
       if (adopted === undefined) {
         ctx.logger.warn(
           `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so it was not updated and no other was opened. Close it and run again.`,
         );
-        return { links: [], ids: made };
+        return refuse(SKIPPED.notOwn, made);
       }
       await host.updateBody(adopted, prepared.body);
       pull = adopted;
@@ -412,6 +419,23 @@ async function deliver(
     );
   }
 }
+
+/**
+ * Why a delivery sent nothing, as `TargetResult.skipped` says it: fixed sentences, so no branch
+ * name, path or other text from outside reaches the report through them. The warning logged
+ * beside each names the branch and what to do.
+ */
+export const SKIPPED = {
+  noPages: "No pull request was opened or updated: no docs page is left to send.",
+  notRecorded:
+    "No pull request was opened or updated: the branch already exists at a commit this target did not record.",
+  outOfDate:
+    "No pull request was opened or updated: the open docs pull request carries pages this run leaves out.",
+  notOwn:
+    "No pull request was opened or updated: one is already open from the branch that is not a draft this target opened.",
+  unknownAccount:
+    "No pull request was opened or updated: one is already open from the branch, and the host does not say which account the token belongs to.",
+} as const;
 
 /** Whether `head`, the branch's head now, is the commit the target recorded for `branch`. */
 function isRecordedHead(recorded: Settings["existing"], branch: string, head: string): boolean {

@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink } from "node:f
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { writeBundle } from "@justshipped/core";
+import { SKIPPED } from "@justshipped/plugin-target-pull-request";
 import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fixture, recorder } from "../../target-pull-request/src/__fixtures__/harness";
@@ -381,8 +382,26 @@ describe("fastlane target", () => {
       expect(result).toEqual({
         links: [],
         ids: { play: "skipped: no version code (set version_code or version_code_env)" },
+        skipped:
+          "No pull request was opened or updated: every store was skipped, so there was nothing to commit.",
       });
       expect(fetched).toEqual([]);
+    });
+
+    it("passes on why nothing was sent when the pull request checks refuse the branch", async () => {
+      const data = await fixture("github");
+      // The branch is already there and no earlier run recorded leaving it at that commit.
+      const host = recorder({
+        [`GET ${API}`]: { body: data.repo },
+        [`GET ${API}/git/ref/heads/justshipped/fastlane/1.4.0`]: { body: data.headRef },
+      });
+      const { ctx: context, logs } = ctx({ GITHUB_TOKEN: "pebble-test-token" }, host.fetch);
+      const result = await fastlaneTarget.publish(context, { dir }, settings(values));
+      expect(result.links).toEqual([]);
+      expect(result.skipped).toBe(SKIPPED.notRecorded);
+      expect(result.ids).toEqual({ app_store: "2 file(s)", play: "2 file(s)" });
+      expect(host.calls().filter((call) => /^(POST|PATCH|PUT|DELETE) /.test(call))).toEqual([]);
+      expect(logs.join("\n")).toMatch(/already exists/);
     });
 
     it("commits every locale's files in one commit and opens a draft pull request", async () => {

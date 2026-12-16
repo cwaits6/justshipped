@@ -385,8 +385,16 @@ export async function publishRoundupTarget(
 ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }> {
   const reason = unavailableReason(targetEntry(studio, id).plugin);
   if (reason !== undefined) throw new HttpError(409, reason);
-  const { links = [], ids = {}, skipped, nothing } = await runTarget(studio, dir, id, false);
+  const {
+    links = [],
+    ids = {},
+    skipped,
+    nothing,
+    notSent,
+  } = await runTarget(studio, dir, id, false);
   if (skipped !== undefined) throw new HttpError(409, skipped);
   if (nothing !== undefined) throw new HttpError(409, nothing);
+  // The target ran and sent nothing (a pull request its checks refused): not shown as shared.
+  if (notSent !== undefined) throw new HttpError(409, notSent);
   return { links, ids };
 }
