@@ -129,7 +129,9 @@ describe("justshipped image list", () => {
 
 describe("justshipped image design", () => {
   it("saves and draws what the studio's Update image saves, and resets the approval", async () => {
-    expect((await cli(["review", "approve", "social-bluesky"], { renderer: null })).code).toBe(0);
+    expect(
+      (await cli(["review", "approve", "social-bluesky", "--by", "Ana"], { renderer: null })).code,
+    ).toBe(0);
     expect(await reviewOf("social-bluesky")).toMatchObject({ state: "approved" });
     const { twin, update } = await studioTwin();
     const png = await readFile(at(IMAGE));
