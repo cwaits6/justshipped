@@ -7,6 +7,7 @@ export {
   isProsePath,
   type NewestBundleOptions,
   newestBundle,
+  type ReadBundleOptions,
   readBundle,
   removeStaleFiles,
   type StaleFilesOptions,

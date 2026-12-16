@@ -35,6 +35,7 @@ import { retryingFetch } from "../http/retry";
 import { observedLogger, type RunObserver, startStage } from "../observe/observer";
 import { secretEnvNames } from "../readiness/readiness";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
+import type { PlaceBy } from "./dates";
 import {
   existingRoundup,
   ROUNDUP_JSON,
@@ -80,6 +81,8 @@ export interface RoundupOptions {
   warn: (message: string) => void;
   /** Draws the images. Without it the run warns and writes no image. */
   renderer?: VisualsRenderer | undefined;
+  /** What places a release in the period, for this run. Default: `roundup.place_by`. */
+  placeBy?: PlaceBy | undefined;
   /**
    * The image plugins `outputs.images.backdrop` may name, matched by id: a picture behind an
    * image's words, by the same rules as a release (`max_per_run`, reuse at no cost).
@@ -102,6 +105,11 @@ export interface RoundupResult {
   written: boolean;
   tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
   estimatedCost: number | null;
+  /**
+   * The versions placed by when their bundle was made, since no tag or Release date was found
+   * for them. Always empty when releases are placed by `bundle`.
+   */
+  placedByBundleDate: string[];
 }
 
 /**
@@ -169,6 +177,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
   restored.folders.push(...fromBranch.restored.map((folder) => join(bundleDir, folder)));
   if (!hadBundleDir && fromBranch.restored.length > 0) restored.made = bundleDir;
   startStage(options.observe, "read");
+  const placeBy = options.placeBy ?? config.roundup.place_by;
   const releases = await readRoundupSources({
     bundleDir,
     app,
@@ -176,6 +185,8 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
     to: period.to,
     config,
     warn: options.warn,
+    placeBy,
+    cwd,
   });
   if (releases.length === 0) {
     throw new RoundupError(
@@ -238,7 +249,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
     range: { from: period.from, to: period.to },
     releases: releases.map((release) => ({
       version: release.version,
-      date: release.generatedAt.slice(0, 10),
+      date: release.placedAt.slice(0, 10),
       notes: notes.get(release.version),
     })),
     candidates: releases.flatMap((release) => release.items),
@@ -379,6 +390,10 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
   const usage = {
     tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
+    placedByBundleDate:
+      placeBy === "release"
+        ? releases.filter((release) => release.placedBy === "bundle").map((r) => r.version)
+        : [],
   };
   const listed = [...names, ROUNDUP_JSON];
   if (options.dryRun) {

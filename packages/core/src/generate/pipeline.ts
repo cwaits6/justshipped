@@ -473,7 +473,7 @@ async function prepare(input: GenerateOptions) {
   );
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const dir = resolve(bundleDir, bundleFolderName(range.version));
-  const previous = options.fresh ? undefined : await existingBundle(dir);
+  const previous = options.fresh ? undefined : await existingBundle(dir, { warn: options.warn });
   // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
   // A `release.json` that can't be read names none: nothing is deleted.
   const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;

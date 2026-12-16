@@ -20,7 +20,7 @@ const REPLY = {
 const withModel = (model: FakeModel) =>
   testStudio({
     plugins: [{ ...model, id: "ai-sdk" }],
-    configInput: { model: { provider: "ollama" } },
+    configInput: { model: { provider: "ollama" }, voice: { learn_min_edits: 1 } },
   });
 
 const EDITED = CHANGELOG.replace("at a glance", "in one look");

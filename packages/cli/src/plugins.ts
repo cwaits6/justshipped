@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   ConfigError,
+  EXEC_PLUGIN,
   ExitCode,
   GITHUB_RELEASE_TARGET,
   KEY_ENV,
@@ -10,6 +13,7 @@ import {
 } from "@justshipped/core";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import type { Config, Plugin, PluginKind } from "@justshipped/sdk";
+import pkg from "../package.json" with { type: "json" };
 import { type EnvStatus, envStatus, type GetEnv, isSet } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS } from "./registry";
@@ -17,7 +21,11 @@ import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS } from "./registry";
 export interface PluginRow {
   id: string;
   kind: PluginKind;
-  /** `-` for a plugin that is not first-party: it is named by the config and never loaded here. */
+  /**
+   * A first-party plugin is bundled into the CLI and shares its version. A plugin installed
+   * separately shows the version its installed `package.json` gives; `-` when there is none
+   * (an `exec` program, a package that is not installed, or one whose manifest has no version).
+   */
   version: string;
   configured: boolean;
   /** Where the config names it, such as `sources[1]`. Only for configured plugins. */
@@ -101,6 +109,7 @@ function entryRows(
   entries: Config["sources"],
   available: readonly Plugin[],
   getEnv: GetEnv,
+  installed: ReadonlyMap<string, string>,
 ): PluginRow[] {
   const rows: PluginRow[] = [];
   const used = new Set<string>();
@@ -112,7 +121,7 @@ function entryRows(
       rows.push({
         id: id ?? name,
         kind,
-        version: "-",
+        version: installed.get(name) ?? "-",
         configured: true,
         where,
         env: envStatus(settings, getEnv),
@@ -123,7 +132,7 @@ function entryRows(
     rows.push({
       id: plugin.id,
       kind,
-      version: plugin.version,
+      version: BUNDLED_VERSION,
       configured: true,
       where,
       ...check(plugin, where, settings, getEnv, filledAtRunTime(kind, plugin.id, settings)),
@@ -131,7 +140,7 @@ function entryRows(
   }
   for (const plugin of available) {
     if (!used.has(plugin.id)) {
-      rows.push({ id: plugin.id, kind, version: plugin.version, configured: false });
+      rows.push({ id: plugin.id, kind, version: BUNDLED_VERSION, configured: false });
     }
   }
   return rows;
@@ -160,7 +169,7 @@ function modelRows(config: Config, getEnv: GetEnv): PluginRow[] {
   return MODELS.map((plugin) => ({
     id: plugin.id,
     kind: "model" as const,
-    version: plugin.version,
+    version: BUNDLED_VERSION,
     configured: plugin.id === active,
     ...(plugin.id === active ? { where: "model", settings: { valid: true, issues: [] }, env } : {}),
   }));
@@ -175,12 +184,12 @@ function imageRows(config: Config, getEnv: GetEnv): PluginRow[] {
       ? {
           id: plugin.id,
           kind: "image" as const,
-          version: plugin.version,
+          version: BUNDLED_VERSION,
           configured: true,
           where,
           ...check(plugin, `${where}.settings`, entry.settings, getEnv),
         }
-      : { id: plugin.id, kind: "image" as const, version: plugin.version, configured: false },
+      : { id: plugin.id, kind: "image" as const, version: BUNDLED_VERSION, configured: false },
   );
   if (entry !== undefined && !IMAGES.some((plugin) => plugin.id === entry.plugin)) {
     const ids = IMAGES.map((plugin) => plugin.id).join(", ");
@@ -211,12 +220,12 @@ function videoRows(config: Config, getEnv: GetEnv): PluginRow[] {
       ? {
           id: plugin.id,
           kind: "video" as const,
-          version: plugin.version,
+          version: BUNDLED_VERSION,
           configured: true,
           where,
           ...check(plugin, `${where}.settings`, entry.settings, getEnv),
         }
-      : { id: plugin.id, kind: "video" as const, version: plugin.version, configured: false },
+      : { id: plugin.id, kind: "video" as const, version: BUNDLED_VERSION, configured: false },
   );
   if (entry.enabled && !VIDEOS.some((plugin) => plugin.id === entry.plugin)) {
     const ids = VIDEOS.map((plugin) => plugin.id).join(", ");
@@ -238,32 +247,89 @@ function videoRows(config: Config, getEnv: GetEnv): PluginRow[] {
   return rows;
 }
 
-/** One row per first-party plugin and per configured entry, with settings and env checks. */
-export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
+/**
+ * One row per first-party plugin and per configured entry, with settings and env checks.
+ * `installed` maps the name of a plugin installed separately to its version
+ * (see {@link installedVersions}).
+ */
+export function inspectPlugins(
+  config: Config,
+  getEnv: GetEnv,
+  installed: ReadonlyMap<string, string> = new Map(),
+): PluginRow[] {
   const images = config.outputs.images.enabled;
   const renderer: PluginRow = {
     id: satoriRenderer.id,
     kind: "renderer",
-    version: satoriRenderer.version,
+    version: BUNDLED_VERSION,
     configured: images,
     ...(images
       ? { where: "brand", ...check(satoriRenderer, "brand", { brand: config.brand }, getEnv) }
       : {}),
   };
   return [
-    ...entryRows("source", config.sources, SOURCES, getEnv),
+    ...entryRows("source", config.sources, SOURCES, getEnv, installed),
     ...modelRows(config, getEnv),
     renderer,
-    ...entryRows("target", config.targets, TARGETS, getEnv),
+    ...entryRows("target", config.targets, TARGETS, getEnv, installed),
     ...imageRows(config, getEnv),
     ...videoRows(config, getEnv),
   ];
+}
+
+/** Every first-party plugin is bundled into the CLI, so its version is the CLI's. */
+const BUNDLED_VERSION: string = pkg.version;
+
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+/** A version as a manifest writes it; anything else is not printed. */
+const VERSION = /^[0-9A-Za-z.+-]{1,64}$/;
+
+/**
+ * The versions of the plugins the config names that are neither first-party nor `exec`, read
+ * from each one's installed `package.json` (the nearest `node_modules/<name>` at or above
+ * `cwd`). The plugin is never loaded or run. A name not found, or a manifest with no plain
+ * version, is left out.
+ */
+export async function installedVersions(config: Config, cwd: string): Promise<Map<string, string>> {
+  const firstParty = new Set([...SOURCES, ...TARGETS].map((plugin) => plugin.id));
+  const names = new Set(
+    [...config.sources, ...config.targets]
+      .map((entry) => entry.plugin)
+      .filter((name) => name !== EXEC_PLUGIN && !firstParty.has(name)),
+  );
+  const found = new Map<string, string>();
+  for (const name of names) {
+    if (!PACKAGE_NAME.test(name) || name.includes("..")) continue;
+    const version = await manifestVersion(name, cwd);
+    if (version !== undefined) found.set(name, version);
+  }
+  return found;
+}
+
+async function manifestVersion(name: string, cwd: string): Promise<string | undefined> {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    const text = await readFile(join(dir, "node_modules", name, "package.json"), "utf8").catch(
+      () => undefined,
+    );
+    if (text !== undefined) {
+      try {
+        const version: unknown = (JSON.parse(text) as { version?: unknown }).version;
+        return typeof version === "string" && VERSION.test(version) ? version : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (dirname(dir) === dir) return undefined;
+  }
 }
 
 const HELP = `Usage: justshipped plugins [options]
 
 List every plugin, whether the config uses it, and whether its settings are valid and the
 environment variables it names are set. Values of variables are never read out.
+
+A first-party plugin is bundled into the CLI, so its VERSION is the CLI's. A plugin installed
+separately from npm shows the version of its installed package; an exec program shows "-".
 
 Options:
   --config <path>    Config file (default: justshipped.config.yaml if present)
@@ -298,7 +364,11 @@ export async function pluginsCommand(
     if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
     return fail(ExitCode.Unexpected, messageOf(error));
   }
-  const rows = inspectPlugins(loaded.config, env.getEnv);
+  const rows = inspectPlugins(
+    loaded.config,
+    env.getEnv,
+    await installedVersions(loaded.config, env.cwd),
+  );
   if (values.json) {
     return { code: ExitCode.Ok, stdout: `${JSON.stringify({ plugins: rows })}\n`, stderr: "" };
   }

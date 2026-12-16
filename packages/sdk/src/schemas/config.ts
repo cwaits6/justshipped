@@ -78,6 +78,19 @@ export const VoiceConfig = z.object({
    */
   profile: z.string().min(1).optional(),
   /**
+   * The fewest edits `justshipped voice learn` needs before it proposes a profile. Below it
+   * nothing is sent to the model and the command says how many edits it has.
+   */
+  learn_min_edits: z
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .default(5)
+    .describe(
+      "The fewest edits voice learn needs before it proposes a profile (default 5). Below it the command says there are too few edits to learn from yet, and calls no model.",
+    ),
+  /**
    * Checks for each language after the first, by language tag: its own banned words and
    * glossary, used beside the ones above.
    */
@@ -838,6 +851,20 @@ const LogFilePath = z
  * of the configured secret variables and strings shaped like a credential are removed. Other
  * sensitive text in a prompt is not, so a log made with `log.prompts` is sensitive.
  */
+export const RoundupConfig = z.object({
+  /**
+   * What places a release in a roundup's period. `release`: its tag's date, else the publish
+   * date its forge Release recorded, else when its bundle was made (`generatedAt`), and the
+   * roundup says which releases were placed by that fallback. `bundle`: `generatedAt` only.
+   */
+  place_by: z
+    .enum(["release", "bundle"])
+    .default("release")
+    .describe(
+      "What places a release in a roundup's period: release (default: its tag's date, else its Release's publish date, else when its bundle was made, which the roundup names) or bundle (when its bundle was made, always).",
+    ),
+});
+
 export const CliConfig = z.object({
   /**
    * One line on standard error as each stage of `generate`, `preview`, `ship` and `roundup`
@@ -891,6 +918,7 @@ export const Config = z
     publish: z.prefault(PublishConfig, {}),
     claims: z.prefault(ClaimsConfig, {}),
     cli: z.prefault(CliConfig, {}),
+    roundup: z.prefault(RoundupConfig, {}),
   })
   .refine(
     ({ outputs: { docs }, targets }) =>
