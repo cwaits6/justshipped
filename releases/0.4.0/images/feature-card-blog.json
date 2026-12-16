@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Just Shipped 0.4.0: stop a release that isn't ready",
-    "summary": "A readiness check can now halt a ship before anything is sent, and approvals can come straight from review.",
+    "title": "Search and filter the changelog",
+    "summary": "Find any change by area, version or month, right in your browser.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Readiness gate, approve from the pull request, clearer command guide",
-    "item2": "Keep unchanged pieces and rewrite one piece",
-    "item3": "Progress, verbose output and a log file",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,28 +14,28 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.4.0: stop a release that isn't ready",
-        "summary": "A readiness check can now halt a ship before anything is sent, and approvals can come straight from review.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Readiness gate, approve from the pull request, clearer command guide",
-        "item2": "Keep unchanged pieces and rewrite one piece",
-        "item3": "Progress, verbose output and a log file",
-        "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:252"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "See the cost before you run",
-        "summary": "A dry run now shows an estimate of tokens and cost before any writing starts.",
+        "title": "Search and filter the changelog",
+        "summary": "Find any change by area, version or month, right in your browser.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:253"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.4.0: see the cost before you run",
+        "summary": "A dry run now stops early and shows an estimate of tokens and cost before any writing starts.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Cost estimate before a run, lighter dry run",
+        "item2": "Search and filter on the changelog site",
+        "item3": "Readiness gate, approve from the pull request, clearer command guide",
+        "variant": "spotlight",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:243"
@@ -47,7 +44,7 @@
       "template": "feature-card",
       "fields": {
         "title": "Re-runs keep what hasn't changed",
-        "summary": "Unchanged pieces stay as they are, and you can rewrite a single piece whenever you want.",
+        "summary": "Pieces with the same inputs stay as they were, and you can rewrite a single piece whenever you like.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
