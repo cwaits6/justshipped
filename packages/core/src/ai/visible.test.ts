@@ -106,7 +106,7 @@ describe("visibleText", () => {
 
   it("cleans each entry: control and direction characters go, length is capped", () => {
     const long = "Habit ".repeat(18);
-    const diff = file("src/a.tsx", ["+  <p>Tap‮ to\u0007 start</p>", `+  <p>${long}</p>`]);
+    const diff = file("src/a.tsx", ["+  <p>Tap\u202E to\u0007 start</p>", `+  <p>${long}</p>`]);
     const [first, second] = visibleText([diff], { max: 8 });
     expect(first).toEqual({ kind: "text", text: "Tap to start" });
     expect(second?.text.length).toBeLessThanOrEqual(VISIBLE_ENTRY_CAP);
