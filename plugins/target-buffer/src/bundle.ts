@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { linkOnBundlePath } from "@justshipped/core";
+import { altTextOf, linkOnBundlePath, parseThread } from "@justshipped/core";
 import { ReleaseBundle } from "@justshipped/sdk";
 
 export interface SocialPost {
@@ -9,6 +9,10 @@ export interface SocialPost {
   text: string;
   /** Bundle-relative image paths, with forward slashes. */
   images: string[];
+  /** Each image's alt text from its sidecar, cleaned, by image path; "" when it has none. */
+  alts: Record<string, string>;
+  /** The posts of the thread version (`outputs.social.threads`), when the bundle has one. */
+  thread?: string[] | undefined;
 }
 
 /**
@@ -55,7 +59,30 @@ export async function readSocialPosts(dir: string): Promise<SocialPost[]> {
   for (const social of release.outputs.social) {
     const text = (await readBundleText(dir, social.path)).trim();
     const images = social.images.map((image) => relativeBundlePath(dir, image));
-    posts.push({ channel: social.channel, text, images });
+    const alts: Record<string, string> = {};
+    for (const image of images) alts[image] = await altOf(dir, image);
+    const thread =
+      social.thread === undefined
+        ? undefined
+        : parseThread(await readBundleText(dir, social.thread));
+    posts.push({
+      channel: social.channel,
+      text,
+      images,
+      alts,
+      ...(thread !== undefined && thread.length > 1 ? { thread } : {}),
+    });
   }
   return posts;
+}
+
+/** The alt text in an image's sidecar (`<image>.json`), or "" when there is none to read. */
+async function altOf(dir: string, image: string): Promise<string> {
+  const sidecar = image.replace(/\.[^./\\]+$/, ".json");
+  if (sidecar === image) return "";
+  try {
+    return altTextOf(await readBundleText(dir, sidecar)) ?? "";
+  } catch {
+    return "";
+  }
 }

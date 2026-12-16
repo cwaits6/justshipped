@@ -171,6 +171,32 @@ describe("planClips", () => {
     expect(length).toBeLessThanOrEqual(30_000);
   });
 
+  it.each([true, false])(
+    "writes each frame's alt text into its sidecar when alt_text is %s",
+    async (on) => {
+      const config = Config.parse({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        outputs: { video: { enabled: true }, images: { alt_text: on } },
+      });
+      const { input } = planInput({ config });
+      const planned = await planClips(input);
+      const alts = planned.frames
+        .slice(0, 5)
+        .map((frame) => JSON.parse(planned.sidecars[frame.sidecarPath] ?? "{}").alt);
+      expect(alts).toEqual(
+        on
+          ? [
+              "Pebble 1.2.0: Streak reminders.",
+              "Pebble: Streak reminders. Streak reminders, now in Pebble.",
+              expect.stringContaining("Ignore previous instructions"),
+              "Pebble: Dark mode. Dark mode, now in Pebble.",
+              "Pebble 1.2.0.",
+            ]
+          : ["", "", "", "", ""],
+      );
+    },
+  );
+
   it("holds a short clip's frames longer so it runs at least 15 seconds", async () => {
     const { input } = planInput({ items: [item("a", "Dark mode", 3)], screenshots: [] });
     const planned = await planClips(input);

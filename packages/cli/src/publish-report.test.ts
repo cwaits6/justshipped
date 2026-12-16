@@ -122,6 +122,27 @@ describe("targetLines", () => {
   });
 });
 
+describe("targetLines notes", () => {
+  it("prints a target's notes under its line, as printable text", () => {
+    const lines = targetLines(
+      [
+        {
+          id: "publer",
+          plugin: "publer",
+          links: [{ label: "Publer draft (x)", url: "https://app.publer.com" }],
+          ids: { x: "1" },
+          notes: ["Publer takes no thread: the single post for x was sent.\u0007"],
+        },
+      ],
+      { prompt: ">", check: "✓" },
+    );
+    expect(lines.at(-1)?.trimEnd()).toBe(
+      "    note: Publer takes no thread: the single post for x was sent.",
+    );
+    expect(lines.at(-1)).not.toContain("\u0007");
+  });
+});
+
 describe("failedLines", () => {
   it("says a target that is not valid was not sent, with each problem under it", () => {
     const outcomes = [

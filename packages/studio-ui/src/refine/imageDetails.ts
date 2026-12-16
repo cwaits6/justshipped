@@ -136,3 +136,37 @@ export function sameFields(a: Record<string, string>, b: Record<string, string>)
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].every((key) => a[key] === b[key]);
 }
+
+/** The longest alt text kept; each scheduler cuts it again to its own service's limit. */
+export const ALT_TEXT_MAX = 1000;
+
+function phrase(text: string | undefined): string {
+  return (text ?? "")
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.\s]+$/u, "");
+}
+
+/**
+ * The alt text the tool writes by rules from a card's own words, as the core writes it: what
+ * the image says. Shown when the file has none of its own.
+ */
+export function rulesAltText(fields: Record<string, string>): string {
+  const lead = [phrase(fields.app), phrase(fields.version)].filter((part) => part !== "").join(" ");
+  const sentences = [
+    phrase(fields.title ?? fields.headline),
+    phrase(fields.summary ?? fields.caption),
+  ]
+    .filter((part) => part !== "")
+    .map((part) => `${part}.`)
+    .join(" ");
+  const text = lead === "" ? sentences : sentences === "" ? `${lead}.` : `${lead}: ${sentences}`;
+  return [...text].slice(0, ALT_TEXT_MAX).join("");
+}
+
+/** The image's alt text as saved: its own, or the rules alt when the file has none. */
+export function savedAltText(details: Details): string {
+  const alt = details.raw.alt;
+  return typeof alt === "string" ? alt : rulesAltText(details.fields);
+}

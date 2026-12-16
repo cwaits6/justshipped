@@ -144,6 +144,10 @@ export function targetLines(outcomes: readonly TargetOutcome[], { check }: Style
       if (links.length === 1) lines.push(`${check} ${id}: ${what}, ${links[0]}`);
       else lines.push(`${check} ${id}: ${what}`, ...links.map((link) => `    ${link}`));
     }
+    // What the target said about what it made, such as a thread sent as the single post.
+    if (outcome.invalid === undefined && !outcome.notRun && outcome.skipped === undefined) {
+      lines.push(...(outcome.notes ?? []).map((note) => `    note: ${printable(note)}`));
+    }
   }
   return lines;
 }

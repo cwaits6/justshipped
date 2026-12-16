@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +19,8 @@ interface Recorded {
   path: string;
   headers: Record<string, string>;
   body: unknown;
+  /** A form's text fields, by name. */
+  fields?: Record<string, string>;
 }
 
 /** A fetch that records every request and answers from `respond`, which throws on anything unexpected. */
@@ -36,6 +39,15 @@ function recorder(respond: (request: Recorded, earlier: Recorded[]) => unknown) 
       path: url.pathname,
       headers: Object.fromEntries(new Headers(init?.headers)),
       body,
+      ...(raw instanceof FormData
+        ? {
+            fields: Object.fromEntries(
+              [...raw.entries()].filter(
+                (entry): entry is [string, string] => typeof entry[1] === "string",
+              ),
+            ),
+          }
+        : {}),
     };
     const answer = respond(request, requests);
     requests.push(request);
@@ -68,7 +80,9 @@ function context(fetchImpl: typeof fetch, env: Record<string, string> = { MIXPOS
 
 let dir: string;
 
-async function writeBundle(social: { channel: string; path: string; images: string[] }[]) {
+async function writeBundle(
+  social: { channel: string; path: string; images: string[]; thread?: string }[],
+) {
   const release = {
     schemaVersion: 1,
     app: "Pebble",
@@ -408,5 +422,80 @@ describe("mixpost target, failing part-way", () => {
     const error = await mixpostTarget.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
     expect((error as Error).message).toBe(`Mixpost POST /posts failed: 500`);
     expect(partlyPublished(error)).toBeUndefined();
+  });
+});
+
+describe("mixpost alt text, threads and app link", () => {
+  const fixture = (name: string): unknown =>
+    JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
+  const THREAD = [
+    TEXT.x,
+    "Streak freezes: Keep a streak through a sick day.",
+    "Everything in Pebble 1.4.0: https://pebble.example.com",
+  ];
+  beforeEach(async () => {
+    await writeFile(join(dir, "social/x.thread.md"), `${THREAD.join("\n\n---\n\n")}\n`);
+    await writeFile(join(dir, "social/linkedin.thread.md"), "One.\n\n---\n\nTwo.\n");
+    await writeFile(
+      join(dir, "images/card.json"),
+      JSON.stringify({
+        template: "feature-card",
+        fields: {},
+        alt: `Pebble 1.4.0: ${"streak ".repeat(60)}`,
+      }),
+    );
+    await writeBundle([
+      {
+        channel: "x",
+        path: "social/x.md",
+        images: ["images/card.png"],
+        thread: "social/x.thread.md",
+      },
+      {
+        channel: "linkedin",
+        path: "social/linkedin.md",
+        images: [],
+        thread: "social/linkedin.thread.md",
+      },
+    ]);
+  });
+
+  it("uploads the alt text cut to Mixpost's limit and drafts the thread as content blocks", async () => {
+    const api = server();
+    const result = await mixpostTarget.publish(context(api.fetch).ctx, { dir }, settings());
+    expectDraftsOnly(api.requests);
+    expect(api.requests[0]?.body).toEqual({ form: ["file", "alt_text"] });
+    const alt = api.requests[0]?.fields?.alt_text ?? "";
+    expect(alt.startsWith("Pebble 1.4.0: streak")).toBe(true);
+    expect([...new Intl.Segmenter().segment(alt)].length).toBeLessThanOrEqual(255);
+    expect(api.requests[1]?.body).toEqual(fixture("post-thread-request"));
+    expect(api.requests[2]?.body).toEqual({
+      accounts: [22],
+      versions: [
+        { account_id: 0, is_original: true, content: [{ body: TEXT.linkedin, media: [] }] },
+      ],
+    });
+    expect(result.notes).toEqual([
+      "Mixpost takes no thread for linkedin: the single post was sent.",
+    ]);
+  });
+
+  it.each([
+    [undefined, []],
+    [
+      "https://mixpost.pebble.example.com/mixpost",
+      [
+        { label: "Mixpost draft (x)", url: "https://mixpost.pebble.example.com/mixpost" },
+        { label: "Mixpost draft (linkedin)", url: "https://mixpost.pebble.example.com/mixpost" },
+      ],
+    ],
+  ])("records the app link %s for each draft", async (app_url, links) => {
+    const api = server();
+    const result = await mixpostTarget.publish(
+      context(api.fetch).ctx,
+      { dir },
+      mixpostTarget.settings.parse({ ...settings(), app_url }),
+    );
+    expect(result.links).toEqual(links);
   });
 });

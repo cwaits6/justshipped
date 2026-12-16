@@ -3,6 +3,7 @@ import type { Config, Item, Override, RenderJob } from "@justshipped/sdk";
 import { type ModelSession, recordModelFailure } from "../ai/call";
 import { ModelError } from "../ai/errors";
 import { applyTextOverrides, localizedPath } from "../bundle";
+import { cardAltText } from "../outputs/alt-text";
 import { type ChatPlatform, finishChat } from "../outputs/chat";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { CHAT_LIMITS, limitFor, STORE_LIMITS } from "../outputs/limits";
@@ -224,6 +225,12 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
       const fields = { ...sidecar.fields, ...(translated.images[image.sidecarPath] ?? {}) };
       // One design per language: the one in use in the first language, in this one's words.
       const { variation: _variation, variations: _variations, ...rest } = sidecar.raw;
+      // The rules alt is written again from the translated words; "" (alt text off) and a
+      // person's own alt are kept as they are.
+      const alt = rest.alt;
+      if (typeof alt === "string" && alt !== "" && alt === cardAltText(sidecar.fields)) {
+        rest.alt = cardAltText(fields);
+      }
       generated[at(image.sidecarPath)] = `${JSON.stringify({ ...rest, fields }, null, 2)}\n`;
       const job: RenderJob = { ...sidecar.job, fields };
       images.push({

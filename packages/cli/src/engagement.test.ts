@@ -109,6 +109,7 @@ describe("justshipped engagement", () => {
     expect(result.stderr).toBe("");
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("mixpost: 1 of 2 post(s) have numbers");
+    expect(result.stdout).toContain("  numbers for: x, bluesky");
     expect(result.stdout).toContain("x: 420 impressions, 17 likes, 1 reposts, 3 replies");
     expect(sent.every((line) => line.startsWith("GET "))).toBe(true);
     const text = await readFile(join(bundle, "engagement.json"), "utf8");
@@ -136,6 +137,8 @@ describe("justshipped engagement", () => {
             { channel: "x", postId: "m1", at: NOW.toISOString() },
             { channel: "bluesky", postId: "m2", at: NOW.toISOString() },
           ],
+          // Mixpost reads every network it drafts for: the channels asked about.
+          covers: ["x", "bluesky"],
         },
       },
     });
@@ -156,7 +159,7 @@ describe("justshipped engagement", () => {
     expect(result.stderr).toBe("warning: Mixpost: set MIXPOST_API_KEY to read how posts did\n");
     const json = JSON.parse(result.stdout);
     expect(json.targets).toEqual([
-      { id: "mixpost", plugin: "mixpost", asked: 2, posts: [] },
+      { id: "mixpost", plugin: "mixpost", asked: 2, covers: ["x", "bluesky"], posts: [] },
       { id: "webhook", plugin: "webhook", asked: 0, skipped: "it cannot read how posts did" },
     ]);
   });

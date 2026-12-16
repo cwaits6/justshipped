@@ -670,6 +670,9 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "thread": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -696,6 +699,9 @@
                     ]
                   },
                   "itemId": {
+                    "type": "string"
+                  },
+                  "sidecar": {
                     "type": "string"
                   }
                 },
@@ -1181,6 +1187,9 @@
                           "items": {
                             "type": "string"
                           }
+                        },
+                        "thread": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -1207,6 +1216,9 @@
                           ]
                         },
                         "itemId": {
+                          "type": "string"
+                        },
+                        "sidecar": {
                           "type": "string"
                         }
                       },

@@ -45,6 +45,9 @@ const postsList: unknown = JSON.parse(
   readFileSync(new URL("./__fixtures__/posts-list.json", import.meta.url), "utf8"),
 );
 
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
+
 const integrations = [
   { id: "int-x", name: "Pebble", identifier: "x", disabled: false },
   { id: "int-li", name: "Pebble", identifier: "linkedin-page", disabled: false },
@@ -129,7 +132,7 @@ function assertDraftOnly(requests: Recorded[], base = CLOUD): void {
 let dir: string;
 
 async function writeBundle(
-  social: { channel: string; path: string; images: string[] }[],
+  social: { channel: string; path: string; images: string[]; thread?: string }[],
   files: Record<string, string>,
 ): Promise<void> {
   const release = {
@@ -498,5 +501,94 @@ describe("postiz target, failing part-way", () => {
       .catch((thrown) => thrown);
     expect(error).toBeInstanceOf(Error);
     expect(partlyPublished(error)).toBeUndefined();
+  });
+});
+
+describe("postiz alt text, threads and app link", () => {
+  const withBluesky = [
+    ...integrations,
+    { id: "int-bsky", name: "Pebble", identifier: "bluesky", disabled: false },
+  ];
+  const answering: Responder = (request) =>
+    new URL(request.url).pathname.endsWith("/integrations")
+      ? json(withBluesky)
+      : succeed(request, 0);
+  const THREAD = [
+    "Pebble 1.2.0 is out: reminders and dark mode.",
+    "Streak reminders: A nudge before a streak ends.",
+    "Everything in Pebble 1.2.0: https://pebble.example.com",
+  ];
+  async function writeThreads(): Promise<void> {
+    await writeBundle(
+      [
+        {
+          channel: "x",
+          path: "social/x.md",
+          images: ["images/hero.png"],
+          thread: "social/x.thread.md",
+        },
+        {
+          channel: "linkedin",
+          path: "social/linkedin.md",
+          images: [],
+          thread: "social/linkedin.thread.md",
+        },
+        {
+          channel: "bluesky",
+          path: "social/bluesky.md",
+          images: ["images/hero.png"],
+          thread: "social/bluesky.thread.md",
+        },
+      ],
+      {
+        "social/x.md": `${THREAD[0]}\n`,
+        "social/x.thread.md": `${THREAD.join("\n\n---\n\n")}\n`,
+        "social/linkedin.md": "Pebble 1.2.0 is out.\n",
+        "social/linkedin.thread.md": "One.\n\n---\n\nTwo.\n",
+        "social/bluesky.md": "Pebble 1.2.0 is out on Bluesky.\n",
+        "social/bluesky.thread.md": "Pebble 1.2.0 is out on Bluesky.\n\n---\n\nTwo.\n",
+        "images/hero.png": "png-bytes",
+        "images/hero.json": JSON.stringify({
+          template: "feature-card",
+          fields: {},
+          alt: "Pebble 1.2.0: Streak reminders. A nudge before a streak ends.",
+        }),
+      },
+    );
+  }
+  const threadChannels = { ...channels, bluesky: "int-bsky" };
+
+  it("drafts each thread as one post's values, with alt text only where the network reads it", async () => {
+    await writeThreads();
+    const { ctx, requests, target } = harness(answering);
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels }),
+    );
+    assertDraftOnly(requests);
+    expect(drafts(requests)).toHaveLength(1);
+    expect(drafts(requests)[0]?.posts).toEqual(fixture("posts-thread-request"));
+    expect(result.notes).toEqual([
+      "Postiz takes no thread for linkedin: the single post was sent.",
+    ]);
+    expect(result.links).toEqual([]);
+  });
+
+  it("records the app link for each draft only when app_url is set", async () => {
+    await writePebble();
+    const { ctx, target } = harness();
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, app_url: "https://postiz.pebble.example.com" }),
+    );
+    expect(result.links).toEqual([
+      { label: "Postiz draft (x)", url: "https://postiz.pebble.example.com" },
+      { label: "Postiz draft (linkedin)", url: "https://postiz.pebble.example.com" },
+    ]);
+    expect(target.settings.safeParse({ app_url: "http://postiz.pebble.example.com" }).success).toBe(
+      false,
+    );
   });
 });

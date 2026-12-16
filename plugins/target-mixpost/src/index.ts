@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { cleanAltText } from "@justshipped/core";
 import {
   type Ctx,
   defineTargetPlugin,
@@ -20,7 +21,23 @@ const MixpostSettings = z.object({
   channels: z.record(z.string(), z.string().regex(/^\d+$/)).default({}),
   /** Bundle channel -> post uuid from an earlier run. */
   existing: z.record(z.string(), PathId).default({}),
+  /**
+   * The team's Mixpost dashboard, recorded as each draft's link. Mixpost's REST API gives no
+   * address per post, so unset records no link.
+   */
+  app_url: HttpsUrl.optional().describe(
+    "The team's Mixpost dashboard (https), recorded as each draft's link. Mixpost's API gives no address per post; unset records none.",
+  ),
 });
+
+/**
+ * The networks whose second content block Mixpost posts as a reply in a thread
+ * (https://docs.mixpost.app/api/posts): others make it a comment or drop it, so they get the
+ * single post.
+ */
+const THREAD_CHANNELS: ReadonlySet<string> = new Set(["x", "threads", "bluesky", "mastodon"]);
+/** `alt_text` on a media upload: https://docs.mixpost.app/api/media (at most 255 characters). */
+const ALT_TEXT_MAX = 255;
 
 const MediaResponse = z.object({ id: z.coerce.number().int() });
 const PostResponse = z.object({ uuid: z.string().min(1) });
@@ -53,10 +70,12 @@ const NOT_EDITABLE = new Set(["published", "failed", "publishing"]);
  * Without `date` and `time`, an update also moves a scheduled post back to draft, so a
  * re-run can never leave changed text on a scheduled post: never add those either.
  */
-function draftBody(account: number, text: string, media: number[]) {
+function draftBody(account: number, texts: readonly string[], media: number[]) {
+  // A thread is one draft: a content block per post, the images on the first.
+  const content = texts.map((body, index) => ({ body, media: index === 0 ? media : [] }));
   return {
     accounts: [account],
-    versions: [{ account_id: 0, is_original: true, content: [{ body: text, media }] }],
+    versions: [{ account_id: 0, is_original: true, content }],
   };
 }
 
@@ -92,6 +111,13 @@ export const mixpostTarget = defineTargetPlugin({
 
     const { posts } = await readSocialPosts(bundle.dir);
     const ids: Record<string, string> = {};
+    const links: { label: string; url: string }[] = [];
+    const notes: string[] = [];
+    const linkTo = (channel: string) => {
+      if (settings.app_url !== undefined) {
+        links.push({ label: `Mixpost draft (${channel})`, url: settings.app_url });
+      }
+    };
     try {
       for (const post of posts) {
         const account = settings.channels[post.channel];
@@ -101,7 +127,12 @@ export const mixpostTarget = defineTargetPlugin({
         }
         const media: number[] = [];
         for (const image of post.images) media.push(await upload(send, image));
-        const body = draftBody(Number(account), post.text, media);
+        let texts = [post.text];
+        if (post.thread !== undefined) {
+          if (THREAD_CHANNELS.has(post.channel)) texts = post.thread;
+          else notes.push(`Mixpost takes no thread for ${post.channel}: the single post was sent.`);
+        }
+        const body = draftBody(Number(account), texts, media);
 
         const existing = settings.existing[post.channel];
         if (existing !== undefined) {
@@ -109,6 +140,7 @@ export const mixpostTarget = defineTargetPlugin({
           const res = await send("PUT", path, body);
           if (res.ok) {
             ids[post.channel] = existing;
+            linkTo(post.channel);
             continue;
           }
           if (res.status === 422) {
@@ -121,6 +153,7 @@ export const mixpostTarget = defineTargetPlugin({
               `Mixpost: post ${existing} for ${post.channel} is ${status}, no longer a draft, left as it is`,
             );
             ids[post.channel] = existing;
+            linkTo(post.channel);
             continue;
           }
           if (res.status !== 404) throw failure("PUT", path, res);
@@ -128,6 +161,7 @@ export const mixpostTarget = defineTargetPlugin({
         const res = await send("POST", "/posts", body);
         if (!res.ok) throw failure("POST", "/posts", res);
         ids[post.channel] = PostResponse.parse(await res.json()).uuid;
+        linkTo(post.channel);
       }
     } catch (error) {
       // The drafts already made are reported, so the next run updates them rather than
@@ -135,11 +169,11 @@ export const mixpostTarget = defineTargetPlugin({
       if (Object.keys(ids).length === 0) throw error;
       throw new PartlyPublishedError(
         error instanceof Error ? error.message : String(error),
-        { links: [], ids },
+        { links, ids, ...(notes.length > 0 ? { notes } : {}) },
         { cause: error },
       );
     }
-    return { links: [], ids };
+    return { links, ids, ...(notes.length > 0 ? { notes } : {}) };
   },
   async metrics(ctx, request, settings) {
     if (request.posts.length === 0) return [];
@@ -242,6 +276,8 @@ async function invalidFields(res: Response): Promise<string> {
 async function upload(send: Send, image: SocialImage): Promise<number> {
   const form = new FormData();
   form.append("file", new Blob([image.bytes], { type: image.type }), image.name);
+  const alt = cleanAltText(image.alt, ALT_TEXT_MAX);
+  if (alt !== "") form.append("alt_text", alt);
   const res = await send("POST", "/media", form);
   if (!res.ok) throw failure("POST", "/media", res);
   return MediaResponse.parse(await res.json()).id;

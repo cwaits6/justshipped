@@ -113,7 +113,7 @@ function operation(request: Recorded): string {
 let dir: string;
 
 async function writeBundle(
-  social: { channel: string; path: string; images: string[] }[],
+  social: { channel: string; path: string; images: string[]; thread?: string }[],
   files: Record<string, string>,
 ): Promise<void> {
   const release = {
@@ -689,5 +689,100 @@ describe("the images' public address", () => {
     );
     expect(assetsOf(requests[0])).toEqual([]);
     expect(logs).toContain(`The x draft is saved without images/hero card.png. ${why}`);
+  });
+});
+
+describe("buffer alt text, threads and review link", () => {
+  const THREAD = [
+    "Pebble 1.2.0 is out: reminders and dark mode.",
+    "Streak reminders: A nudge before a streak ends.",
+    "Everything in Pebble 1.2.0: https://pebble.example.com",
+  ];
+  async function writeThreads(): Promise<void> {
+    await writeBundle(
+      [
+        {
+          channel: "x",
+          path: "social/x.md",
+          images: ["images/hero card.png"],
+          thread: "social/x.thread.md",
+        },
+        {
+          channel: "linkedin",
+          path: "social/linkedin.md",
+          images: [],
+          thread: "social/linkedin.thread.md",
+        },
+      ],
+      {
+        "social/x.md": `${THREAD[0]}\n`,
+        "social/x.thread.md": `${THREAD.join("\n\n---\n\n")}\n`,
+        "social/linkedin.md": "Pebble 1.2.0 is out.\n",
+        "social/linkedin.thread.md": "One.\n\n---\n\nTwo.\n",
+        "images/hero card.png": "png",
+        "images/hero card.json": JSON.stringify({
+          template: "feature-card",
+          fields: {},
+          alt: "Pebble 1.2.0: Streak reminders.\u0000 A nudge before a streak ends.",
+        }),
+      },
+    );
+  }
+
+  it("drafts a thread as one draft with the image's alt text, and says which network took none", async () => {
+    await writeThreads();
+    const { ctx, requests, target } = harness();
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({
+        channels,
+        image_base_url: "https://pebble.example.com/releases/1.2.0/",
+      }),
+    );
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["createPost", "createPost"]);
+    expect(requests[0]?.body.variables.input).toEqual(fixture("create-thread-input"));
+    expect(requests[1]?.body.variables.input).not.toHaveProperty("metadata");
+    expect(result.notes).toEqual([
+      "Buffer takes no thread for linkedin: the single post was sent.",
+    ]);
+  });
+
+  it("keeps the thread on a re-run's edit, still a draft", async () => {
+    await writeThreads();
+    const { ctx, requests, target } = harness();
+    await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, existing: { x: "post-1" } }),
+    );
+    assertDraftOnly(requests);
+    const edit = requests.find((request) => operation(request) === "editPost");
+    expect(edit?.body.variables.input).toMatchObject({
+      id: "post-1",
+      saveToDraft: true,
+      metadata: (fixture("create-thread-input") as { metadata: unknown }).metadata,
+    });
+  });
+
+  it.each([
+    [undefined, "https://publish.buffer.com"],
+    ["https://review.pebble.example.com/buffer", "https://review.pebble.example.com/buffer"],
+  ])("records the review link %s", async (review_url, url) => {
+    await writePebble();
+    const { ctx, target } = harness();
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: { linkedin: "chan-li" }, review_url }),
+    );
+    expect(result.links).toEqual([{ label: "Buffer draft (linkedin)", url }]);
+  });
+
+  it("refuses a review link that is not plain https", () => {
+    for (const review_url of ["http://pebble.example.com", "https://a:b@pebble.example.com"]) {
+      expect(bufferTarget.settings.safeParse({ review_url }).success).toBe(false);
+    }
   });
 });

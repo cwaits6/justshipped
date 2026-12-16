@@ -234,7 +234,58 @@ targets:
 
 Typefully answers `402` when the account's plan does not include creating drafts through the API; the target then says so.
 
-Each draft's link in Typefully (`private_url`) is recorded and listed on the [launch checklist](targets.md#the-launch-checklist). When Typefully also answers with a public review link (`share_url`, set only for a draft someone has shared from Typefully), it is listed beside the draft as "Typefully review link for <channel>". The target never asks for a draft to be shared.
+Each draft's link in Typefully (`private_url`) is recorded and listed on the [launch checklist](targets.md#the-launch-checklist). When Typefully also answers with a public review link (`share_url`), it is listed beside the draft as "Typefully public review link for <channel>".
+
+### A public review link (`share_link`)
+
+`share_link: true` asks Typefully for a public share link to each draft (`share: true` on the create and update request), so a teammate without the repository or the Typefully account can see the post as it will look. Off by default, and with it off `share` is never sent, so a draft someone shared by hand in Typefully stays shared and its link is still recorded.
+
+**What turning it on exposes:** anyone who has the link can read the draft's unpublished text and images, without signing in, until the draft is unshared in Typefully. The link is kept only in the bundle's `published.json` and shown in the `publish` output, the studio and the launch checklist; it is never written to a public file of the bundle, the zip or a model prompt. A launch checklist posted on a public pull request does show it, so leave this off for a public repository.
+
+```yaml
+targets:
+  - plugin: typefully
+    social_set_id: "12345"
+    channels: { x: x, bluesky: bluesky }
+    share_link: true
+```
+
+## Alt text, threads and review links
+
+Built against each service's published API documentation (December 2026) and **not yet run against the live services**.
+
+**Alt text.** Every image's sidecar holds its alt text (`alt`, see [`outputs.images.alt_text`](config.md)). Each scheduler sends it where its service documents a field for it, cut at a word to that service's limit, with control characters removed and nothing shaped like a credential:
+
+| Service | Field | Limit |
+| --- | --- | --- |
+| Typefully | `alt_text` on `POST /media/upload` | 1000 |
+| Buffer | `assets[].image.metadata.altText` | 1000 (Buffer documents none) |
+| Mixpost | `alt_text` on the media upload | 255 |
+| Postiz | `alt` on each `value[].image[]`, for Bluesky and Mastodon only, whose providers read it | 1000 |
+| Publer | Not sent: its docs name two different fields (`media[].alt_text` and `media[].caption`) | |
+
+**Threads.** A channel set to `thread` in [`outputs.social.threads`](config.md) has a thread file beside its post (`social/<channel>.thread.md`). A scheduler that takes a thread makes it as **one draft**; nothing is posted or scheduled. One that does not sends the single post and says so in its output (`note: ...`).
+
+| Service | Thread as one draft | Falls back to the single post |
+| --- | --- | --- |
+| Typefully | `posts[]` of the platform, for X, Threads, Bluesky and Mastodon | LinkedIn (not documented as a thread) |
+| Buffer | `metadata.<network>.thread[]`, the first entry the post's own text, for X, Bluesky, Threads and Mastodon | every other network |
+| Mixpost | One `content[]` block per post, for X, Threads, Bluesky and Mastodon | every other network (Mixpost makes a later block a comment, or drops it) |
+| Postiz | One `value[]` item per post, for X, Threads, Bluesky and Mastodon | every other network |
+| Publer | No thread documented | every network |
+
+**Review links.** Each scheduler records, per draft, the best link its service offers, in `published.json` only:
+
+| Service | Link | Setting |
+| --- | --- | --- |
+| Typefully | The draft in Typefully (`private_url`), and a public review link with `share_link` | `share_link` (default off) |
+| Buffer | Buffer's API gives no address per draft: the Buffer app, `https://publish.buffer.com` | `review_url`: a page of your own (https) instead |
+| Mixpost | Mixpost's REST API gives no address per post: none, unless set | `app_url`: your Mixpost dashboard (https) |
+| Postiz | Postiz documents no address per post: none, unless set | `app_url`: your Postiz app (https) |
+| Publer | Publer answers a job id, not an address: the Publer app | `app_url` (default `https://app.publer.com`) |
+| Loops | The campaign in Loops | |
+
+Only a plain https address is recorded or shown as a link; anything else a service answers is dropped.
 
 ## When a scheduler fails part-way
 
@@ -250,4 +301,7 @@ Each scheduler saves one draft per channel. When a later channel is refused, the
 | Mixpost | Yes | `GET <host>/api/<workspace>/posts/<uuid>` for the status, `published_at` and each account's `external_url`, then `GET .../posts/<uuid>/analytics`, of which only `summary.totals` (`views`, `likes`, `comments`, `shares`) is kept. Needs a Mixpost version with the post analytics endpoint. |
 | Postiz | Partly | `GET /public/v1/analytics/post/<id>?date=90`. Postiz names each number by a label for people ("Impressions", "Likes", "Comments") that differs by network, with no fixed list, so labels are matched by their words and one that matches none is left out. Postiz documents no single-post address, so no link is kept. Its analytics endpoint allows 30 requests an hour, so one refresh sends at most 25; on a rate limit it stops, keeps the posts it read, and the rest are asked about first on the next refresh. |
 | Publer | No | Publer's post insights are only a list by account and date range (`/analytics/<account>/post_insights`), and its docs do not say whether their ids are the ids of posts made through the API; matching by text or date would be a guess. Its single-post endpoint gives no numbers for posts made through Publer. |
-| Typefully | No | Typefully's API has no numbers for posts, only the published address and time. |
+| Typefully | No | Not built. Typefully's official API reference (`https://api.typefully.com/v2/openapi.json`, 2.0.0, and `https://typefully.com/docs/api`, read 2026-12-15) lists no analytics endpoint; one is described only by a third-party site, so it is not used until Typefully documents it. |
+| Loops (email) | Yes | `GET https://app.loops.so/api/v1/campaigns/<id>/metrics` for the campaign the `loops` target recorded (never a draft to a person who asked). `opens` are kept as `impressions` and `clicks` as `clicks`, both all-time totals counted per send; sends, unsubscribes and bounces are not kept. A campaign not sent yet answers 400 and has no numbers. Loops allows 60 reads a minute, so one refresh asks about at most 25. Its numbers cover the network `email`. |
+
+`engagement` says which networks each service's numbers cover (`numbers for: x, bluesky`, `email`), and `engagement.json` keeps the same list per target (`covers`). Learned ranking counts a Loops campaign's numbers under the channel `email`.

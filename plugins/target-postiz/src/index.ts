@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { basename, extname } from "node:path";
+import { cleanAltText } from "@justshipped/core";
 import {
   type Ctx,
   defineTargetPlugin,
@@ -14,20 +15,18 @@ import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
 
 const CLOUD_HOST = "https://api.postiz.com";
 
-const Host = z
-  .url()
-  .refine((value) => {
-    const url = new URL(value);
-    // The API key is sent here, so only over https and never to an address carrying a login.
-    return (
-      url.protocol === "https:" &&
-      url.search === "" &&
-      url.hash === "" &&
-      url.username === "" &&
-      url.password === ""
-    );
-  }, "Expected an https address with no query, fragment, or credentials")
-  .default(CLOUD_HOST);
+const HttpsAddress = z.url().refine((value) => {
+  const url = new URL(value);
+  // The API key is sent here, so only over https and never to an address carrying a login.
+  return (
+    url.protocol === "https:" &&
+    url.search === "" &&
+    url.hash === "" &&
+    url.username === "" &&
+    url.password === ""
+  );
+}, "Expected an https address with no query, fragment, or credentials");
+const Host = HttpsAddress.default(CLOUD_HOST);
 
 const PostizSettings = z
   .object({
@@ -41,6 +40,13 @@ const PostizSettings = z
     provider_settings: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
     /** Bundle channel to the post id a previous run created, from `published.json`. */
     existing: z.record(z.string(), z.string().min(1)).default({}),
+    /**
+     * The team's Postiz app, recorded as each draft's link. Postiz documents no address for a
+     * single post, so unset records no link.
+     */
+    app_url: HttpsAddress.optional().describe(
+      "The team's Postiz app (https), recorded as each draft's link. Postiz documents no address per post; unset records none.",
+    ),
   })
   // Created drafts are matched back to channels by integration id, so each id maps one channel.
   .refine((settings) => {
@@ -78,6 +84,17 @@ const CHANNEL_OF: Record<string, string> = {
   "instagram-standalone": "instagram",
 };
 const Uploaded = z.object({ id: z.string(), path: z.string() });
+/**
+ * The networks that post a draft's later `value[]` items as replies, a thread
+ * (https://docs.postiz.com/public-api): others get the single post.
+ */
+const THREAD_NETWORKS: ReadonlySet<string> = new Set(["x", "threads", "bluesky", "mastodon"]);
+/**
+ * The networks whose provider reads an image's `alt`. Bluesky takes 2000 characters and
+ * Mastodon 1500; the lower common limit of 1000 is used for both.
+ */
+const ALT_NETWORKS: ReadonlySet<string> = new Set(["bluesky", "mastodon"]);
+const ALT_TEXT_MAX = 1000;
 const Created = z.array(z.object({ postId: z.string(), integration: z.string() }));
 /** `GET /posts` lists posts in a date window; only each post's id and state are read. */
 const PostList = z.object({
@@ -232,9 +249,18 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           }
         }
       }
+      const notes: string[] = [];
+      const linked = (made: Record<string, string>) =>
+        settings.app_url === undefined
+          ? []
+          : Object.keys(made).map((channel) => ({
+              label: `Postiz draft (${channel})`,
+              url: settings.app_url as string,
+            }));
+      const said = () => (notes.length > 0 ? { notes } : {});
       try {
         const sending = posts.filter((post) => ids[post.channel] === undefined);
-        if (sending.length === 0) return { links: [], ids };
+        if (sending.length === 0) return { links: linked(ids), ids };
 
         const uploads = new Map<string, z.infer<typeof Uploaded>>();
         for (const image of new Set(sending.flatMap((post) => post.images))) {
@@ -258,14 +284,29 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
             );
           }
           const existing = update.get(post.channel);
-          const value = {
-            content: post.text,
-            image: post.images.map((image) => uploads.get(image)),
-            ...(existing === undefined ? {} : { id: existing }),
-          };
+          const network = CHANNEL_OF[integration.identifier] ?? integration.identifier;
+          const images = post.images.map((image) => {
+            const uploaded = uploads.get(image);
+            const alt = ALT_NETWORKS.has(network)
+              ? cleanAltText(post.alts[image] ?? "", ALT_TEXT_MAX)
+              : "";
+            return uploaded === undefined || alt === "" ? uploaded : { ...uploaded, alt };
+          });
+          let texts = [post.text];
+          if (post.thread !== undefined) {
+            if (THREAD_NETWORKS.has(network)) texts = post.thread;
+            else
+              notes.push(`Postiz takes no thread for ${post.channel}: the single post was sent.`);
+          }
+          // A thread is one draft: a value per post, the images on the first.
+          const value = texts.map((content, index) => ({
+            content,
+            image: index === 0 ? images : [],
+            ...(index === 0 && existing !== undefined ? { id: existing } : {}),
+          }));
           return {
             integration: { id: integrationId },
-            value: [value],
+            value,
             settings: {
               __type: integration.identifier,
               // X is the one provider with a required setting of its own.
@@ -297,8 +338,8 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           if (id === undefined) throw new Error(`Postiz returned no ${post.channel} draft`);
           ids[post.channel] = id;
         }
-        // Postiz documents no address for a single post, so there is nothing to link to.
-        return { links: [], ids };
+        // Postiz documents no address for a single post: only the app, when it is set.
+        return { links: linked(ids), ids, ...said() };
       } catch (error) {
         // Every draft goes in one request, so a failure leaves only the drafts already known
         // to report: the ones an earlier run made and this run found.
@@ -306,7 +347,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         if (Object.keys(known).length === 0) throw error;
         throw new PartlyPublishedError(
           error instanceof Error ? error.message : String(error),
-          { links: [], ids: known },
+          { links: linked(known), ids: known, ...said() },
           { cause: error },
         );
       }

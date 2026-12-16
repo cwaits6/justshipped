@@ -15,6 +15,13 @@ const PublerSettings = z.object({
   channels: z.record(z.string(), PathId).default({}),
   /** Bundle channel -> post id from an earlier run. */
   existing: z.record(z.string(), PathId).default({}),
+  /**
+   * The Publer page recorded as each draft's link. Publer's API answers a job id, not an
+   * address per post, so the app is the best link it offers.
+   */
+  app_url: HttpsUrl.default("https://app.publer.com").describe(
+    "The Publer page (https) recorded as each draft's link. Publer's API gives no address per post; the default is the Publer app.",
+  ),
 });
 
 const Id = z.union([z.string().min(1), z.number()]).transform(String);
@@ -111,6 +118,20 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
 
       const { posts } = await readSocialPosts(bundle.dir);
       const ids: Record<string, string> = {};
+      // Publer documents no thread and two different alt text fields, so neither is sent.
+      const notes = posts
+        .filter(
+          (post) => post.thread !== undefined && settings.channels[post.channel] !== undefined,
+        )
+        .map((post) => `Publer takes no thread: the single post for ${post.channel} was sent.`);
+      const made = () => ({
+        links: Object.keys(ids).map((channel) => ({
+          label: `Publer draft (${channel})`,
+          url: settings.app_url,
+        })),
+        ids,
+        ...(notes.length > 0 ? { notes } : {}),
+      });
       try {
         for (const post of posts) {
           const account = settings.channels[post.channel];
@@ -156,11 +177,11 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
         if (Object.keys(ids).length === 0) throw error;
         throw new PartlyPublishedError(
           error instanceof Error ? error.message : String(error),
-          { links: [], ids },
+          made(),
           { cause: error },
         );
       }
-      return { links: [], ids };
+      return made();
     },
     listChannels,
   });

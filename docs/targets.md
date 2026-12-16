@@ -86,6 +86,7 @@ To paste or upload by hand:
 - **One line per target** says what it made, with its link (several links go on the lines below it). `–` marks a target that was skipped (and why) or not run because an earlier one failed; `✗` marks the one that failed, with what it made before failing.
 - **"Sent N of M pieces."** counts the pieces the targets you asked for send between them (the changelog, each social post, the blog post and so on) and how many a target that finished was handed. With [`review.require_approval`](config.md#review) the pieces held back are named once: under the checklist's "Held back" heading, or on this line when the checklist is off.
 - **The launch checklist** follows; see [below](#the-launch-checklist).
+- **`note:` lines** under a target say what it did differently from what the bundle asked, such as a thread sent as the single post because the service takes no thread.
 
 ### Exit codes
 
@@ -689,6 +690,8 @@ targets:
     from_email: news
 ```
 
+Each draft campaign's link in Loops is recorded in `published.json` and listed on the launch checklist. Once a person has sent the campaign, `justshipped engagement` reads its opens and clicks with `GET /api/v1/campaigns/{id}/metrics` (see [How the posts did](#how-the-posts-did)); the drafts to people who asked are never read. This was built against Loops' published API documentation and has not yet been run against the live service.
+
 ## Schedulers
 
 Each makes one draft per social post in the bundle, for the channels its `channels` setting maps. A channel with no mapping is skipped. Where to find each key is in [`schedulers.md`](schedulers.md).
@@ -713,7 +716,13 @@ Other settings:
 | `postiz` | `provider_settings` | | Extra provider settings per bundle channel |
 | `publer` | `api_url` | `https://app.publer.com/api/v1` | |
 | `typefully` | `api_url` | `https://api.typefully.com` | |
+| `typefully` | `share_link` | `false` | Ask for a public share link to each draft. Anyone with the link can read the unpublished draft: see [`schedulers.md`](schedulers.md#a-public-review-link-share_link) |
+| `buffer` | `review_url` | the Buffer app | The https page recorded as each draft's link |
+| `mixpost`, `postiz` | `app_url` | | Your dashboard's https address, recorded as each draft's link |
+| `publer` | `app_url` | `https://app.publer.com` | The https page recorded as each draft's link |
 | all | `existing` | from `published.json` | Bundle channel to the id of a draft from an earlier run |
+
+Each scheduler sends an image's alt text where its service takes it, makes a channel's thread (`outputs.social.threads`) as one draft where it can, and says in a `note:` line when it sent the single post instead. Which service takes what is in [`schedulers.md`](schedulers.md#alt-text-threads-and-review-links). The alt text, threads and review links were built against the services' published API documentation and have not yet been run against the live services.
 
 ```yaml
 outputs:
@@ -736,6 +745,9 @@ After a person posts a draft, `justshipped engagement [bundle]` (or **Refresh nu
 | `postiz` | whichever its labels name | `GET /analytics/post/{id}?date=90` |
 | `publer` | not supported | |
 | `typefully` | not supported | |
+| `loops` | opens (as views), clicks | `GET /api/v1/campaigns/{id}/metrics` |
+
+The output names the networks each target's numbers cover (`numbers for: email`), and `engagement.json` keeps them as `covers`. The Loops read was built against Loops' published API documentation and has not yet been run against the live service.
 
 Why two are not supported is in [`schedulers.md`](schedulers.md). `engagement.json` is never handed to a target, put on the bundle branch, or included in the zip, and it reaches no prompt unless `outputs.learn_from_engagement` is on: see [`config.md`](config.md).
 

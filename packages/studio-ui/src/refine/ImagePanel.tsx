@@ -17,12 +17,15 @@ import {
 import { sidecarOf } from "../kit/pieces.js";
 import { type Announce, errorMessage } from "../util.js";
 import {
+  ALT_TEXT_MAX,
   CHOICE_FIELDS,
   describeDesign,
   fieldLabel,
   MAIN_FIELDS,
   readDetails,
+  rulesAltText,
   sameFields,
+  savedAltText,
   wordsOf,
 } from "./imageDetails.js";
 
@@ -69,8 +72,18 @@ export function ImagePanel({
       sameFields(current, wordsOf(before?.fields ?? {})) ? wordsOf(after?.fields ?? {}) : current,
     );
     setDesign((current) => (current === before?.variation ? after?.variation : current));
+    setAlt((current) =>
+      before === undefined || current === savedAltText(before)
+        ? after === undefined
+          ? ""
+          : savedAltText(after)
+        : current,
+    );
     setBase(sidecar);
   }, [sidecar, base]);
+  // What a screen reader says for the image. Written by rules from the words until a person
+  // types their own; a person's own text is kept when the words change.
+  const [alt, setAlt] = useState(() => (details === undefined ? "" : savedAltText(details)));
   const [busy, setBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | undefined>(undefined);
   // The picture behind the words: whether there is one, whether it is drawn, and making a new one.
@@ -110,12 +123,19 @@ export function ImagePanel({
     ...(chosen && designChanged ? chosen.fields : (details?.fields ?? {})),
     ...fields,
   };
+  const savedAlt = details === undefined ? "" : savedAltText(details);
+  // The rules alt follows the words; a person's own alt stays as they wrote it.
+  const typedAlt = details !== undefined && alt !== savedAlt;
+  const followsWords = details !== undefined && savedAlt === rulesAltText(details.fields);
+  const nextAlt = typedAlt ? alt : followsWords ? rulesAltText(target) : savedAlt;
+  const altChanged = typedAlt;
   const dirty =
     details !== undefined &&
     (designChanged ||
       template !== details.template ||
       !sameFields(target, details.fields) ||
-      pictureChanged);
+      pictureChanged ||
+      altChanged);
 
   // Thumbnails of every design, drawn once per saved file.
   const thumbKey = `${image}\n${sidecar ?? ""}`;
@@ -207,6 +227,8 @@ export function ImagePanel({
         template,
         fields: target,
         ...(design === undefined ? {} : { variation: design }),
+        // Kept as it was when nobody touched it, so a file with no alt still follows the words.
+        ...(altChanged || typeof rest.alt === "string" ? { alt: nextAlt } : {}),
         // Turned on here: the image's own picture; left alone: whatever the file named.
         ...(pictureChanged
           ? showPicture && path !== undefined
@@ -232,6 +254,7 @@ export function ImagePanel({
   function reset() {
     setDesign(details?.variation);
     setFields(wordsOf(details?.fields ?? {}));
+    setAlt(savedAlt);
     setPictureOn(undefined);
   }
 
@@ -384,6 +407,22 @@ export function ImagePanel({
                 {more.map(box)}
               </details>
             )}
+            <div className="field">
+              <label htmlFor={fieldId("alt")}>Alt text</label>
+              <textarea
+                id={fieldId("alt")}
+                readOnly={busy}
+                rows={3}
+                maxLength={ALT_TEXT_MAX}
+                value={nextAlt}
+                aria-describedby={fieldId("alt-note")}
+                onChange={(event) => setAlt(event.target.value)}
+              />
+              <p id={fieldId("alt-note")} className="muted small">
+                What a screen reader says for the image, sent with it where the service takes it.{" "}
+                {[...nextAlt].length} of {ALT_TEXT_MAX} characters.
+              </p>
+            </div>
             {previewError === undefined ? (
               <p className="muted small">Click the words on the image to edit them here.</p>
             ) : (

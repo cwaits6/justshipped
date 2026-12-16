@@ -1,0 +1,41 @@
+[
+  {
+    "integration": { "id": "int-x" },
+    "value": [
+      {
+        "content": "Pebble 1.2.0 is out: reminders and dark mode.",
+        "image": [{ "id": "media-1", "path": "https://uploads.pebble.example.com/hero.png" }]
+      },
+      { "content": "Streak reminders: A nudge before a streak ends.", "image": [] },
+      { "content": "Everything in Pebble 1.2.0: https://pebble.example.com", "image": [] }
+    ],
+    "settings": { "__type": "x", "who_can_reply_post": "everyone" }
+  },
+  {
+    "integration": { "id": "int-li" },
+    "value": [
+      {
+        "content": "Pebble 1.2.0 is out.",
+        "image": []
+      }
+    ],
+    "settings": { "__type": "linkedin-page" }
+  },
+  {
+    "integration": { "id": "int-bsky" },
+    "value": [
+      {
+        "content": "Pebble 1.2.0 is out on Bluesky.",
+        "image": [
+          {
+            "id": "media-1",
+            "path": "https://uploads.pebble.example.com/hero.png",
+            "alt": "Pebble 1.2.0: Streak reminders. A nudge before a streak ends."
+          }
+        ]
+      },
+      { "content": "Two.", "image": [] }
+    ],
+    "settings": { "__type": "bluesky" }
+  }
+]

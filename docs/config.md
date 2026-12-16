@@ -430,6 +430,8 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.social` | object | | |
 | `outputs.social.channels` | list of string | `[]` | |
 | `outputs.social.image_templates` | list of string | `[]` | |
+| `outputs.social.threads` | map of string to string | `{}` | |
+| `outputs.social.thread_max_items` | integer | `5` | 2 to 10 |
 | `outputs.store` | object | | |
 | `outputs.store.app_store` | boolean | `false` | |
 | `outputs.store.play` | boolean | `false` | |
@@ -469,6 +471,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.images.backdrop.settings` | map of string to any | `{}` | |
 | `outputs.images.backdrop.max_per_run` | integer | `4` | 1 to 20 |
 | `outputs.images.public` | string | `"none"` | `none`, `release`, `site` |
+| `outputs.images.alt_text` | boolean | `true` | |
 | `outputs.credits` | object | | |
 | `outputs.credits.release_body` | boolean | `true` | |
 | `outputs.credits.changelog` | boolean | `false` | |
@@ -517,8 +520,10 @@ Whether the bundle folder is committed is your choice, and `justshipped init` as
 - `changelog_template` is a path inside the repository to your own changelog layout.
 - `post.enabled` turns the blog post off; `post.min_importance`: it is written only when an item is at least this important.
 - `social.channels` lists the platforms to write a post for (`linkedin`, `instagram`, `x`, `bluesky`, `mastodon`, `threads`, `facebook`, `producthunt`), each kept under the platform's length limit. A platform that is not listed gets nothing: no post and no image. A name of your own (lowercase letters, digits, `-` and `_`) is written too, with no length check. `social.image_templates` lists template ids or template file paths; the first is used for every image. A path is a code template (`.tsx`, `.jsx`) or a declarative one (`.template.json`, made in the studio under Settings → Image templates; see [Studio](studio.md#image-templates)).
+- `social.threads` maps a channel to `single` (the default for every channel) or `thread`. With `thread`, `social/<channel>.thread.md` is written beside the single post: an opening post, one post per headline item, and a closing post with the link, separated by lines of `---`, each kept under the platform's limit. `social.thread_max_items` (default 5, 2 to 10) is the most items it carries, by importance. A release with fewer than two headline items gets the single post only, and the run says so. A scheduler target that takes a thread for that network sends it as one draft; one that does not sends the single post and says so. See [Alt text, threads and review links](schedulers.md#alt-text-threads-and-review-links).
 - `images.enabled` (on by default) makes one image per social post at its platform's size, plus a 1200×630 share image for the blog post and a 1200×600 header for the newsletter when those are made. See [Images](outputs.md#images) for the sizes.
 - `images.variations` is how many designs each image is offered in, to pick from in the studio (1 turns this off).
+- `images.alt_text` (on by default) writes alt text for every image into its sidecar (the `.json` beside it, field `alt`) when the image is made: social and share images, screenshots and video frames. It is built by rules from the image's own words (app, version, title, summary; for a screenshot, the page), never by a model that reads the image, and kept to 1000 characters. Off, the sidecar holds `alt: ""` and no alt text is sent. A person can edit it in the studio, and the edit is kept. The scheduler targets pass it on within each service's limit.
 - `images.public` says where the release's images get a public address, for the targets that take an image only by address (Buffer, the email targets, dev.to, Hashnode, the webhook with `images: url`). `none` (the default): nowhere, so those drafts carry an image only when the target has its own `image_base_url`. `release`: the forge Release target uploads the social, blog and newsletter images as assets of the Release it writes, and the targets after it link those; a draft Release or a repository that is not public has no public address, and the run says so. `site`: `justshipped site` copies them to `releases/<version>/<path>` in the changelog site and targets link them under `outputs.site.url`; the address answers only once the site is deployed, which the run and the launch checklist say. An explicit `image_base_url` on a target always wins. See [Public image addresses](targets.md#public-image-addresses).
 - `images.backdrop` turns on a picture painted behind each image's words by an image model plugin (`plugin: openai`), with the plugin's own `settings` (`api_key_env`, `model`, `quality`, `moderation`) and `max_per_run`, the most new pictures one run makes (default 4). Absent, nothing is painted and nothing is sent. Each picture is a paid call. Collected text is never sent to the image provider directly, but the art director's description of each picture may reflect the featured item; it is checked, then sent. See [A picture behind the words](outputs.md#a-picture-behind-the-words).
 - `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters). `store.locales` maps a language to each store's locale code (`fr: { app_store: fr-FR, play: fr-FR }`), which the `app-store` and `play` targets write that language's text to.
