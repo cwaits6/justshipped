@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
 import { type PluginRow, pluginsCommand } from "./plugins";
-import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS } from "./registry";
+import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS, VOICES } from "./registry";
 import { run } from "./run";
 
 // A token pasted where a variable name belongs. It is not shaped like a name.
@@ -77,7 +77,15 @@ async function rows(dir: string, vars: Record<string, string> = {}): Promise<Plu
 describe("plugins", () => {
   it("prints JSON with one row per first-party plugin", async () => {
     const list = await rows(bare.dir);
-    const expected = [...SOURCES, ...MODELS, satoriRenderer, ...TARGETS, ...IMAGES, ...VIDEOS];
+    const expected = [
+      ...SOURCES,
+      ...MODELS,
+      satoriRenderer,
+      ...TARGETS,
+      ...IMAGES,
+      ...VIDEOS,
+      ...VOICES,
+    ];
     expect(list.map((row) => `${row.kind} ${row.id}`).sort()).toEqual(
       expected.map((plugin) => `${plugin.kind} ${plugin.id}`).sort(),
     );
@@ -115,6 +123,63 @@ describe("plugins", () => {
       env: [{ name: "PEBBLE_NOTIFY_TOKEN", set: false }],
     });
     expect(by("buffer")).toMatchObject({ configured: false });
+  });
+
+  it("checks the voice plugin outputs.video.voice_over names while clips are on", async () => {
+    const made = await pebbleRepo();
+    try {
+      const voice = (plugin: string, settings: string, enabled = true) =>
+        writeFile(
+          join(made.dir, "justshipped.config.yaml"),
+          [
+            "outputs:",
+            "  video:",
+            `    enabled: ${enabled}`,
+            "    voice_over:",
+            `      plugin: ${plugin}`,
+            `      settings: ${settings}`,
+            "",
+          ].join("\n"),
+        );
+      await voice("kokoro", "{ base_url: ftp://tts.pebble.example.com, api_key_env: PEBBLE_TTS }");
+      const kokoro = (await rows(made.dir)).find((row) => row.id === "kokoro");
+      expect(kokoro).toMatchObject({
+        kind: "voice",
+        configured: true,
+        where: "outputs.video.voice_over",
+        env: [{ name: "PEBBLE_TTS", set: false }],
+      });
+      expect(kokoro?.settings?.valid).toBe(false);
+      expect(kokoro?.settings?.issues.join("\n")).toContain(
+        "outputs.video.voice_over.settings.base_url",
+      );
+
+      await voice("kokoro", "{ voice: af_bella }");
+      expect((await rows(made.dir)).find((row) => row.id === "kokoro")).toMatchObject({
+        configured: true,
+        settings: { valid: true, issues: [] },
+        env: [],
+      });
+
+      // Clips off: the voice-over is not used, so nothing is configured.
+      await voice("kokoro", "{}", false);
+      expect((await rows(made.dir)).find((row) => row.id === "kokoro")?.configured).toBe(false);
+
+      // Any other name is an npm package, listed by name and never loaded.
+      await voice("justshipped-voice-pebble", "{ api_key_env: PEBBLE_VOICE_KEY }");
+      const list = await rows(made.dir);
+      expect(list.find((row) => row.id === "kokoro")?.configured).toBe(false);
+      expect(list.find((row) => row.id === "justshipped-voice-pebble")).toEqual({
+        id: "justshipped-voice-pebble",
+        kind: "voice",
+        version: "-",
+        configured: true,
+        where: "outputs.video.voice_over",
+        env: [{ name: "PEBBLE_VOICE_KEY", set: false }],
+      });
+    } finally {
+      await made.cleanup();
+    }
   });
 
   it("marks the model plugin a set key selects", async () => {

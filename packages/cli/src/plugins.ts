@@ -16,7 +16,7 @@ import type { Config, Plugin, PluginKind } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import { type EnvStatus, envStatus, type GetEnv, isSet } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
-import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS } from "./registry";
+import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS, VOICES } from "./registry";
 
 export interface PluginRow {
   id: string;
@@ -265,6 +265,49 @@ function videoRows(config: Config, getEnv: GetEnv): PluginRow[] {
 }
 
 /**
+ * The voice plugins: the one `outputs.video.voice_over` names is configured while video is on.
+ * A name that is not first-party is an npm package, shown with its installed version.
+ */
+function voiceRows(
+  config: Config,
+  getEnv: GetEnv,
+  installed: ReadonlyMap<string, string>,
+): PluginRow[] {
+  const entry = config.outputs.video.enabled ? config.outputs.video.voice_over : undefined;
+  const where = "outputs.video.voice_over";
+  const rows: PluginRow[] = VOICES.map((plugin) =>
+    entry?.plugin === plugin.id
+      ? {
+          id: plugin.id,
+          kind: "voice" as const,
+          version: BUNDLED_VERSION,
+          configured: true,
+          ...experimental(plugin),
+          where,
+          ...check(plugin, `${where}.settings`, entry.settings, getEnv),
+        }
+      : {
+          id: plugin.id,
+          kind: "voice" as const,
+          version: BUNDLED_VERSION,
+          configured: false,
+          ...experimental(plugin),
+        },
+  );
+  if (entry !== undefined && !VOICES.some((plugin) => plugin.id === entry.plugin)) {
+    rows.push({
+      id: entry.plugin,
+      kind: "voice",
+      version: installed.get(entry.plugin) ?? "-",
+      configured: true,
+      where,
+      env: envStatus(entry.settings, getEnv),
+    });
+  }
+  return rows;
+}
+
+/**
  * One row per first-party plugin and per configured entry, with settings and env checks.
  * `installed` maps the name of a plugin installed separately to its version
  * (see {@link installedVersions}).
@@ -291,6 +334,7 @@ export function inspectPlugins(
     ...entryRows("target", config.targets, TARGETS, getEnv, installed),
     ...imageRows(config, getEnv),
     ...videoRows(config, getEnv),
+    ...voiceRows(config, getEnv, installed),
   ];
 }
 
@@ -308,10 +352,12 @@ const VERSION = /^[0-9A-Za-z.+-]{1,64}$/;
  * version, is left out.
  */
 export async function installedVersions(config: Config, cwd: string): Promise<Map<string, string>> {
-  const firstParty = new Set([...SOURCES, ...TARGETS].map((plugin) => plugin.id));
+  const firstParty = new Set([...SOURCES, ...TARGETS, ...VOICES].map((plugin) => plugin.id));
+  const voice = config.outputs.video.voice_over?.plugin;
   const names = new Set(
     [...config.sources, ...config.targets]
       .map((entry) => entry.plugin)
+      .concat(voice === undefined ? [] : [voice])
       .filter((name) => name !== EXEC_PLUGIN && !firstParty.has(name)),
   );
   const found = new Map<string, string>();

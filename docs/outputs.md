@@ -396,9 +396,10 @@ outputs:
   video:
     enabled: true
     voice_over:
-      plugin: justshipped-voice-pebble       # a voice plugin (see below)
+      plugin: kokoro                         # a voice plugin (see below)
       settings:
-        api_key_env: PEBBLE_VOICE_KEY        # the plugin's own settings: its key by env var name, voice, model, speed
+        base_url: http://localhost:8880      # the plugin's own settings: where, voice, model, speed
+        voice: af_heart
       max_characters: 300                    # the default: the most of one summary sent (20 to 2000)
       format: mp3                            # the default: the one container accepted back (mp3 or wav)
       fit: cut                               # the default: cut or lengthen
@@ -406,7 +407,15 @@ outputs:
 
 This is not the writing voice (`voice:`).
 
-**What you can plug in today.** No first-party voice plugin ships yet. A voice plugin is an npm package made with `defineVoicePlugin` from `@justshipped/sdk` ([Plugin guide](plugins.md#voice-plugins)), installed in your project and named by its package name in `plugin`, like an npm source or target. The single-file executable cannot load npm packages, and the exec protocol does not carry voice plugins yet, so there run `justshipped` with `npx`. Voice, model, speed and the key are the plugin's own `settings`; the settings above are the tool's, the same for every plugin.
+**What you can plug in today.** The first-party voice plugin is `kokoro`: it sends each item's text to a [Kokoro](https://github.com/remsky/Kokoro-FastAPI) text-to-speech server that you run yourself (open source, Apache-2.0). The tool bundles and downloads nothing for it: no model, no container. Its settings are `base_url` (default `http://localhost:8880`), `voice` (default `af_heart`), `model` (default `kokoro`), `speed` (0.25 to 4, default 1), `timeout_ms` (default 120000) and an optional `api_key_env` for a server or proxy that wants a bearer token; see [its README](../plugins/voice-kokoro/README.md). Any other provider is an npm package made with `defineVoicePlugin` from `@justshipped/sdk` ([Plugin guide](plugins.md#voice-plugins)), installed in your project and named by its package name in `plugin`, like an npm source or target. The single-file executable cannot load npm packages, and the exec protocol does not carry voice plugins yet, so there run `justshipped` with `npx`. Voice, model, speed and any key are the plugin's own `settings`; the settings above are the tool's, the same for every plugin.
+
+**Run the server.** On your own machine, or a host you control:
+
+```sh
+docker run --rm -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+The project advises pinning a release tag rather than `:latest`. The `127.0.0.1:` part keeps the port off the network, since the server asks for no key by default; that needs Docker Engine 28.0.0 or later, as earlier versions let other hosts on the same local network reach a port published on `127.0.0.1`. With the server on another host, publish the port only on an interface you choose (a proxy with a token in front of it is safer), set `base_url` to it, and prefer `https`: the text (and a token, if you set one) is sent to that address. When the server cannot be reached, times out or answers an error, the run warns once, naming the status and the server's address (never the answer's body), and the clips are made without voice-over.
 
 **What is sent.** For each item the clips show, one call: the item's text as the speech input, its language (the first of `outputs.languages`; clips are made in that language only) and `format`. Nothing else, and the text never reaches a command line, a file name or a prompt. An item with a security, embargoed or excluded change is never sent, nor an item the clips leave out before any voice-over is made (with `fit: lengthen`, see below). The text is one line, cut at a sentence end (else a word) to:
 
@@ -423,7 +432,7 @@ This is not the writing voice (`voice:`).
 
 **Cached like pictures.** A voice-over already in the bundle for the same text, language, plugin, format and plugin settings is used again with no call, so a second run of the same release pays nothing; a changed summary, or a changed voice, model or speed in the plugin's settings, is read again. `render` and `ship` never call the voice plugin: they mix the files the bundle holds. That holds when `ship` generates the bundle itself ([single-shot mode](release-flow.md#single-shot-mode), no bundle branch): it uses only the voice-overs already in the bundle folder, and warns once that the clips go without the rest; run `preview` or `generate` first to make them. The bundle branch carries the voice-overs like the pictures behind the words, each one checked for its container, up to 2 MiB each and 16 MiB together; one over a cap is left off with a warning, and a clip made from the branch goes without it (one warning). Nothing is written under `internal/`.
 
-**Cost.** A dry run (`--dry-run`) never calls the voice plugin (a configured model may still be called, as in any dry run) and says what a real run sends: `Voice-over by justshipped-voice-pebble: a real run sends up to 412 characters for 3 items, about $0.0062.` when the plugin gives a price (its optional `estimateUsd`), else `...; not included in the estimate (the plugin gives no price).` `--json` reports it as `voiceOver` (`plugin`, `items`, `characters`, `costUsd`, `sent`). Voice-overs used again are not counted. With a model, the estimate is made before the summaries are written, so an item with no summary yet is counted at the most it may send (its `max_characters`, or what fits its part with `fit: cut`). A priced voice-over counts toward `model.max_estimated_cost`, even when the text model has no known price; an unpriced one does not.
+**Cost.** A dry run (`--dry-run`) never calls the voice plugin (a configured model may still be called, as in any dry run) and says what a real run sends: `Voice-over by justshipped-voice-pebble: a real run sends up to 412 characters for 3 items, about $0.0062.` when the plugin gives a price (its optional `estimateUsd`), else `...; not included in the estimate (the plugin gives no price).` `--json` reports it as `voiceOver` (`plugin`, `items`, `characters`, `costUsd`, `sent`). Voice-overs used again are not counted. With a model, the estimate is made before the summaries are written, so an item with no summary yet is counted at the most it may send (its `max_characters`, or what fits its part with `fit: cut`). A priced voice-over counts toward `model.max_estimated_cost`, even when the text model has no known price; an unpriced one does not. `kokoro` prices at $0 (a server you run has no per-character price), so its line reads `..., about $0.00.` and it adds nothing to the estimate.
 
 **When it cannot.** Apart from the cost limit above (a priced voice-over that takes a run with a model over `model.max_estimated_cost` stops it before anything is written, as any estimate over the limit does), nothing about a voice-over fails the run, and the clips are always made. With `voice_over` set and no plugin of that name (or settings it refuses), one warning, and the clips are made without it, as before this existed. A missing key or a provider error is one warning (from the plugin, naming the variable, never its value) and no further calls. The studio's settings never add or change `voice_over`.
 

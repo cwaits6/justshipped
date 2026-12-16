@@ -42,6 +42,7 @@ import { webhookTarget } from "@justshipped/plugin-target-webhook";
 import { wordpressTarget } from "@justshipped/plugin-target-wordpress";
 import { zipTarget } from "@justshipped/plugin-target-zip";
 import { ffmpegVideo } from "@justshipped/plugin-video-ffmpeg";
+import { kokoroVoice } from "@justshipped/plugin-voice-kokoro";
 import type {
   ImagePlugin,
   ModelPlugin,
@@ -101,10 +102,10 @@ export const IMAGES: readonly ImagePlugin[] = [openaiImage];
 /** The video plugins `outputs.video.plugin` may name, matched by id. */
 export const VIDEOS: readonly VideoPlugin[] = [ffmpegVideo];
 /**
- * The first-party voice plugins `outputs.video.voice_over` may name, matched by id. None ships
- * yet: a voice plugin is an npm package made with `defineVoicePlugin`.
+ * The first-party voice plugins `outputs.video.voice_over` may name, matched by id; any other
+ * name is an npm package made with `defineVoicePlugin`.
  */
-export const VOICES: readonly VoicePlugin[] = [];
+export const VOICES: readonly VoicePlugin[] = [kokoroVoice];
 /** Every first-party plugin of any kind, as the studio takes them. */
 export const ALL_PLUGINS: readonly Plugin[] = [
   ...SOURCES,

@@ -61,6 +61,7 @@
         "@justshipped/plugin-target-wordpress": "workspace:*",
         "@justshipped/plugin-target-zip": "workspace:*",
         "@justshipped/plugin-video-ffmpeg": "workspace:*",
+        "@justshipped/plugin-voice-kokoro": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "@justshipped/studio-server": "workspace:*",
         "@justshipped/studio-ui": "workspace:*",
@@ -513,6 +514,14 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/voice-kokoro": {
+      "name": "@justshipped/plugin-voice-kokoro",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
   },
   "packages": {
     "@ai-sdk/anthropic": ["@ai-sdk/anthropic@4.0.113", "", { "dependencies": { "@ai-sdk/provider": "4.0.40", "@ai-sdk/provider-utils": "5.0.87" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-suUNIYg845/2cFPp2iHZLZWTwdYyB5poipxIPJVEIEh2Li/Ps1s0DtQkc8QZLoqgOXg7nEltVl7zlmdPryLG0Q=="],
@@ -646,6 +655,8 @@
     "@justshipped/plugin-target-zip": ["@justshipped/plugin-target-zip@workspace:plugins/target-zip"],
 
     "@justshipped/plugin-video-ffmpeg": ["@justshipped/plugin-video-ffmpeg@workspace:plugins/video-ffmpeg"],
+
+    "@justshipped/plugin-voice-kokoro": ["@justshipped/plugin-voice-kokoro@workspace:plugins/voice-kokoro"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 

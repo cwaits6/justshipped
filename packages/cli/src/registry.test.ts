@@ -15,14 +15,15 @@ import {
   SOURCES,
   TARGETS,
   VIDEOS,
+  VOICES,
 } from "./registry";
 
 const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 
 describe("the plugin registry", () => {
-  it("holds every source, model, renderer, target, image and video package under plugins/", () => {
+  it("holds every source, model, renderer, target, image, video and voice package under plugins/", () => {
     const folders = readdirSync(PLUGINS).filter((name) =>
-      /^(source|model|renderer|target|image|video)-/.test(name),
+      /^(source|model|renderer|target|image|video|voice)-/.test(name),
     );
     const registered = new Map<string, readonly { id: string; kind: string }[]>([
       ["source", SOURCES],
@@ -31,6 +32,7 @@ describe("the plugin registry", () => {
       ["target", TARGETS],
       ["image", IMAGES],
       ["video", VIDEOS],
+      ["voice", VOICES],
     ]);
     const missing = folders.filter((folder) => {
       const kind = folder.slice(0, folder.indexOf("-"));
@@ -154,7 +156,7 @@ describe("loadThirdParty", () => {
     ).rejects.toThrow(/it is a target plugin, not a voice plugin/);
     await expect(
       loadThirdParty("justshipped-voice-absent", "voice", { cwd, compiled: false }),
-    ).rejects.toThrow(/No first-party voice plugin ships; an npm plugin must be installed/);
+    ).rejects.toThrow(/The first-party voice plugins are kokoro; an npm plugin must be installed/);
   });
 
   it("finds an import-only package in a node_modules above the project", async () => {
