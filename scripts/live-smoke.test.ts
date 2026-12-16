@@ -58,6 +58,7 @@ async function smoke(options: {
   fetch: typeof globalThis.fetch;
   specs?: readonly SmokeSpec[];
   plugins?: readonly TargetPlugin[];
+  cleanupDeadline?: number;
 }): Promise<{ results: SmokeResult[]; lines: string[]; table: string }> {
   const lines: string[] = [];
   const env = (name: string) => options.env[name];
@@ -70,6 +71,7 @@ async function smoke(options: {
     fetch: options.fetch,
     now: () => new Date("2026-06-01T00:00:00Z"),
     log: (line) => lines.push(line),
+    ...(options.cleanupDeadline === undefined ? {} : { cleanupDeadline: options.cleanupDeadline }),
   });
   const table = summaryTable(results, masker(env, plugins.flatMap(secretNames)));
   return { results, lines, table };
@@ -143,6 +145,32 @@ describe("the live smoke test", () => {
     expect(results[0]?.cleanup).toBe(
       "not deleted (it is no longer a draft); delete by hand: delete the draft broadcast https://resend.com/broadcasts/b1 in Resend",
     );
+  });
+
+  it("leaves a cleanup that never answers for a person once its deadline passes", async () => {
+    const sent: string[] = [];
+    const fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      sent.push(method);
+      if (method === "POST") return Response.json({ id: "b1" });
+      // The cleanup's read never answers; only its signal ends it.
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    }) as typeof globalThis.fetch;
+    const { results } = await smoke({
+      only: "resend",
+      env: RESEND_ENV,
+      fetch,
+      cleanupDeadline: 20,
+    });
+    expect(sent).toEqual(["POST", "GET"]);
+    expect(results[0]).toMatchObject({
+      status: "passed",
+      made: { ids: { broadcast: "b1" } },
+      cleanup:
+        "not deleted (it stopped); delete by hand: delete the draft broadcast https://resend.com/broadcasts/b1 in Resend",
+    });
   });
 
   it("names the status and env vars of a failure, never a secret or a response body", async () => {

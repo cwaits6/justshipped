@@ -217,6 +217,8 @@ export interface SmokeOptions {
   now: () => Date;
   /** One plain line per target as it finishes. */
   log: (line: string) => void;
+  /** How long a cleanup may take before it is left for a person; 60 seconds by default. */
+  cleanupDeadline?: number;
 }
 
 /** Runs each chosen target once through its normal publish path. Never throws for a target. */
@@ -336,7 +338,10 @@ async function runOne(
       id: spec.id,
       status: "passed",
       made,
-      cleanup: await cleanup(spec, made, fetch, seen, env, settings),
+      cleanup: await cleanup(spec, made, deadline(fetch, options.cleanupDeadline ?? 60_000), seen, {
+        env,
+        settings,
+      }),
     };
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -346,13 +351,21 @@ async function runOne(
 /** Read through a call, so the `delete` before the cleanup does not narrow it away. */
 const lastAnswer = (seen: Seen): Seen["error"] => seen.error;
 
+/** A fetch whose requests all stop once `ms` have passed, so a hung cleanup ends the run's wait. */
+function deadline(fetch: typeof globalThis.fetch, ms: number): typeof globalThis.fetch {
+  const stop = AbortSignal.timeout(ms);
+  return ((input: string | URL | Request, init?: RequestInit) => {
+    const signal = init?.signal ? AbortSignal.any([init.signal, stop]) : stop;
+    return fetch(input, { ...init, signal });
+  }) as typeof globalThis.fetch;
+}
+
 async function cleanup(
   spec: SmokeSpec,
   made: Made,
   fetch: typeof globalThis.fetch,
   seen: Seen,
-  env: GetEnv,
-  settings: Record<string, unknown>,
+  { env, settings }: { env: GetEnv; settings: Record<string, unknown> },
 ): Promise<string> {
   if (spec.remove === undefined) return `delete by hand: ${spec.manual(made)}`;
   // Only an answer to the cleanup's own requests says why it did not delete.
