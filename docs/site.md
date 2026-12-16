@@ -115,7 +115,7 @@ Each language's `index.html` has a search box and filters, so a reader who wants
 - **Version** shows one release line, such as `2.x`. A version that is not `<number>.<...>` is its own choice.
 - **Month** shows the releases of one month, named in the page's language.
 
-A filter with fewer than two choices on the page is not shown. A status line under the controls says how many releases match ("2 of 9 releases match"), and screen readers hear it as it changes. Every control is a native, labelled field, in reading order.
+The filters show in the order `filters` lists them. A filter with fewer than two choices on the page is not shown, unless a linked address picks its one choice or a finer release line (`?version=1.1` on a site whose releases are all 1.x). A status line under the controls says how many releases match ("2 of 9 releases match"), and screen readers hear it as it changes. Every control is a native, labelled field, in reading order.
 
 **A view can be linked.** The choice is kept in the page's address and read back when the page opens:
 

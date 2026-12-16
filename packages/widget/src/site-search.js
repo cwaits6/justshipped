@@ -106,11 +106,15 @@
   const ALL = { area: "All areas", version: "All versions", month: "All months" };
   const LABEL = { area: "Area", version: "Version", month: "Month" };
 
+  // In the order the site lists them. A filter with one choice is kept aside: it shows only when
+  // the address picks it (such as `?version=1.1` on a site whose releases are all 1.x).
   const fields = new Map();
-  for (const filter of FILTERS) {
-    if (!wanted.has(filter)) continue;
+  const lone = new Set();
+  for (const filter of wanted) {
+    if (!FILTERS.includes(filter)) continue;
     const choices = choicesOf(filter);
-    if (choices.length < 2) continue;
+    if (choices.length === 0) continue;
+    if (choices.length === 1) lone.add(filter);
     const select = el(
       "select",
       { id: `search-${filter}`, name: filter },
@@ -141,6 +145,12 @@
       return value;
     }
     return "";
+  }
+
+  const params = new URLSearchParams(location.search);
+  for (const [filter, select] of fields) {
+    select.value = fromAddress(params, filter);
+    if (lone.has(filter) && select.value === "") fields.delete(filter);
   }
 
   const query = el("input", {
@@ -225,9 +235,7 @@
     }
   }
 
-  const params = new URLSearchParams(location.search);
   query.value = fromAddress(params, "q");
-  for (const [filter, select] of fields) select.value = fromAddress(params, filter);
 
   form.addEventListener("submit", (event) => event.preventDefault());
   form.addEventListener("input", () => remember(apply()));

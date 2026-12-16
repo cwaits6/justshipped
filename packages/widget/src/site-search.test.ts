@@ -29,16 +29,18 @@ const ITEMS = {
   view: '<li data-areas="calendar"><strong>Calendar view</strong></li>',
 };
 
-function page(filters = "area version month"): string {
-  return `<h1>Pebble release notes</h1>
-<ol class="releases" data-search data-filters="${filters}">
-${[
+const RELEASES = [
   release("2.1.0", "2026-10", [ITEMS.freeze, ITEMS.export]),
   release("2.0.0", "2026-10", [ITEMS.sync, ITEMS.start]),
   release("1.10.0", "2026-09", [ITEMS.sounds]),
   release("1.9.0", "2026-08", [ITEMS.view]),
   release("1.1.0", "2026-08", []),
-].join("\n")}
+];
+
+function page(filters = "area version month", releases = RELEASES): string {
+  return `<h1>Pebble release notes</h1>
+<ol class="releases" data-search data-filters="${filters}">
+${releases.join("\n")}
 </ol>
 <template class="search-areas"><span data-area="streaks">Streaks</span><span data-area="calendar">Calendar</span><span data-area="sync">Sync</span></template>`;
 }
@@ -83,9 +85,9 @@ afterEach(() => {
 });
 
 /** Puts the page at `address`, then runs the script as its `<script src>` would. */
-function load(address = "", filters?: string) {
+function load(address = "", filters?: string, releases?: string[]) {
   history.replaceState(null, "", `/changelog/index.html${address}`);
-  innerHtml.set?.call(document.body, page(filters));
+  innerHtml.set?.call(document.body, page(filters, releases));
   // The script only ever sets text: any HTML parsing API is a trap from here on.
   const trap = () => {
     throw new Error("The search parsed text as HTML");
@@ -297,6 +299,27 @@ describe("the changelog site's search", () => {
     expect(select("version")?.value).toBe("1.1");
     expect(Object.keys(shown())).toEqual(["1.1.0"]);
     expect(location.search).toBe("?version=1.1");
+  });
+
+  it("keeps a finer release line from the address when every release is on one line", () => {
+    const oneLine = [RELEASES[2], RELEASES[4]] as string[];
+    const { select, form } = load("?version=1.1", undefined, oneLine);
+    expect(select("version")?.value).toBe("1.1");
+    expect(Object.keys(shown())).toEqual(["1.1.0"]);
+    expect(location.search).toBe("?version=1.1");
+    expect(form.querySelector('label[for="search-version"]')).not.toBeNull();
+    afterEachReset();
+    const plain = load("", undefined, oneLine);
+    expect(plain.select("version")).toBeNull();
+    expect(Object.keys(shown())).toEqual(["1.10.0", "1.1.0"]);
+  });
+
+  it("shows the filters in the order the site lists them", () => {
+    const { form } = load("", "month area");
+    expect(Array.from(form.querySelectorAll("select")).map((node) => node.id)).toEqual([
+      "search-month",
+      "search-area",
+    ]);
   });
 
   it("ignores values the page does not have, malformed or repeated, and drops them from the address", () => {
