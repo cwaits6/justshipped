@@ -155,4 +155,23 @@ describe("loops metrics", () => {
     ]);
     expect(partly.asked).toEqual([{ channel: "campaign", postId: SENT }]);
   });
+
+  it("fails the read on a body with neither number, so the counts read before stay", async () => {
+    const { ctx } = run({ [path(SENT)]: { status: 200, body: {} } });
+    const error = await target
+      .metrics?.(ctx, { posts: [{ channel: "campaign", postId: SENT }] }, settings)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(PartlyReadError);
+  });
+
+  it("keeps a zero as a number", async () => {
+    const { ctx } = run({ [path(SENT)]: { status: 200, body: { opens: 0 } } });
+    const read = await target.metrics?.(
+      ctx,
+      { posts: [{ channel: "campaign", postId: SENT }] },
+      settings,
+    );
+    expect(read).toEqual([{ channel: "campaign", postId: SENT, impressions: 0 }]);
+  });
 });

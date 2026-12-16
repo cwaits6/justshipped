@@ -68,7 +68,11 @@ export function buildThread(input: ThreadInput): string[] {
   }
   const name = line(`${input.app} ${input.version}`);
   const link = input.link === undefined ? "" : line(input.link);
-  const closing = link === "" ? `That's ${name}.` : `Everything in ${name}: ${link}`;
+  let closing = link === "" ? `That's ${name}.` : `Everything in ${name}: ${link}`;
+  // A cut would drop the whole link at the space before it: the link alone, when it fits.
+  if (link !== "" && input.limit !== undefined && graphemeLength(closing) > input.limit) {
+    if (graphemeLength(link) <= input.limit) closing = link;
+  }
   posts.push(fit(closing, input.limit));
   return posts.filter((post) => post !== "" && !looksLikeSecret(post));
 }

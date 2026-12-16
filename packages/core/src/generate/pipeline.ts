@@ -970,6 +970,13 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
   if (allByRules) await settle(generated, Object.keys(visuals.sidecars));
   overrides = scrubRenames(scrubCoverage(overrides, changes), changes);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
+  // Captures are named by position: an edit to a screenshot's sidecar that names another item
+  // than the one captured at that name now is not used, so the image keeps its own alt text.
+  for (const [name, own] of Object.entries(screenshots.sidecars)) {
+    if (!kept.includes(name) || sidecarItemId(texts[name]) === sidecarItemId(own)) continue;
+    texts[name] = own;
+    kept.splice(kept.indexOf(name), 1);
+  }
   // `append`: the items that are new since a person edited the changelog are added to their
   // text, before anything is made from it (translations, claim checks). Only the changelog
   // has a place per item; every other kept piece stays as it is and is reported.
@@ -2064,4 +2071,17 @@ function requestedRange(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The item a sidecar's text names, if it parses and names one. */
+function sidecarItemId(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return undefined;
+    const id = (parsed as { itemId?: unknown }).itemId;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }

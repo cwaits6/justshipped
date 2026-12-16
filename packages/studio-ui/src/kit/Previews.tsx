@@ -220,7 +220,12 @@ function SocialPreview({
         </p>
       )}
       {full && piece.threadPosts !== undefined && piece.threadPosts.length > 1 && (
-        <ThreadPosts posts={piece.threadPosts} limit={piece.limit} name={name} />
+        // Every scheduler opens the thread with the single post, so the preview does too.
+        <ThreadPosts
+          posts={[text, ...piece.threadPosts.slice(1)]}
+          limit={piece.limit}
+          name={name}
+        />
       )}
     </div>
   );

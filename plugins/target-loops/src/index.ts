@@ -75,7 +75,12 @@ const Count = z.number().int().nonnegative().optional().catch(undefined);
  * (https://loops.so/docs/api-reference/get-campaign-metrics). Opens and clicks are counted per
  * send. Only these two numbers are read; nothing about a recipient is.
  */
-const Metrics = z.object({ opens: Count, clicks: Count });
+const Metrics = z
+  .object({ opens: Count, clicks: Count })
+  // A body with neither number is not an answer: it would clear the counts read before.
+  .refine((metrics) => metrics.opens !== undefined || metrics.clicks !== undefined, {
+    message: "has neither opens nor clicks",
+  });
 
 /** Loops allows 60 metrics reads a minute for a team: a refresh asks about at most this many. */
 const METRICS_LIMIT = 25;

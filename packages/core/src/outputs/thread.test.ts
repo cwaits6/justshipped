@@ -39,6 +39,12 @@ describe("buildThread", () => {
     expect(posts.at(-1)).toBe("That's Pebble 1.2.0.");
   });
 
+  it("closes with the link alone when the closing words would push it over the limit", () => {
+    const link = `https://pebble.example.com/${"a".repeat(240)}`;
+    const posts = buildThread({ ...base, single: "Out now.", items: [], link });
+    expect(posts.at(-1)).toBe(link);
+  });
+
   it("checks each post against the channel's limit", () => {
     const long = { title: "Streaks", summary: "A sentence about streaks. ".repeat(30) };
     const posts = buildThread({ ...base, single: "x ".repeat(400), items: [long, long] });

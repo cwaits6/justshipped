@@ -299,7 +299,7 @@ describe("refreshEngagement", () => {
       },
     });
     const warnings: string[] = [];
-    const { file } = await refreshEngagement({
+    const { file, outcomes } = await refreshEngagement({
       dir,
       config: Config.parse({
         app: { name: "Pebble" },
@@ -314,6 +314,8 @@ describe("refreshEngagement", () => {
       'Target "a": engagement not read; it failed: Pebble answered 401 (check the token in PEBBLE_TOKEN)',
     ]);
     expect(file.targets.a?.posts).toEqual([{ channel: "x", postId: "a1", likes: 7 }]);
+    // Not read, so it covers nothing this time.
+    expect(outcomes[0]?.covers).toBeUndefined();
   });
 
   it("keeps what a target read before it stopped, and asks about the rest first next time", async () => {

@@ -368,7 +368,6 @@ export async function refreshEngagement(
       );
     }
     outcome.asked = posts.length;
-    outcome.covers = coveredBy(plugin.metricsCovers, posts);
     let answer: unknown;
     /** The posts the plugin dealt with: all of them, unless it stopped and said which. */
     let dealt: readonly PostRef[] = posts;
@@ -389,6 +388,8 @@ export async function refreshEngagement(
       dealt = partly.asked ?? [];
       outcome.partly = `it stopped${shown}`;
     }
+    // Set only once it was read, in full or in part: a failed read covers nothing.
+    outcome.covers = coveredBy(plugin.metricsCovers, posts);
     const fresh = ownPosts(answer, posts).map((post) => ({ ...post, readAt: now }));
     outcome.posts = fresh;
     if (outcome.partly !== undefined) {

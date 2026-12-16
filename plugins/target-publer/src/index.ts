@@ -166,6 +166,8 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
             if (got.status !== 404 && got.status !== 422) throw failure("GET", path, got);
           }
           const id = await createDraft(ctx, send, sleep, post, account);
+          // The job finished, so the single post is in a draft whether or not its id is found.
+          sent(post);
           if (id === undefined) {
             ctx.logger.warn(
               `Publer: draft for ${post.channel} was created but its id could not be found; a later run will create another`,
@@ -173,7 +175,6 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
             continue;
           }
           ids[post.channel] = id;
-          sent(post);
         }
       } catch (error) {
         // The drafts already made are reported, so the next run updates them rather than

@@ -73,7 +73,7 @@ export function ImagePanel({
     );
     setDesign((current) => (current === before?.variation ? after?.variation : current));
     setAlt((current) =>
-      before === undefined || current === savedAltText(before)
+      !typedRef.current && (before === undefined || current === savedAltText(before))
         ? after === undefined
           ? ""
           : savedAltText(after)
@@ -84,6 +84,11 @@ export function ImagePanel({
   // What a screen reader says for the image. Written by rules from the words until a person
   // types their own; a person's own text is kept when the words change.
   const [alt, setAlt] = useState(() => (details === undefined ? "" : savedAltText(details)));
+  // Whether the person typed in the alt box, apart from what it holds: text pasted back to the
+  // saved alt is still their own.
+  const [altTyped, setAltTyped] = useState(false);
+  // The same, read when a newer saved file arrives: it leaves the person's typing alone.
+  const typedRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | undefined>(undefined);
   // The picture behind the words: whether there is one, whether it is drawn, and making a new one.
@@ -125,10 +130,11 @@ export function ImagePanel({
   };
   const savedAlt = details === undefined ? "" : savedAltText(details);
   // The rules alt follows the words; a person's own alt stays as they wrote it.
-  const typedAlt = details !== undefined && alt !== savedAlt;
+  const typedAlt = details !== undefined && altTyped;
   const followsWords = details !== undefined && savedAlt === rulesAltText(details.fields);
-  const nextAlt = typedAlt ? alt : followsWords ? rulesAltText(target) : savedAlt;
-  const altChanged = typedAlt;
+  const untypedAlt = followsWords && details !== undefined ? rulesAltText(target) : savedAlt;
+  const nextAlt = typedAlt ? alt : untypedAlt;
+  const altChanged = typedAlt && alt !== untypedAlt;
   const dirty =
     details !== undefined &&
     (designChanged ||
@@ -244,6 +250,8 @@ export function ImagePanel({
       onRendered();
       announce("Updated the image.");
       await onChanged();
+      typedRef.current = false;
+      setAltTyped(false);
     } catch (error) {
       announce(`Could not update the image: ${errorMessage(error)}`);
     } finally {
@@ -255,6 +263,8 @@ export function ImagePanel({
     setDesign(details?.variation);
     setFields(wordsOf(details?.fields ?? {}));
     setAlt(savedAlt);
+    typedRef.current = false;
+    setAltTyped(false);
     setPictureOn(undefined);
   }
 
@@ -417,9 +427,11 @@ export function ImagePanel({
                 aria-describedby={fieldId("alt-note")}
                 // Cut by characters (code points), as the counter counts; a native maxLength
                 // counts UTF-16 units and stops an emoji short of the limit.
-                onChange={(event) =>
-                  setAlt([...event.target.value].slice(0, ALT_TEXT_MAX).join(""))
-                }
+                onChange={(event) => {
+                  setAlt([...event.target.value].slice(0, ALT_TEXT_MAX).join(""));
+                  typedRef.current = true;
+                  setAltTyped(true);
+                }}
               />
               <p id={fieldId("alt-note")} className="muted small">
                 What a screen reader says for the image, sent with it where the service takes it.{" "}

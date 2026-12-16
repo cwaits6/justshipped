@@ -541,6 +541,17 @@ describe("publer threads, alt text and app link", () => {
     expect(result.notes).toEqual(["Publer takes no thread: the single post for x was sent."]);
   });
 
+  it("says a thread was not taken when the draft was made but its id was not found", async () => {
+    await writeFile(join(dir, "social/x.thread.md"), "One.\n\n---\n\nTwo.\n");
+    await writeBundle([
+      { channel: "x", path: "social/x.md", images: [], thread: "social/x.thread.md" },
+    ]);
+    const api = server({ listed: false });
+    const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expect(result.ids).toEqual({});
+    expect(result.notes).toEqual(["Publer takes no thread: the single post for x was sent."]);
+  });
+
   it.each([
     [undefined, "https://app.publer.com"],
     ["https://app.publer.com/workspaces/ws-1", "https://app.publer.com/workspaces/ws-1"],

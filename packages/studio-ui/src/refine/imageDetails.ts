@@ -169,7 +169,28 @@ export function rulesAltText(fields: Record<string, string>): string {
     .map((part) => `${part}.`)
     .join(" ");
   const text = lead === "" ? sentences : sentences === "" ? `${lead}.` : `${lead}: ${sentences}`;
-  return [...text].slice(0, ALT_TEXT_MAX).join("");
+  return cutAltText(text);
+}
+
+/**
+ * Text over `ALT_TEXT_MAX` characters (code points) cut as the core cuts it: at a word, never
+ * inside a grapheme, with "…". The same cut keeps a long rules alt equal to the core's.
+ */
+function cutAltText(text: string): string {
+  const count = (part: string) => [...part].length;
+  if (count(text) <= ALT_TEXT_MAX) return text;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const parts = [...segmenter.segment(text)].map((part) => part.segment);
+  const room = ALT_TEXT_MAX - count("…");
+  let index = 0;
+  for (let used = 0; index < parts.length; index++) {
+    used += count(parts[index] ?? "");
+    if (used > room) break;
+  }
+  const kept = parts.slice(0, index).join("");
+  const atWord = /\s/u.test(parts[index] ?? "") ? kept.length : kept.search(/\s\S*$/u);
+  const head = (atWord > 0 ? kept.slice(0, atWord) : kept).trimEnd().replace(/[,;:\-–—]+$/u, "");
+  return head === "" ? "" : `${head}…`;
 }
 
 /** The image's alt text as saved: its own, or the rules alt when the file has none. */
