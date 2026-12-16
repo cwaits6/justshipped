@@ -106,7 +106,7 @@ export const SMOKE_TARGETS: readonly SmokeSpec[] = [
       const url = `${trimmed(io.settings.url)}${ADMIN_PATH}/posts/${id}/`;
       // Ghost's tokens last minutes, so each request signs its own.
       const headers = async () => ({
-        Authorization: `Ghost ${await signToken(key, Date.now())}`,
+        Authorization: `Ghost ${await signToken(key, Math.floor(Date.now() / 1000))}`,
         "Accept-Version": ACCEPT_VERSION,
         Accept: "application/json",
       });

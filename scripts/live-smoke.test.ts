@@ -272,6 +272,42 @@ describe("the live smoke test", () => {
       }
     });
 
+    it("lets a Publer draft through its schedule path, and refuses any other state", async () => {
+      const publer = (state: string) =>
+        defineTargetPlugin({
+          ...plugin("/drafts"),
+          async publish(ctx) {
+            await ctx.fetch("https://pebble.example.com/api/v1/posts/schedule", {
+              method: "POST",
+              body: JSON.stringify({ bulk: { state, posts: [] } }),
+            });
+            return made;
+          },
+        });
+      const run = async (state: string) => {
+        const { sent, fetch } = service(() => Response.json({}));
+        const { results } = await smoke({
+          only: "pebble-drafts",
+          env: { PEBBLE_DRAFTS_KEY: SECRET },
+          fetch,
+          specs: [spec],
+          plugins: [publer(state)],
+        });
+        return { sent, result: results[0] };
+      };
+      const draft = await run("draft");
+      expect(draft.sent).toHaveLength(1);
+      expect(draft.result).toMatchObject({ status: "passed" });
+      for (const state of ["live", "scheduled"]) {
+        const other = await run(state);
+        expect(other.sent).toEqual([]);
+        expect(other.result).toMatchObject({
+          status: "failed",
+          detail: "refused a POST to a send or schedule endpoint; check PEBBLE_DRAFTS_KEY",
+        });
+      }
+    });
+
     it("rejects a target name it has no smoke test for", async () => {
       const { fetch } = service(() => Response.json({}));
       await expect(smoke({ only: "folder", env: {}, fetch })).rejects.toThrow(

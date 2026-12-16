@@ -70,10 +70,29 @@ const SHORT = `[Smoke test] Pebble ${FIXTURE_VERSION}: an automated test of Just
 const DEFAULT_CHANNELS = ["bluesky"];
 
 /**
- * Paths that send, schedule or test-send on the email services. The targets never call them;
- * the guard makes sure a smoke run cannot either.
+ * Paths that send, schedule or test-send. The guard refuses them, so a smoke run cannot send or
+ * schedule anything. The one exception is Publer, whose drafts are made on its schedule path.
  */
 const SEND_PATH = /\/(?:actions\/)?(?:send|schedule|test)(?:\/|$)/i;
+/** Publer's create path: allowed only with a body whose `bulk.state` is `"draft"`. */
+const PUBLER_CREATE = /\/posts\/schedule\/?$/;
+
+/** Whether a request to a send or schedule path only saves a Publer draft. */
+function draftOnly(url: URL, method: string, body: unknown): boolean {
+  if (method !== "POST" || !PUBLER_CREATE.test(url.pathname) || typeof body !== "string") {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(body) as { bulk?: { state?: unknown; posts?: unknown } };
+    const posts = Array.isArray(parsed.bulk?.posts) ? parsed.bulk.posts : [];
+    return (
+      parsed.bulk?.state === "draft" &&
+      posts.every((post: unknown) => !(post && typeof post === "object" && "scheduled_at" in post))
+    );
+  } catch {
+    return false;
+  }
+}
 
 /** A value of at least this length is masked wherever it would appear in output. */
 const MASK_FROM = 4;
@@ -154,7 +173,7 @@ function guard(fetchImpl: typeof globalThis.fetch, seen: Seen): typeof globalThi
     const method = (
       init?.method ?? (input instanceof Request ? input.method : "GET")
     ).toUpperCase();
-    if (SEND_PATH.test(url.pathname)) {
+    if (SEND_PATH.test(url.pathname) && !draftOnly(url, method, init?.body)) {
       seen.refused = method;
       throw new Error("refused a send or schedule endpoint");
     }
