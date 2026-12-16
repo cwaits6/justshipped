@@ -90,7 +90,13 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
       `The studio adds only a ${kind} that ships with Just Shipped. Add any other plugin to the config file by hand.`,
     );
   }
-  const problems = settingProblems(request.settings, "");
+  const problems = [
+    // The entry's own keys: a setting may not rename the plugin it is for.
+    ...["plugin", "id"]
+      .filter((key) => Object.hasOwn(request.settings, key))
+      .map((key) => `${key}: set by the form, not as a setting`),
+    ...settingProblems(request.settings, ""),
+  ];
   if (problems.length > 0 || holdsSecret(JSON.stringify(request.settings))) {
     throw new HttpError(
       400,
@@ -126,9 +132,9 @@ export async function addPlugin(studio: Studio, request: AddPluginRequest): Prom
   }
   // What the person filled in, not the parsed settings: defaults stay out of the file.
   const entry = {
+    ...request.settings,
     plugin: plugin.id,
     ...(request.id === undefined ? {} : { id: request.id }),
-    ...request.settings,
   };
   return appendConfigEntry(studio, list, entry);
 }

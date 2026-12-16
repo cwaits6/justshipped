@@ -103,6 +103,18 @@ describe("POST /api/config/plugins", () => {
       // A first-party source is not a target.
       { kind: "target", plugin: "pebble-tickets", settings: { project: "PEB" } },
       { kind: "model", plugin: "ai-sdk", settings: {} },
+      // A setting may not name another plugin for the entry.
+      {
+        kind: "target",
+        plugin: "pebble-hook",
+        id: "two",
+        settings: { url: "https://a.example.com", plugin: "exec", command: ["./x"] },
+      },
+      {
+        kind: "target",
+        plugin: "pebble-hook",
+        settings: { url: "https://a.example.com", id: "x" },
+      },
       {
         kind: "target",
         plugin: "pebble-hook",
