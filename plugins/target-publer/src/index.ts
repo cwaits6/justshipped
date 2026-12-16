@@ -118,12 +118,14 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
 
       const { posts } = await readSocialPosts(bundle.dir);
       const ids: Record<string, string> = {};
-      // Publer documents no thread and two different alt text fields, so neither is sent.
-      const notes = posts
-        .filter(
-          (post) => post.thread !== undefined && settings.channels[post.channel] !== undefined,
-        )
-        .map((post) => `Publer takes no thread: the single post for ${post.channel} was sent.`);
+      // Publer documents no thread and two different alt text fields, so neither is sent. A
+      // note is said only once a draft took the single post.
+      const notes: string[] = [];
+      const sent = (post: SocialPost) => {
+        if (post.thread !== undefined) {
+          notes.push(`Publer takes no thread: the single post for ${post.channel} was sent.`);
+        }
+      };
       const made = () => ({
         links: Object.keys(ids).map((channel) => ({
           label: `Publer draft (${channel})`,
@@ -158,6 +160,7 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
               // Publer's update endpoint takes text only: a draft's images stay as they are.
               const res = await send("PUT", path, { post: { text: post.text } });
               if (!res.ok) throw failure("PUT", path, res);
+              sent(post);
               continue;
             }
             if (got.status !== 404 && got.status !== 422) throw failure("GET", path, got);
@@ -170,6 +173,7 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
             continue;
           }
           ids[post.channel] = id;
+          sent(post);
         }
       } catch (error) {
         // The drafts already made are reported, so the next run updates them rather than

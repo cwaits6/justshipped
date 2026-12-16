@@ -117,4 +117,22 @@ describe("loops metrics", () => {
     );
     expect(partly.message).not.toContain(KEY);
   });
+
+  it("stops part-way, keeping what it read, when an answer is not the numbers", async () => {
+    const { ctx } = run({
+      [path(SENT)]: { status: 200, body: fixture("campaign-metrics") },
+      [path(DRAFT)]: { status: 200, body: null },
+    });
+    const posts = [
+      { channel: "campaign", postId: SENT },
+      { channel: "campaign", postId: DRAFT },
+    ];
+    const error = await target.metrics?.(ctx, { posts }, settings).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PartlyReadError);
+    const partly = error as PartlyReadError;
+    expect(partly.read).toEqual([
+      { channel: "campaign", postId: SENT, impressions: 540, clicks: 87 },
+    ]);
+    expect(partly.asked).toEqual([{ channel: "campaign", postId: SENT }]);
+  });
 });

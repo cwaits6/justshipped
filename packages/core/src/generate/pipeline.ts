@@ -965,13 +965,9 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     warn: options.warn,
   });
   Object.assign(generated, visuals.sidecars, screenshots.sidecars);
-  // An image's words come from the items, so its sidecar follows them.
-  if (allByRules) {
-    await settle(generated, [
-      ...Object.keys(visuals.sidecars),
-      ...Object.keys(screenshots.sidecars),
-    ]);
-  }
+  // An image's words come from the items, so its sidecar follows them. A screenshot's sidecar
+  // stays with the capture just taken: an earlier one may name another item.
+  if (allByRules) await settle(generated, Object.keys(visuals.sidecars));
   overrides = scrubRenames(scrubCoverage(overrides, changes), changes);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
   // `append`: the items that are new since a person edited the changelog are added to their

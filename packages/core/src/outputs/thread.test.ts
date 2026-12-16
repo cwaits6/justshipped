@@ -62,6 +62,18 @@ describe("buildThread", () => {
     ]);
     expect(parseThread(renderThread(posts))).toEqual(posts);
   });
+
+  it("drops a separator hidden behind a zero-width character", () => {
+    const posts = buildThread({ ...base, single: "One\n\u200B---\nTwo", items: [] });
+    expect(posts[0]).toBe("One\nTwo");
+    expect(parseThread(renderThread(posts))).toEqual(posts);
+  });
+
+  it("drops an opening shaped like a credential before it is cut", () => {
+    const single = `${"word ".repeat(54)}https://pebble.example.com/?t=ghp_${"a".repeat(36)}`;
+    const posts = buildThread({ ...base, single, items: [] });
+    expect(posts).toEqual(["That's Pebble 1.2.0."]);
+  });
 });
 
 describe("thread files", () => {

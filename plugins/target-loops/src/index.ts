@@ -156,12 +156,16 @@ export function createLoopsTarget() {
           asked.push(post);
           continue;
         }
-        let answer: unknown;
+        let metrics: z.infer<typeof Metrics> | undefined;
         try {
-          answer = await call(api, "GET", `/campaigns/${post.postId}/metrics`, undefined, {
+          const answer = await call(api, "GET", `/campaigns/${post.postId}/metrics`, undefined, {
             missing: true,
             notSent: true,
           });
+          // An answer that is not the numbers stops the read like a failed request does.
+          if (answer !== MISSING && answer !== NOT_SENT) {
+            metrics = parse(Metrics, answer, "the campaign's numbers");
+          }
         } catch (error) {
           if (ctx.signal.aborted || read.length + asked.length === 0) throw error;
           throw new PartlyReadError(error instanceof Error ? error.message : String(error), read, {
@@ -169,8 +173,7 @@ export function createLoopsTarget() {
           });
         }
         asked.push(post);
-        if (answer === MISSING || answer === NOT_SENT) continue;
-        const metrics = parse(Metrics, answer, "the campaign's numbers");
+        if (metrics === undefined) continue;
         read.push({
           ...post,
           ...(metrics.opens === undefined ? {} : { impressions: metrics.opens }),

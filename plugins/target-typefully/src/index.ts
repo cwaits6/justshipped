@@ -155,15 +155,8 @@ export function createTypefullyTarget(options: { sleep?: Sleep } = {}) {
 
           const mediaIds: string[] = [];
           for (const image of post.images) mediaIds.push(await upload(ctx, send, sleep, image));
-          let texts = [post.text];
-          if (post.thread !== undefined) {
-            if (THREAD_PLATFORMS.has(platform)) texts = post.thread;
-            else {
-              notes.push(
-                `Typefully takes no thread for ${platform}: the single post for ${post.channel} was sent.`,
-              );
-            }
-          }
+          const single = post.thread !== undefined && !THREAD_PLATFORMS.has(platform);
+          const texts = post.thread !== undefined && !single ? post.thread : [post.text];
           const body = draftBody(
             platform,
             texts,
@@ -184,6 +177,12 @@ export function createTypefullyTarget(options: { sleep?: Sleep } = {}) {
           }
           const draft = DraftResponse.parse(await res.json());
           ids[post.channel] = draft.id;
+          // Said only once the draft took the single post.
+          if (single) {
+            notes.push(
+              `Typefully takes no thread for ${platform}: the single post for ${post.channel} was sent.`,
+            );
+          }
           if (draft.private_url) {
             links.push({ label: `Typefully draft for ${post.channel}`, url: draft.private_url });
           }

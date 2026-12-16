@@ -127,12 +127,14 @@ export const mixpostTarget = defineTargetPlugin({
         }
         const media: number[] = [];
         for (const image of post.images) media.push(await upload(send, image));
-        let texts = [post.text];
-        if (post.thread !== undefined) {
-          if (THREAD_CHANNELS.has(post.channel)) texts = post.thread;
-          else notes.push(`Mixpost takes no thread for ${post.channel}: the single post was sent.`);
-        }
+        const single = post.thread !== undefined && !THREAD_CHANNELS.has(post.channel);
+        const texts = post.thread !== undefined && !single ? post.thread : [post.text];
         const body = draftBody(Number(account), texts, media);
+        // Said only once a draft took the single post.
+        const sent = () => {
+          if (single)
+            notes.push(`Mixpost takes no thread for ${post.channel}: the single post was sent.`);
+        };
 
         const existing = settings.existing[post.channel];
         if (existing !== undefined) {
@@ -141,6 +143,7 @@ export const mixpostTarget = defineTargetPlugin({
           if (res.ok) {
             ids[post.channel] = existing;
             linkTo(post.channel);
+            sent();
             continue;
           }
           if (res.status === 422) {
@@ -162,6 +165,7 @@ export const mixpostTarget = defineTargetPlugin({
         if (!res.ok) throw failure("POST", "/posts", res);
         ids[post.channel] = PostResponse.parse(await res.json()).uuid;
         linkTo(post.channel);
+        sent();
       }
     } catch (error) {
       // The drafts already made are reported, so the next run updates them rather than

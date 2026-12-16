@@ -1194,6 +1194,18 @@ test("shows the image's alt text, keeps a person's own through a change of words
   expect(JSON.parse(text ?? "").alt).toBe("A card: rest days keep a streak alive.");
 });
 
+test("holds the alt text to 1000 characters as the counter counts them, an emoji as one", async () => {
+  const user = userEvent.setup();
+  renderRefine("social-x");
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const alt = panel.getByRole<HTMLTextAreaElement>("textbox", { name: "Alt text" });
+  await user.clear(alt);
+  alt.focus();
+  await user.paste(`${"a".repeat(998)}\u{1F44D}bc`);
+  expect(alt.value).toBe(`${"a".repeat(998)}\u{1F44D}b`);
+  expect(panel.getByText(/1000 of 1000 characters/)).toBeTruthy();
+});
+
 test("shows the thread version of a post, each post numbered and held to the limit", () => {
   const release = detail().release;
   const social = release.outputs.social.map((post) =>

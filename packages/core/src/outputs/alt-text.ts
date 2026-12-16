@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { looksLikeSecret } from "../bundle/secrets";
-import { graphemeLength, graphemes, oneLine } from "./text";
+import { graphemes, oneLine, withoutControls } from "./text";
 import { trimEndDotsAndSpace } from "./trim";
 
 /**
@@ -10,32 +10,39 @@ import { trimEndDotsAndSpace } from "./trim";
 export const ALT_TEXT_MAX = 1000;
 
 const ELLIPSIS = "…";
-// Every control and format character (C0, DEL, C1, bidi overrides, zero-width marks): a screen
-// reader would read them out or a service would refuse them.
-const CONTROL = /[\p{Cc}\p{Cf}]/gu;
+
+/** Characters as a service counts them: code points, so a grapheme limit holds too. */
+function characters(text: string): number {
+  return [...text].length;
+}
 
 /**
  * Alt text made safe to send: control characters removed, whitespace folded to one line, and
- * cut at a word to `max` graphemes with "…". Text that holds anything shaped like a credential
+ * cut at a word, never inside a grapheme, to `max` characters (code points) with "…". Text that holds anything shaped like a credential
  * is dropped whole and the answer is "". Collected text reaches alt text, so every alt passes
  * through here before it is stored or sent.
  */
 export function cleanAltText(text: string, max: number = ALT_TEXT_MAX): string {
   if (max <= 0) return "";
-  const flat = oneLine(text.replace(CONTROL, " "));
+  const flat = oneLine(withoutControls(text));
   if (flat === "" || looksLikeSecret(flat)) return "";
-  if (graphemeLength(flat) <= max) return flat;
+  if (characters(flat) <= max) return flat;
   const parts = graphemes(flat);
-  const room = Math.max(0, max - ELLIPSIS.length);
-  const kept = parts.slice(0, room).join("");
-  const atWord = /\s/u.test(parts[room] ?? "") ? kept.length : kept.search(/\s\S*$/u);
+  const room = Math.max(0, max - characters(ELLIPSIS));
+  let count = 0;
+  for (let used = 0; count < parts.length; count++) {
+    used += characters(parts[count] ?? "");
+    if (used > room) break;
+  }
+  const kept = parts.slice(0, count).join("");
+  const atWord = /\s/u.test(parts[count] ?? "") ? kept.length : kept.search(/\s\S*$/u);
   const head = (atWord > 0 ? kept.slice(0, atWord) : kept).trimEnd().replace(/[,;:\-–—]+$/u, "");
   return head === "" ? "" : `${head}${ELLIPSIS}`;
 }
 
 /** One phrase of an alt text: on one line, with its own end dots and spaces removed. */
 function phrase(text: string | undefined): string {
-  return trimEndDotsAndSpace(oneLine((text ?? "").replace(CONTROL, " ")));
+  return trimEndDotsAndSpace(oneLine(withoutControls(text ?? "")));
 }
 
 /**

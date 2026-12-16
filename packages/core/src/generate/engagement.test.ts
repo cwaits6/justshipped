@@ -249,6 +249,33 @@ describe("refreshEngagement", () => {
     expect(await engagementLessons(root, later)).toContain("- channel email: 1 post(s)");
   });
 
+  it("covers the networks of the posts it keeps, not only the ones a capped refresh read", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({ a: { publishedAt: "", links: [], ids: { x: "a1", linkedin: "a2" } } }),
+    );
+    const { plugin } = counting();
+    const run = (now: Date, maxPosts?: number) =>
+      refreshEngagement({
+        dir,
+        config: Config.parse({
+          app: { name: "Pebble" },
+          targets: [{ plugin: "pebble-drafts", id: "a" }],
+        }),
+        configFile: "config",
+        targets: [plugin],
+        ctx: silentCtx(),
+        now: () => now,
+        ...(maxPosts === undefined ? {} : { maxPosts }),
+      });
+    await run(NOW);
+    const { file, outcomes } = await run(new Date("2026-12-06T12:00:00.000Z"), 1);
+    expect(outcomes[0]?.covers).toHaveLength(1);
+    expect(file.targets.a?.posts).toHaveLength(2);
+    expect([...(file.targets.a?.covers ?? [])].sort()).toEqual(["linkedin", "x"]);
+  });
+
   it("reports a failing target and keeps what an earlier refresh read", async () => {
     const dir = await bundleAt("1.0.0");
     await writeFile(

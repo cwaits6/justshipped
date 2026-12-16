@@ -381,9 +381,6 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
           const assets = assetsFor(ctx, settings, bundle, post);
           // The text stays the single post; a thread rides beside it as one draft.
           const thread = threadMetadata(post);
-          if (post.thread !== undefined && thread === undefined) {
-            notes.push(`Buffer takes no thread for ${post.channel}: the single post was sent.`);
-          }
           const withThread = (input: Record<string, unknown>) =>
             thread === undefined ? input : { ...input, metadata: thread };
           const existing = settings.existing[post.channel];
@@ -444,6 +441,10 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
           }
           if ("notFound" in outcome) throw new Error(`Buffer returned no ${post.channel} draft`);
           ids[post.channel] = outcome.id;
+          // Said only once the draft took the single post.
+          if (post.thread !== undefined && thread === undefined) {
+            notes.push(`Buffer takes no thread for ${post.channel}: the single post was sent.`);
+          }
           links.push({ label: `Buffer draft (${post.channel})`, url: reviewUrl });
         }
       } catch (error) {

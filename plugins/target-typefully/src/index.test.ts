@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Ctx, partlyPublished } from "@justshipped/sdk";
+import { type Ctx, PartlyPublishedError, partlyPublished } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTypefullyTarget } from "./index";
 
@@ -484,6 +484,18 @@ describe("typefully alt text, threads and share links", () => {
       "Typefully takes no thread for linkedin: the single post for linkedin was sent.",
     ]);
     expectDraftsOnly(api.requests);
+  });
+
+  it("says a single post was sent only once its draft was made", async () => {
+    let drafts = 0;
+    const api = server((route) =>
+      route === `POST ${SET}/drafts` && drafts++ === 1 ? 500 : undefined,
+    );
+    const error = await target
+      .publish(context(api.fetch).ctx, { dir }, settings())
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PartlyPublishedError);
+    expect((error as PartlyPublishedError).made.notes).toBeUndefined();
   });
 
   it("cuts a long alt text to Typefully's limit, and sends none when the sidecar has none", async () => {

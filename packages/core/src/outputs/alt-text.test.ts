@@ -17,6 +17,17 @@ describe("cleanAltText", () => {
     );
   });
 
+  it("keeps the joiners inside an emoji and drops them between ASCII letters", () => {
+    expect(cardAltText({ title: "\u{1F469}\u200D\u{1F4BB}" })).toBe("\u{1F469}\u200D\u{1F4BB}.");
+    expect(cleanAltText("ghp\u200D_key")).toBe("ghp _key");
+  });
+
+  it("counts code points, so text with combining marks still fits", () => {
+    const cut = cleanAltText("e\u0301".repeat(30), 20);
+    expect([...cut].length).toBeLessThanOrEqual(20);
+    expect(cut.endsWith("…")).toBe(true);
+  });
+
   it("drops text shaped like a credential whole", () => {
     expect(cleanAltText(`Pebble key ghp_${"a".repeat(36)}`)).toBe("");
   });

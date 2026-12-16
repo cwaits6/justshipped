@@ -250,6 +250,8 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         }
       }
       const notes: string[] = [];
+      // Said only once the request that sends the single posts succeeds.
+      const pending: string[] = [];
       const linked = (made: Record<string, string>) =>
         settings.app_url === undefined
           ? []
@@ -296,7 +298,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           if (post.thread !== undefined) {
             if (THREAD_NETWORKS.has(network)) texts = post.thread;
             else
-              notes.push(`Postiz takes no thread for ${post.channel}: the single post was sent.`);
+              pending.push(`Postiz takes no thread for ${post.channel}: the single post was sent.`);
           }
           // A thread is one draft: a value per post, the images on the first.
           const value = texts.map((content, index) => ({
@@ -338,6 +340,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           if (id === undefined) throw new Error(`Postiz returned no ${post.channel} draft`);
           ids[post.channel] = id;
         }
+        notes.push(...pending);
         // Postiz documents no address for a single post: only the app, when it is set.
         return { links: linked(ids), ids, ...said() };
       } catch (error) {

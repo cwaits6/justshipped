@@ -410,7 +410,9 @@ export async function refreshEngagement(
       const at = askedNow.has(key(post)) ? now : lastAsked.get(key(post));
       return at === undefined || at === "" ? [] : [{ ...post, at }];
     });
-    read[id] = { readAt: now, posts: [...fresh, ...kept], asked, covers: outcome.covers };
+    // The networks every saved post is on, the kept ones too, not only the ones read now.
+    const covers = coveredBy(plugin.metricsCovers, [...posts, ...kept]);
+    read[id] = { readAt: now, posts: [...fresh, ...kept], asked, covers };
   }
   if (capped > 0) {
     ctx.logger.warn(

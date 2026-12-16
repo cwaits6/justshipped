@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { looksLikeSecret } from "../bundle/secrets";
 import { trimToLimit } from "../write/trim";
-import { graphemeLength, oneLine, truncateGraphemes } from "./text";
+import { graphemeLength, oneLine, truncateGraphemes, withoutControls } from "./text";
 import { trimEndDotsAndSpace } from "./trim";
 
 /**
@@ -20,8 +20,6 @@ export function isThreadPath(rel: string): boolean {
   return /^social\/[a-z0-9][a-z0-9_-]*\.thread\.md$/.test(rel);
 }
 
-const CONTROL = /[\p{Cc}\p{Cf}]/gu;
-
 export interface ThreadInput {
   /** The channel's single post as written: the opening post. */
   single: string;
@@ -37,7 +35,7 @@ export interface ThreadInput {
 
 /** Collected text as one line of a post: control characters and line breaks removed. */
 function line(text: string): string {
-  return oneLine(text.replace(CONTROL, " "));
+  return oneLine(withoutControls(text));
 }
 
 /** A post cut to the limit at a sentence or a word, else bare. */
@@ -50,17 +48,17 @@ function fit(text: string, limit: number | undefined): string {
  * A thread: the opening post (the single post as written), one post per headline item
  * (`<title>: <summary>`), and a closing post with the link. Item text is collected or
  * model-written, so each item post is one line with no control characters, a post shaped like a
- * credential is dropped, and every post fits the channel's limit.
+ * credential is dropped before it is cut, and every post fits the channel's limit.
  */
 export function buildThread(input: ThreadInput): string[] {
-  const opening = input.single
+  // Control characters go first, so a line they hid cannot become a separator after.
+  const opening = withoutControls(input.single.replace(/\r\n?/g, "\n"), true)
     .split("\n")
     .filter((text) => text.trim() !== THREAD_SEPARATOR)
     .join("\n")
-    .replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\n" ? char : " "))
     .trim();
   const posts: string[] = [];
-  if (opening !== "") posts.push(fit(opening, input.limit));
+  if (opening !== "" && !looksLikeSecret(opening)) posts.push(fit(opening, input.limit));
   for (const item of input.items) {
     const title = trimEndDotsAndSpace(line(item.title));
     const summary = line(item.summary);

@@ -140,9 +140,16 @@ export function sameFields(a: Record<string, string>, b: Record<string, string>)
 /** The longest alt text kept; each scheduler cuts it again to its own service's limit. */
 export const ALT_TEXT_MAX = 1000;
 
+/** Control and format characters as spaces, as the core does: a joiner inside an emoji stays. */
+function withoutControls(text: string): string {
+  const nonAscii = (at: number) => at >= 0 && at < text.length && text.charCodeAt(at) > 0x7f;
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char: string, at: number) =>
+    (char === "\u200C" || char === "\u200D") && nonAscii(at - 1) && nonAscii(at + 1) ? char : " ",
+  );
+}
+
 function phrase(text: string | undefined): string {
-  return (text ?? "")
-    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+  return withoutControls(text ?? "")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[.\s]+$/u, "");

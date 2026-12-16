@@ -413,10 +413,13 @@ export function ImagePanel({
                 id={fieldId("alt")}
                 readOnly={busy}
                 rows={3}
-                maxLength={ALT_TEXT_MAX}
                 value={nextAlt}
                 aria-describedby={fieldId("alt-note")}
-                onChange={(event) => setAlt(event.target.value)}
+                // Cut by characters (code points), as the counter counts; a native maxLength
+                // counts UTF-16 units and stops an emoji short of the limit.
+                onChange={(event) =>
+                  setAlt([...event.target.value].slice(0, ALT_TEXT_MAX).join(""))
+                }
               />
               <p id={fieldId("alt-note")} className="muted small">
                 What a screen reader says for the image, sent with it where the service takes it.{" "}
