@@ -52,6 +52,15 @@ A pre-release bundle skips social and store outputs, the Slack and Discord copy 
 - Items are ranked by importance. With [`outputs.learn_from_engagement`](config.md#outputs) on, what earlier releases showed may move an item one step, never more (see [What worked](#what-worked)); [feature usage](config.md#feature-usage) may then raise it one more.
 - A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, Slack and Discord copy, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
 
+To move a change to another group without the studio:
+
+```sh
+justshipped change list                       # every change by group, numbered
+justshipped change move 4 highlights          # by number or id: highlights, more, small or unlisted
+```
+
+A move records the same override in `release.json` the studio's **Move** records, through the same code, so a move made in either place is the same move. The pieces follow on the next run, and the command prints it. A security change, an embargoed change and one a label or rule left out cannot be moved (as in the studio); an unknown change or group is refused with the valid ones listed. Both commands take `--bundle`, `--config` and `--json`.
+
 ## The model record
 
 `release.json` records the run's model in `model` (`null` with `--no-ai`): the `provider`, the `classify` and `write` model ids as configured (`default` when the provider picks its own, as the subscription CLIs do), and the `tokens` used.
@@ -220,7 +229,15 @@ Variations need an app template that lays itself out for any size (`responsive: 
 
 The choices are your own template (the first `image_templates` entry), any other responsive template you list, and the built-in `feature-card` (layouts `panel`, `poster`, `minimal`) and `release-summary` (`list`, `spotlight`, `cards`). A template offers layouts with `variants` in its `meta` and reads the chosen one from the `variant` field, and `emphasis` (`bold` or `quiet`) from the field of that name.
 
-The first design is the one drawn. The others are kept in the image's sidecar under `variations`, with `variation` naming the one in use, so the studio can show them without asking the model again. `render`, `ship` and the zip draw only the design in use. Picking another design, in the studio or by editing the sidecar, is an edit like any other and is kept when the bundle is made again.
+The first design is the one drawn. The others are kept in the image's sidecar under `variations`, with `variation` naming the one in use, so the studio can show them without asking the model again. `render`, `ship` and the zip draw only the design in use. Picking another design, in the studio, with `justshipped image`, or by editing the sidecar, is an edit like any other and is kept when the bundle is made again.
+
+```sh
+justshipped image list                                   # each image, its designs and its words
+justshipped image design 1 3                             # draw image 1 in its third design
+justshipped image words social/feature.png --set title="Streaks that stick"
+```
+
+`image design` and `image words` save the sidecar exactly as the studio's **Update image** does, through the same code, and draw the image again (without a renderer, the next `justshipped render` draws it). The sidecar's other keys, its picture behind the words included, are kept. Like any edit, it sets the piece holding the image back to not reviewed. `--set` takes the image's word fields only (`image list` shows them); `variant`, `emphasis` and `screenshot` are choices a design makes, so they are refused as words. An unknown image, field or design number is refused with the valid ones listed. The commands take `--bundle`, `--config` and `--json`.
 
 ### A picture behind the words
 
