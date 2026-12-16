@@ -282,6 +282,50 @@ describe("the live smoke test", () => {
       expect(table).not.toContain(BODY);
     });
 
+    it("fails a target that returns without making a link or an id", async () => {
+      const { fetch } = service(() => Response.json({}));
+      const empty = defineTargetPlugin({
+        ...plugin("/drafts"),
+        async publish() {
+          return { links: [], ids: {} };
+        },
+      });
+      const { results } = await smoke({
+        only: "pebble-drafts",
+        env: { PEBBLE_DRAFTS_KEY: SECRET },
+        fetch,
+        specs: [spec],
+        plugins: [empty],
+      });
+      expect(results[0]).toMatchObject({ status: "failed", detail: "the target made nothing" });
+      expect(results[0]?.cleanup).toBeUndefined();
+    });
+
+    it("says to look for the draft when a write went through but the target reported nothing", async () => {
+      const { fetch } = service(({ url }) =>
+        url.endsWith("/jobs/1") ? new Response(BODY, { status: 500 }) : Response.json({}),
+      );
+      const lost = defineTargetPlugin({
+        ...plugin("/drafts"),
+        async publish(ctx) {
+          await ctx.fetch("https://pebble.example.com/drafts", { method: "POST" });
+          const job = await ctx.fetch("https://pebble.example.com/jobs/1");
+          throw new Error(`job ${job.status}`);
+        },
+      });
+      const { results } = await smoke({
+        only: "pebble-drafts",
+        env: { PEBBLE_DRAFTS_KEY: SECRET },
+        fetch,
+        specs: [spec],
+        plugins: [lost],
+      });
+      expect(results[0]).toMatchObject({
+        status: "failed",
+        cleanup: `look in pebble-drafts for a draft labelled "[Smoke test] Pebble 0.0.0-smoke" and delete it by hand`,
+      });
+    });
+
     it("refuses a send or schedule endpoint before it is called", async () => {
       for (const path of ["/broadcasts/b1/send", "/campaigns/c1/actions/schedule", "/test"]) {
         const { sent, fetch } = service(() => Response.json({}));

@@ -62,10 +62,12 @@ export interface SmokeResult {
 }
 
 export const FIXTURE_VERSION = "0.0.0-smoke";
-export const FIXTURE_TITLE = `[Smoke test] Pebble ${FIXTURE_VERSION}: please delete`;
+/** The words every draft the fixture makes starts with, so a person can find one by hand. */
+const SMOKE_LABEL = `[Smoke test] Pebble ${FIXTURE_VERSION}`;
+export const FIXTURE_TITLE = `${SMOKE_LABEL}: please delete`;
 const NOTE =
   "This is an automated live smoke test of Just Shipped for Pebble, an invented app. It is a draft made by a test, not a release: delete it.";
-const SHORT = `[Smoke test] Pebble ${FIXTURE_VERSION}: an automated test of Just Shipped. Please delete this draft.`;
+const SHORT = `${SMOKE_LABEL}: an automated test of Just Shipped. Please delete this draft.`;
 /** The social channel names the fixture writes a post for when the target names none. */
 const DEFAULT_CHANNELS = ["bluesky"];
 
@@ -165,6 +167,8 @@ interface Seen {
   /** The last answer that was not a success: method and status, never the body. */
   error?: { method: string; status: number };
   refused?: string;
+  /** A request other than a read that the service accepted, so something may now exist there. */
+  wrote?: boolean;
 }
 
 function guard(fetchImpl: typeof globalThis.fetch, seen: Seen): typeof globalThis.fetch {
@@ -179,6 +183,7 @@ function guard(fetchImpl: typeof globalThis.fetch, seen: Seen): typeof globalThi
     }
     const response = await fetchImpl(input, init);
     if (!response.ok) seen.error = { method, status: response.status };
+    else if (method !== "GET" && method !== "HEAD") seen.wrote = true;
     return response;
   }) as typeof globalThis.fetch;
 }
@@ -320,6 +325,9 @@ async function runOne(
       if (outcome?.notSent !== undefined || outcome?.skipped !== undefined) {
         return { id: spec.id, status: "failed", detail: "the target sent nothing", made };
       }
+      if (made.links.length === 0 && Object.keys(made.ids).length === 0) {
+        return { id: spec.id, status: "failed", detail: "the target made nothing", made };
+      }
     } catch (error) {
       const failed: SmokeResult = {
         id: spec.id,
@@ -331,6 +339,13 @@ async function runOne(
       if (partly?.links?.length || Object.keys(partly?.ids ?? {}).length > 0) {
         const left = { links: partly?.links ?? [], ids: partly?.ids ?? {} };
         return { ...failed, made: left, cleanup: `delete by hand: ${spec.manual(left)}` };
+      }
+      // The service took a write but the target said nothing of it: a draft may still appear.
+      if (seen.wrote) {
+        return {
+          ...failed,
+          cleanup: `look in ${spec.id} for a draft labelled "${SMOKE_LABEL}" and delete it by hand`,
+        };
       }
       return failed;
     }
