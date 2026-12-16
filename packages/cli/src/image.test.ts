@@ -135,23 +135,31 @@ describe("justshipped image list", () => {
     const frSidecar = `fr/${SIDECAR}`;
     await cp(at(IMAGE), at(frImage), { recursive: true });
     await cp(at(SIDECAR), at(frSidecar));
+    const [first] = release.outputs.images;
+    const hash = release.fileHashes[SIDECAR];
+    if (first === undefined || hash === undefined) throw new Error("the bundle has no image");
     release.translations = {
       fr: {
         items: [],
-        outputs: { ...release.outputs, images: [{ ...release.outputs.images[0]!, path: frImage }] },
+        outputs: { ...release.outputs, images: [{ ...first, path: frImage }] },
       },
     };
-    release.fileHashes[frSidecar] = release.fileHashes[SIDECAR]!;
+    release.fileHashes[frSidecar] = hash;
     await writeFile(at("release.json"), JSON.stringify(release, null, 2));
 
     const json = JSON.parse((await cli(["image", "list", "--json"])).stdout);
-    expect(json.images.map((row: { number: number; path: string }) => [row.number, row.path])).toEqual([
+    expect(
+      json.images.map((row: { number: number; path: string }) => [row.number, row.path]),
+    ).toEqual([
       [1, IMAGE],
       [2, frImage],
     ]);
-    const words = await cli(["image", "words", frImage, "--set", "title=Un résumé chaque semaine"], {
-      renderer: null,
-    });
+    const words = await cli(
+      ["image", "words", frImage, "--set", "title=Un résumé chaque semaine"],
+      {
+        renderer: null,
+      },
+    );
     expect(words).toMatchObject({ code: ExitCode.Ok, stderr: "" });
     expect(readImageSidecar(await readFile(at(frSidecar), "utf8"))?.fields.title).toBe(
       "Un résumé chaque semaine",
@@ -162,7 +170,10 @@ describe("justshipped image list", () => {
     const token = `ghp_${"a1B2".repeat(6)}`;
     const text = await readFile(at(SIDECAR), "utf8");
     await writeFile(at(SIDECAR), text.replace("Add a weekly habit summary", token));
-    for (const args of [["image", "list"], ["image", "list", "--json"]]) {
+    for (const args of [
+      ["image", "list"],
+      ["image", "list", "--json"],
+    ]) {
       const result = await cli(args);
       expect(result.code).toBe(ExitCode.Ok);
       expect(result.stdout).not.toContain(token);

@@ -237,7 +237,7 @@ justshipped image design 1 3                             # draw image 1 in its t
 justshipped image words images/feature-card-bluesky.png --set title="Streaks that stick"
 ```
 
-`image design` and `image words` save the sidecar exactly as the studio's **Update image** does, through the same code, and draw the image again (without a renderer, the next `justshipped render` draws it). The sidecar's other keys, its picture behind the words included, are kept. Like any edit, it sets the piece holding the image back to not reviewed. `--set` takes the image's word fields only (`image list` shows them); `variant`, `emphasis` and `screenshot` are choices a design makes, so they are refused as words. An unknown image, field or design number is refused with the valid ones listed. The commands take `--bundle`, `--config` and `--json`.
+`image design` and `image words` save the sidecar exactly as the studio's **Update image** does, through the same code, and draw the image again (without a renderer, the next `justshipped render` draws it). The sidecar's other keys, its picture behind the words included, are kept. Like any edit, it sets the piece holding the image back to not reviewed. `--set` takes the image's word fields only (`image list` shows them); `variant`, `emphasis` and `screenshot` are choices a design makes, so they are refused as words. `image list` numbers the first language's images first, then each other language's (such as `fr/images/...`), and leaves out a sidecar holding text shaped like a credential, as the studio does. An unknown image, field or design number is refused with the valid ones listed. The commands take `--bundle`, `--config` and `--json`.
 
 ### A picture behind the words
 
