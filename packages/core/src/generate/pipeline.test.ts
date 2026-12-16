@@ -638,9 +638,17 @@ describe("generate with screenshots", () => {
     expect(warnings).toEqual([]);
     expect(result.bundle.items[0]?.screenshot).toEqual({ route: "/habits/weekly" });
     expect(result.bundle.outputs.images).toEqual([
-      { path: "images/screenshot-1.png", kind: "screenshot", itemId: result.bundle.items[0]?.id },
+      {
+        path: "images/screenshot-1.png",
+        kind: "screenshot",
+        itemId: result.bundle.items[0]?.id,
+        sidecar: "images/screenshot-1.json",
+      },
     ]);
     expect(readFileSync(join(result.dir, "images/screenshot-1.png"), "utf8")).toBe("shot");
+    const sidecar = JSON.parse(readFileSync(join(result.dir, "images/screenshot-1.json"), "utf8"));
+    expect(sidecar).toMatchObject({ kind: "screenshot", route: "/habits/weekly" });
+    expect(sidecar.alt).toMatch(/^Screenshot of .+ in Pebble, the \/habits\/weekly page\.$/);
   });
 
   it.each([

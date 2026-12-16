@@ -72,7 +72,16 @@ const CLIP_FRAMES_DIR = "video/frames";
 export type PieceOutputs = Partial<
   Pick<
     ReleaseOutputs,
-    "post" | "email" | "social" | "store" | "feed" | "chat" | "launch" | "versions" | "video"
+    | "post"
+    | "email"
+    | "social"
+    | "store"
+    | "feed"
+    | "chat"
+    | "launch"
+    | "versions"
+    | "video"
+    | "images"
   >
 > & { changelog?: { path: string } | undefined };
 
@@ -134,8 +143,21 @@ export function reviewPieces(
   for (const set of [outputs, ...Object.values(translations).map((t) => t.outputs)]) {
     for (const post of set.social ?? []) {
       add(`social-${post.channel}`, `${channelName(post.channel)} post`, post.path, post.images);
+      // The thread version is the same piece: an edit to it sets the approval back too.
+      if (post.thread !== undefined) {
+        add(`social-${post.channel}`, `${channelName(post.channel)} post`, post.thread);
+      }
     }
     if (set.post) add("post", LABELS.post as string, set.post.path, set.post.images);
+    // A screenshot's sidecar holds its alt text: an edit to it sets the blog post's approval
+    // back, the piece the screenshots go out with.
+    if (set.post) {
+      for (const image of set.images ?? []) {
+        if (image.kind === "screenshot" && image.sidecar !== undefined) {
+          add("post", LABELS.post as string, image.sidecar);
+        }
+      }
+    }
     if (set.email) add("email", LABELS.email as string, set.email.path, set.email.images);
     for (const platform of ["slack", "discord"] as const) {
       const file = set.chat?.[platform];

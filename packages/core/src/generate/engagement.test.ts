@@ -213,6 +213,42 @@ describe("refreshEngagement", () => {
     expect(JSON.parse(await readFile(join(dir, ENGAGEMENT_JSON), "utf8"))).toEqual(file);
   });
 
+  it("records which networks each target's numbers cover", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({
+        social: { publishedAt: "", links: [], ids: { x: "a1", linkedin: "a2" } },
+        mail: { publishedAt: "", links: [], ids: { campaign: "c1" } },
+      }),
+    );
+    const { plugin } = counting();
+    const email = { ...counting().plugin, id: "pebble-mail", metricsCovers: ["email"] };
+    const { file, outcomes } = await refreshEngagement({
+      dir,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        targets: [
+          { plugin: "pebble-drafts", id: "social" },
+          { plugin: "pebble-mail", id: "mail" },
+        ],
+      }),
+      configFile: "justshipped.config.yaml",
+      targets: [plugin, email],
+      ctx: silentCtx(),
+      now: () => NOW,
+    });
+    expect(outcomes.map((outcome) => [outcome.id, outcome.covers])).toEqual([
+      ["social", ["x", "linkedin"]],
+      ["mail", ["email"]],
+    ]);
+    expect(file.targets.mail?.covers).toEqual(["email"]);
+    expect(parseEngagement(await readFile(join(dir, ENGAGEMENT_JSON), "utf8"))).toEqual(file);
+    // An email campaign is learned from as the channel it covers.
+    const later = await bundleAt("1.1.0", "2026-12-02T12:00:00.000Z");
+    expect(await engagementLessons(root, later)).toContain("- channel email: 1 post(s)");
+  });
+
   it("reports a failing target and keeps what an earlier refresh read", async () => {
     const dir = await bundleAt("1.0.0");
     await writeFile(

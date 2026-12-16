@@ -17,6 +17,7 @@ import { ModelError } from "../ai/errors";
 import { UNTRUSTED_NOTICE } from "../ai/prompt";
 import { renderEmailSnippet } from "../outputs/email";
 import { renderStoreText } from "../outputs/store";
+import { parseThread, postsOverLimit } from "../outputs/thread";
 import { type FakeModel, type FakeReply, fakeModel } from "../testing/fake-model";
 import { type WriteInput, writeRelease } from "./write";
 
@@ -682,6 +683,55 @@ describe("writeRelease", () => {
     } finally {
       await rm(outer, { recursive: true, force: true });
     }
+  });
+});
+
+describe("social threads", () => {
+  const THREADS = (threads: Record<string, "single" | "thread">): ConfigInput => ({
+    app: { site: "https://pebble.example.com" },
+    outputs: { social: { channels: ["x", "linkedin"], threads } },
+  });
+
+  it("writes no thread by default: every channel is a single post", async () => {
+    const result = await writeRelease(input(model(), THREADS({}), { session: undefined }));
+    expect(Object.keys(result.texts)).toEqual(["social/x.md", "social/linkedin.md"]);
+  });
+
+  it("writes a thread beside the single post for a channel set to thread", async () => {
+    const result = await writeRelease(
+      input(model(), THREADS({ x: "single", linkedin: "thread" }), { session: undefined }),
+    );
+    expect(Object.keys(result.texts)).toEqual([
+      "social/x.md",
+      "social/linkedin.md",
+      "social/linkedin.thread.md",
+    ]);
+    expect(parseThread(result.texts["social/linkedin.thread.md"] as string)).toEqual([
+      result.texts["social/linkedin.md"],
+      "add streak reminders.",
+      "count streaks correctly at midnight.",
+      "Everything in Pebble 2.4.0: https://pebble.example.com",
+    ]);
+  });
+
+  it("checks each post of the thread against the channel's limit", async () => {
+    const long = items.map((item) => ({ ...item, summary: "A long sentence. ".repeat(40) }));
+    const result = await writeRelease(
+      input(model(), THREADS({ x: "thread" }), { session: undefined, items: long }),
+    );
+    const posts = parseThread(result.texts["social/x.thread.md"] as string);
+    expect(posts).toHaveLength(4);
+    expect(postsOverLimit(posts, 280)).toEqual([]);
+  });
+
+  it("writes a single post, and says so, with one headline item", async () => {
+    const result = await writeRelease(
+      input(model(), THREADS({ x: "thread" }), { session: undefined, items: items.slice(0, 1) }),
+    );
+    expect(result.texts["social/x.thread.md"]).toBeUndefined();
+    expect(result.warnings).toEqual([
+      "social/x.md was written as a single post: a thread needs more than one headline item.",
+    ]);
   });
 });
 

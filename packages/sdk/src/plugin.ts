@@ -282,6 +282,12 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
    */
   metricsLimit?: number;
   /**
+   * The networks `metrics` reads numbers for, when the service covers fewer than every channel
+   * the target makes (an email service: `email`). Without it, every channel asked about is
+   * covered. The host says in its output which networks were covered.
+   */
+  metricsCovers?: readonly string[];
+  /**
    * Optional, for a scheduler target: the channels or accounts its key can see, for set-up.
    * `settings` is the config entry as written, possibly incomplete (the ids are what is being
    * looked up), so the plugin reads what it needs from it and checks it itself. Read-only: GET
@@ -435,6 +441,11 @@ export interface TargetResult {
    * and takes them from a first-party Release target only.
    */
   images?: UploadedImages | undefined;
+  /**
+   * Plain sentences a person should read about what was made, such as a thread sent as the
+   * single post because the service takes no thread. The host keeps each to one printable line.
+   */
+  notes?: string[] | undefined;
 }
 
 /**
@@ -461,11 +472,15 @@ export function partlyPublished(error: unknown): TargetResult | undefined {
   if (!(error instanceof Error) || error.name !== "PartlyPublishedError") return undefined;
   const made = (error as { made?: unknown }).made;
   if (typeof made !== "object" || made === null) return undefined;
-  const { links, ids } = made as { links?: unknown; ids?: unknown };
+  const { links, ids, notes } = made as { links?: unknown; ids?: unknown; notes?: unknown };
   if (!Array.isArray(links) || typeof ids !== "object" || ids === null || Array.isArray(ids)) {
     return undefined;
   }
+  const said = Array.isArray(notes)
+    ? notes.filter((note): note is string => typeof note === "string")
+    : [];
   return {
+    ...(said.length > 0 ? { notes: said } : {}),
     links: links.filter(
       (link): link is TargetResult["links"][number] =>
         typeof link === "object" &&

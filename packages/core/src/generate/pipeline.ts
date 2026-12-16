@@ -73,6 +73,7 @@ import { observedLogger, type RunObserver, startStage } from "../observe/observe
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { LAUNCH_CHANNELS, LAUNCH_PARTS, launchRecord } from "../outputs/launch";
+import { threadPath } from "../outputs/thread";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import {
   commitTime,
@@ -153,7 +154,8 @@ const APP_STORE = "store/app-store.txt";
 const PLAY = "store/play.txt";
 const FEED_JSON = "whats-new.json";
 const FEED_ATOM = "feed.xml";
-const SOCIAL = /^social\/(.+)\.md$/;
+// A thread file (`social/<channel>.thread.md`) belongs to its channel's post, not a channel.
+const SOCIAL = /^social\/(?!.*\.thread\.md$)(.+)\.md$/;
 /** Recorded in `release.json` when the plugin picks the model itself. */
 const PLUGIN_DEFAULT_MODEL = "default";
 
@@ -915,6 +917,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
   const screenshots = await captureScreenshots({
     config,
     configFile,
+    app,
     items: items.filter((item) => shownIds.has(item.id)),
     renderers: options.screenshots ?? [],
     frameRenderer: options.renderer,
@@ -961,9 +964,14 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     dryRun: options.dryRun,
     warn: options.warn,
   });
-  Object.assign(generated, visuals.sidecars);
+  Object.assign(generated, visuals.sidecars, screenshots.sidecars);
   // An image's words come from the items, so its sidecar follows them.
-  if (allByRules) await settle(generated, Object.keys(visuals.sidecars));
+  if (allByRules) {
+    await settle(generated, [
+      ...Object.keys(visuals.sidecars),
+      ...Object.keys(screenshots.sidecars),
+    ]);
+  }
   overrides = scrubRenames(scrubCoverage(overrides, changes), changes);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
   // `append`: the items that are new since a person edited the changelog are added to their
@@ -1865,9 +1873,16 @@ function outputsOf(
       const channel = path.startsWith(prefix)
         ? SOCIAL.exec(path.slice(prefix.length))?.[1]
         : undefined;
-      return channel === undefined
-        ? []
-        : [{ channel, path, images: visuals.byChannel.get(channel) ?? [] }];
+      if (channel === undefined) return [];
+      const thread = `${prefix}${threadPath(channel)}`;
+      return [
+        {
+          channel,
+          path,
+          images: visuals.byChannel.get(channel) ?? [],
+          ...(files.includes(thread) ? { thread } : {}),
+        },
+      ];
     }),
     images: [...visuals.images, ...screenshots],
   };

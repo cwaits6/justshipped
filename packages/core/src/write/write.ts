@@ -25,6 +25,7 @@ import { CHAT_LIMITS, limitFor, STORE_LIMITS } from "../outputs/limits";
 import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
 import { graphemeLength, oneLine } from "../outputs/text";
+import { buildThread, renderThread, threadPath } from "../outputs/thread";
 import {
   type CheckRules,
   checkText,
@@ -717,6 +718,23 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       warnings.push("post.md was left out: the post has no rules-only version.");
   }
 
+  // A thread beside the single post, for a channel set to `thread` when more than one headline
+  // item can have a post of its own. The single post stays, for a target that takes no thread.
+  const headline = [...shownItems]
+    .sort((a, b) => b.importance - a.importance)
+    .slice(0, config.outputs.social.thread_max_items);
+  const addThread = (channel: string, single: string, limit: number | undefined) => {
+    if (config.outputs.social.threads[channel] !== "thread") return;
+    if (headline.length < 2) {
+      warnings.push(
+        `social/${channel}.md was written as a single post: a thread needs more than one headline item.`,
+      );
+      return;
+    }
+    const posts = buildThread({ single, items: headline, link: site, app, version, limit });
+    texts[threadPath(channel)] = renderThread(posts);
+  };
+
   // Social posts.
   const prerelease = input.prerelease ?? false;
   if (!prerelease || config.release.prerelease.social) {
@@ -746,6 +764,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       // A kept text is the file as written, credits and all.
       if (piece?.kept === true) {
         texts[path] = piece.text;
+        addThread(channel, piece.text, limit);
         continue;
       }
       let text =
@@ -759,6 +778,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
         if (limit === undefined || graphemeLength(withCredits) <= limit) text = withCredits;
       }
       texts[path] = text;
+      addThread(channel, text, limit);
     }
   }
 

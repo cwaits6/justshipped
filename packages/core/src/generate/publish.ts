@@ -126,6 +126,11 @@ export interface TargetOutcome {
   /** Set when an earlier target failed, which stops the run: this one was not started. */
   notRun?: true;
   /**
+   * What the target said about what it made, each one printable line, such as a thread sent
+   * as the single post because the service takes no thread.
+   */
+  notes?: string[];
+  /**
    * Set when the target's config is not valid: why, one sentence per problem. Nothing was
    * planned for it or sent to it, and `published.json` is not touched.
    */
@@ -657,7 +662,15 @@ async function runEach(
             ? { from: "release", urls }
             : { from: "release", urls: {}, missing: unavailableSentence(uploaded.unavailable) };
       }
-      outcomes.push({ id, plugin: plugin.id, links, ids, ...noted });
+      const said = notesOf(result.notes);
+      outcomes.push({
+        id,
+        plugin: plugin.id,
+        links,
+        ids,
+        ...(said.length > 0 ? { notes: said } : {}),
+        ...noted,
+      });
       for (const piece of own) if (!unapproved.has(piece.id)) progress.sent.add(piece.id);
     } catch (error) {
       const made = options.plan
@@ -669,11 +682,13 @@ async function runEach(
       if (made !== undefined) await record(options, id, made, true).catch(() => {});
       const cause = error instanceof PartlyMade ? error.cause : error;
       const reason = cause instanceof Error ? cause.message : String(cause);
+      const said = notesOf(made?.notes);
       outcomes.push({
         id,
         plugin: plugin.id,
         failed: reason,
         ...(made === undefined ? {} : withoutSecrets(made)),
+        ...(said.length > 0 ? { notes: said } : {}),
         ...noted,
       });
       if (options.plan) {
@@ -749,7 +764,11 @@ function withRequesterIds(main: TargetResult, made: TargetResult): TargetResult 
   for (const [key, value] of Object.entries(made.ids)) {
     if (/^[a-z0-9]{6,32}$/.test(key)) ids[`requester:${key}`] = value;
   }
-  return { links: [...main.links, ...made.links], ids };
+  return {
+    links: [...main.links, ...made.links],
+    ids,
+    ...(main.notes === undefined ? {} : { notes: main.notes }),
+  };
 }
 
 /**
@@ -809,7 +828,7 @@ async function record(
   if (dropped > 0) {
     // The count only: the values are what must not be shown.
     options.ctx.logger.warn(
-      `Target "${id}" returned ${dropped} link(s) or id(s) shaped like a credential. They are not recorded in ${PUBLISHED_JSON}, so a re-run cannot update what they name and may make it again.`,
+      `Target "${id}" returned ${dropped} link(s) or id(s) shaped like a credential, or link(s) that are not plain https addresses. They are not recorded in ${PUBLISHED_JSON}, so a re-run cannot update what they name and may make it again.`,
     );
   }
   const targets = await readPublished(options.dir);
@@ -836,6 +855,20 @@ async function record(
   return { links, ids };
 }
 
+/** A target's notes as one printable line each, without any shaped like a credential. */
+function notesOf(notes: readonly unknown[] | undefined): string[] {
+  return (notes ?? [])
+    .filter((note): note is string => typeof note === "string")
+    .map((note) =>
+      note
+        .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 300),
+    )
+    .filter((note) => note !== "" && !looksLikeSecret(note));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -849,11 +882,23 @@ export function withoutSecrets(result: {
   ids: Readonly<Record<string, string>>;
 }): Pick<PublishedEntry, "links" | "ids"> {
   return {
-    links: result.links.filter((link) => !looksLikeSecret(`${link.label}\n${link.url}`)),
+    links: result.links.filter(
+      (link) => isPlainHttps(link.url) && !looksLikeSecret(`${link.label}\n${link.url}`),
+    ),
     ids: Object.fromEntries(
       Object.entries(result.ids).filter(([key, value]) => !looksLikeSecret(`${key}\n${value}`)),
     ),
   };
+}
+
+/**
+ * Whether a link is a plain https address: no credentials, no control characters or spaces.
+ * Only such a link is recorded in `published.json` or shown: a service's answer is untrusted.
+ */
+export function isPlainHttps(url: string): boolean {
+  if (/[\p{Cc}\p{Cf}\s]/u.test(url) || !URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "";
 }
 
 /**

@@ -49,7 +49,7 @@ import { writeRoundup } from "./write";
 
 const POST = "post.md";
 const EMAIL = "email.md";
-const SOCIAL = /^social\/(.+)\.md$/;
+const SOCIAL = /^social\/(?!.*\.thread\.md$)(.+)\.md$/;
 /** A roundup's images are drawn from this template unless the config names its own. */
 export const ROUNDUP_TEMPLATE = "release-summary";
 const PLUGIN_DEFAULT_MODEL = "default";

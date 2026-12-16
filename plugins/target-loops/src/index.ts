@@ -5,6 +5,9 @@ import {
   defineTargetPlugin,
   EnvVarName,
   PartlyPublishedError,
+  PartlyReadError,
+  type PostMetrics,
+  type PostRef,
   type RequesterDraft,
 } from "@justshipped/sdk";
 import { z } from "zod";
@@ -66,6 +69,16 @@ const Campaign = z.object({
   emailMessageId: LoopsId.nullish(),
 });
 const EmailMessage = z.object({ id: LoopsId, contentRevisionId: z.string().nullish() });
+const Count = z.number().int().nonnegative().optional().catch(undefined);
+/**
+ * A sent campaign's totals, `GET /api/v1/campaigns/{campaignId}/metrics`
+ * (https://loops.so/docs/api-reference/get-campaign-metrics). Opens and clicks are counted per
+ * send. Only these two numbers are read; nothing about a recipient is.
+ */
+const Metrics = z.object({ opens: Count, clicks: Count });
+
+/** Loops allows 60 metrics reads a minute for a team: a refresh asks about at most this many. */
+const METRICS_LIMIT = 25;
 
 /**
  * The only campaign body this target sends: a name, and the mailing list when set. Nothing
@@ -122,6 +135,50 @@ export function createLoopsTarget() {
     version: "0.0.0",
     capabilities: { drafts: true, approval: false, media: "none", channels: [] },
     settings: LoopsSettings,
+    metricsLimit: METRICS_LIMIT,
+    metricsCovers: ["email"],
+    /**
+     * How the campaign this target made did once a person sent it: opens as `impressions` and
+     * clicks as `clicks`. Only the `campaign` id is asked about; the drafts to people who asked
+     * are personal, so their numbers are never read. A campaign not sent yet has no numbers.
+     */
+    async metrics(ctx, request, settings) {
+      const key = ctx.env(settings.api_key_env);
+      if (!key) {
+        ctx.logger.warn(`loops: set ${settings.api_key_env} to read how the campaign did`);
+        return [];
+      }
+      const api: Api = { ctx, key };
+      const read: PostMetrics[] = [];
+      const asked: PostRef[] = [];
+      for (const post of request.posts) {
+        if (post.channel !== "campaign" || !LoopsId.safeParse(post.postId).success) {
+          asked.push(post);
+          continue;
+        }
+        let answer: unknown;
+        try {
+          answer = await call(api, "GET", `/campaigns/${post.postId}/metrics`, undefined, {
+            missing: true,
+            notSent: true,
+          });
+        } catch (error) {
+          if (ctx.signal.aborted || read.length + asked.length === 0) throw error;
+          throw new PartlyReadError(error instanceof Error ? error.message : String(error), read, {
+            asked,
+          });
+        }
+        asked.push(post);
+        if (answer === MISSING || answer === NOT_SENT) continue;
+        const metrics = parse(Metrics, answer, "the campaign's numbers");
+        read.push({
+          ...post,
+          ...(metrics.opens === undefined ? {} : { impressions: metrics.opens }),
+          ...(metrics.clicks === undefined ? {} : { clicks: metrics.clicks }),
+        });
+      }
+      return read;
+    },
     async plan(ctx, handle, settings) {
       const email = await readNewsletter(handle.dir);
       const subject = settings.subject ?? email.subject;
@@ -335,6 +392,8 @@ interface Api {
 }
 
 const MISSING = Symbol("missing");
+/** Loops answers 400 for the metrics of a campaign that has not been sent. */
+const NOT_SENT = Symbol("not sent");
 
 const HINTS: Record<number, string> = {
   400: ": Loops refused the request; check mailing_list_id and that a sending domain is set up",
@@ -355,7 +414,7 @@ async function call(
   method: "GET" | "POST",
   path: string,
   body?: object,
-  options: { missing?: boolean } = {},
+  options: { missing?: boolean; notSent?: boolean } = {},
 ): Promise<unknown> {
   const url = new URL(`${API_PATH}${path}`, LOOPS_API);
   const headers: Record<string, string> = {
@@ -375,6 +434,7 @@ async function call(
     throw new Error(`Loops ${method} ${url.pathname} could not be sent`);
   }
   if (options.missing && response.status === 404) return MISSING;
+  if (options.notSent && response.status === 400) return NOT_SENT;
   if (!response.ok) {
     throw new Error(
       `Loops ${method} ${url.pathname} answered ${response.status}${HINTS[response.status] ?? ""}`,

@@ -15,6 +15,7 @@ import { type ArtBrief, type ArtTemplate, type Direction, directArt } from "../a
 import type { ModelSession } from "../ai/call";
 import { brand as coreBrand } from "../brand";
 import { linkOnBundlePath, readBundle, safeJoin, writeBundle } from "../bundle";
+import { cardAltText } from "../outputs/alt-text";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
 import type { NameRules } from "../write/check";
 import { isBackdropPath, loadBackdrop } from "./backdrops";
@@ -297,6 +298,8 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
     // The alternatives ride in the sidecar: the studio shows them with no model call, and
     // picking one rewrites the sidecar, a person's edit kept like any other.
     if (variations.length > 1) sidecar = { ...sidecar, variation: 0, variations };
+    // Written by rules from the card's own words; "" says no alt text (`alt_text: false`).
+    sidecar = { ...sidecar, alt: config.outputs.images.alt_text ? cardAltText(job.fields) : "" };
     const name = names.get(owner) as string;
     planned.images.push({
       path: `${name}.png`,
@@ -877,7 +880,8 @@ export async function drawFolder(
     });
   for (const image of [...candidates.values()].sort()) {
     const sidecar = `${image.slice(0, -".png".length)}.json`;
-    const text = await readPlainFile(dir, sidecar);
+    // A screenshot's sidecar records what it shows, not a render job: a capture is never drawn.
+    const text = isScreenshotPath(image) ? undefined : await readPlainFile(dir, sidecar);
     if (text === undefined) {
       const folded = image.toLowerCase();
       if (templates.has(folded) && !onDisk.has(folded)) {
@@ -906,7 +910,7 @@ export async function drawFolder(
   // A sidecar with no image yet, and none listed: any other JSON file is left alone.
   for (const sidecar of loose.sort()) {
     const image = `${sidecar.slice(0, -".json".length)}.png`;
-    if (candidates.has(image.toLowerCase())) continue;
+    if (candidates.has(image.toLowerCase()) || isScreenshotPath(image)) continue;
     let read: ReturnType<typeof jobOf>;
     try {
       read = jobOf((await readPlainFile(dir, sidecar)) ?? "");

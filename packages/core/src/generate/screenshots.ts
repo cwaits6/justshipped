@@ -13,6 +13,7 @@ import type {
 import { linkOnBundlePath, safeJoin } from "../bundle";
 import { sanitizeScreenshotPath, screenshotLine } from "../collect/screenshot";
 import { ConfigError } from "../config";
+import { screenshotAltText } from "../outputs/alt-text";
 import { isPng, pngDataUrl } from "./backdrops";
 import { rendererSettings, type VisualsRenderer } from "./visuals";
 
@@ -98,6 +99,8 @@ export interface CaptureScreenshotsInput {
   config: Config;
   /** Named in a config error. */
   configFile: string;
+  /** The app's name, for the alt text. */
+  app: string;
   /** The items a screenshot may be taken for: shown ones only. */
   items: readonly Item[];
   /** The screenshot renderers the CLI bundles, matched to `outputs.screenshots.plugin` by id. */
@@ -111,6 +114,11 @@ export interface CaptureScreenshotsInput {
 
 export interface CapturedScreenshots {
   files: Record<string, Uint8Array<ArrayBuffer>>;
+  /**
+   * Each capture's sidecar (`images/screenshot-<n>.json`) as text: the item it shows, the page
+   * captured and its alt text. Text, so a person's edit of the alt text is kept like any other.
+   */
+  sidecars: Record<string, string>;
   images: ImageEntry[];
   /**
    * Set when this stage already warned that no capture can work in this run (the renderer is
@@ -130,7 +138,7 @@ export async function captureScreenshots(
   input: CaptureScreenshotsInput,
 ): Promise<CapturedScreenshots> {
   const { config, warn } = input;
-  const result: CapturedScreenshots = { files: {}, images: [], unavailable: false };
+  const result: CapturedScreenshots = { files: {}, sidecars: {}, images: [], unavailable: false };
   const entry = config.outputs.screenshots;
   if (entry === undefined) return result;
   const { plugin: name, id: _id, ...rest } = entry;
@@ -162,10 +170,25 @@ export async function captureScreenshots(
   }
   for (const [index, item] of wanted.slice(0, MAX_SCREENSHOTS).entries()) {
     const path = `images/screenshot-${index + 1}.png`;
-    const listed: ImageEntry = { path, kind: "screenshot", itemId: item.id };
+    const sidecarPath = `images/screenshot-${index + 1}.json`;
+    const listed: ImageEntry = { path, kind: "screenshot", itemId: item.id, sidecar: sidecarPath };
+    const route = item.screenshot?.route ?? "";
+    const sidecar = `${JSON.stringify(
+      {
+        kind: "screenshot",
+        itemId: item.id,
+        route,
+        alt: config.outputs.images.alt_text
+          ? screenshotAltText({ app: input.app, title: item.title, route })
+          : "",
+      },
+      null,
+      2,
+    )}\n`;
     if (input.dryRun) {
       // Nothing is launched: the name stands in for the file a real run writes.
       result.files[path] = new Uint8Array();
+      result.sidecars[sidecarPath] = sidecar;
       result.images.push(listed);
       continue;
     }
@@ -194,6 +217,7 @@ export async function captureScreenshots(
     }
     if (frame) bytes = await framed(input, path, bytes, item.title);
     result.files[path] = bytes;
+    result.sidecars[sidecarPath] = sidecar;
     result.images.push(listed);
   }
   return result;
