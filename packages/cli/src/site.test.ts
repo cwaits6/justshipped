@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode, writeBundle } from "@justshipped/core";
 import { ReleaseBundle } from "@justshipped/sdk";
-import { WIDGET_SCRIPT } from "@justshipped/widget";
+import { SITE_SEARCH_SCRIPT, WIDGET_SCRIPT } from "@justshipped/widget";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { run } from "./run";
 
@@ -115,6 +116,43 @@ describe("justshipped site", () => {
     const result = await run(["site", "--out", "releases/site"], env());
     expect(result.code).toBe(ExitCode.Unexpected);
     expect(result.stderr).toMatch(/^justshipped site: Refusing .* inside the bundle folder/);
+  });
+
+  it("adds the search script to the site by default, and leaves it out with --no-search", async () => {
+    const on = await run(["site"], env());
+    expect(on.code).toBe(ExitCode.Ok);
+    const script = join(cwd, "site", "assets", "search.js");
+    expect(await readFile(script, "utf8")).toBe(SITE_SEARCH_SCRIPT);
+    expect(await readFile(join(cwd, "site", "index.html"), "utf8")).toContain(
+      '<script src="assets/search.js" defer></script>',
+    );
+    const off = await run(["site", "--no-search", "--json"], env());
+    expect(off.code).toBe(ExitCode.Ok);
+    expect(JSON.parse(off.stdout).removed).toEqual(["assets/search.js"]);
+    expect(existsSync(script)).toBe(false);
+    expect(await readFile(join(cwd, "site", "index.html"), "utf8")).not.toContain("<script");
+  });
+
+  it("turns search on for one build with --search over a config that turns it off", async () => {
+    await writeFile(
+      join(cwd, "justshipped.config.json"),
+      JSON.stringify({
+        app: { name: "Pebble" },
+        outputs: { site: { search: { enabled: false } } },
+      }),
+    );
+    await run(["site"], env());
+    expect(existsSync(join(cwd, "site", "assets", "search.js"))).toBe(false);
+    await run(["site", "--search"], env());
+    expect(await readFile(join(cwd, "site", "assets", "search.js"), "utf8")).toBe(
+      SITE_SEARCH_SCRIPT,
+    );
+  });
+
+  it("refuses --search with --no-search", async () => {
+    const result = await run(["site", "--search", "--no-search"], env());
+    expect(result.code).toBe(ExitCode.Unexpected);
+    expect(result.stderr).toContain("--search and --no-search cannot both be given");
   });
 
   it("refuses an unknown option", async () => {

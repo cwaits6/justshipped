@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeBundle } from "../bundle";
 import { siteImageUrls } from "../outputs/public-images";
 import { escapeHtml, markdownToHtml } from "./html";
+import { SEARCH_PATH } from "./pages";
 import {
   buildSite,
   SITE_MANIFEST,
@@ -638,6 +639,155 @@ describe("buildSite", () => {
     const result = await buildSite(options());
     expect(result.releases.map((r) => r.version)).toEqual(["2.0.0", "1.9.0"]);
     expect(await allSiteText()).not.toContain("Other thing");
+  });
+
+  describe("outputs.site.search", () => {
+    const SCRIPT = "// SPDX-License-Identifier: Apache-2.0\n// the search\n";
+    const PLAIN_CSP =
+      "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'";
+    const SEARCH_CSP = `${PLAIN_CSP}; script-src 'self'; require-trusted-types-for 'script'`;
+    const cspOf = (html: string) =>
+      /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)?.[1];
+
+    async function withAreas() {
+      await config({
+        app: {
+          name: "Pebble",
+          site: "https://pebble.example.com",
+          areas: {
+            streaks: { name: 'Streaks <b onmouseover="x">' },
+            calendar: {},
+            sync: { name: "Sync" },
+          },
+        },
+      });
+      await writeRelease(bundleDir, {
+        version: "2.1.0",
+        generatedAt: "2026-10-02T10:00:00.000Z",
+        changes: [change("c:s", "feat: streak freeze"), change("c:c", "feat: calendar export")],
+        items: [
+          { ...item("i1", "Streak freeze", ["c:s"]), areas: ["streaks"] },
+          { ...item("i2", "Calendar export", ["c:c"]), areas: ["calendar", "streaks"] },
+        ],
+        changelog: "## New\n\n- Streak freeze\n- Calendar export\n",
+      });
+    }
+
+    it("is on by default: each index loads the site's own script under a CSP that allows only it", async () => {
+      await withAreas();
+      const result = await buildSite(options({ search: SCRIPT }));
+      expect(result.files).toContain(SEARCH_PATH);
+      expect(await read(SEARCH_PATH)).toBe(SCRIPT);
+      const index = await read("index.html");
+      expect(cspOf(index)).toBe(SEARCH_CSP);
+      expect(index).toContain('<script src="assets/search.js" defer></script>');
+      expect(index).toContain(
+        '<ol class="releases" data-search data-filters="area version month">',
+      );
+      expect(index).toContain('<li data-version="2.1.0" data-month="2026-10">');
+      expect(index).toContain('<li data-areas="calendar streaks"><strong>Calendar export</strong>');
+      // The areas' names, in the config's order and escaped, in a template no page shows.
+      expect(index).toContain(
+        '<template class="search-areas"><span data-area="streaks">Streaks &lt;b onmouseover=&quot;x&quot;&gt;</span><span data-area="calendar">calendar</span><span data-area="sync">Sync</span></template>',
+      );
+      // No inline script, no event handler and no style attribute in any page.
+      for (const path of result.files.filter((file) => file.endsWith(".html"))) {
+        const page = await read(path);
+        expect(page, path).not.toMatch(/<script(?![^>]*\bsrc=)|<script[^>]*>[^<]+<\/script>/);
+        expect(page, path).not.toMatch(/<[^>]*\s(?:on[a-z]+|style)=/);
+      }
+      // Release pages and the 404 page load no script and keep the plain policy.
+      for (const path of ["releases/2.1.0/index.html", "releases/2.0.0/index.html", "404.html"]) {
+        const page = await read(path);
+        expect(cspOf(page), path).toBe(PLAIN_CSP);
+        expect(page, path).not.toContain("<script");
+        expect(page, path).not.toContain("data-search");
+      }
+    });
+
+    it("loads the script from the site's root in each language's index", async () => {
+      await config({ outputs: { languages: ["en", "fr"] } });
+      await writeRelease(bundleDir, {
+        version: "2.2.0",
+        generatedAt: "2026-11-01T10:00:00.000Z",
+        changes: [change("c:x", "feat: export")],
+        items: [item("i1", "Export", ["c:x"])],
+        changelog: "## New\n\n- Export\n",
+        french: {
+          changelog: "## Nouveau\n\n- Export\n",
+          items: [{ id: "i1", title: "Export", summary: "Exporter." }],
+        },
+      });
+      await buildSite(options({ search: SCRIPT }));
+      expect(await read("fr/index.html")).toContain(
+        '<script src="../assets/search.js" defer></script>',
+      );
+    });
+
+    it("with search off, writes no script and each page is as it is without search", async () => {
+      await withAreas();
+      const pages = async (files: string[]) =>
+        Object.fromEntries(await Promise.all(files.map(async (file) => [file, await read(file)])));
+      const plain = await buildSite(options());
+      const before = await pages(plain.files);
+      const off = await buildSite(options({ search: SCRIPT, searchEnabled: false }));
+      expect(off.files).toEqual(plain.files);
+      expect(await pages(off.files)).toEqual(before);
+      expect(existsSync(join(cwd, "site", SEARCH_PATH))).toBe(false);
+
+      await config({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        outputs: { site: { search: { enabled: false } } },
+      });
+      await buildSite(options({ search: SCRIPT }));
+      expect(existsSync(join(cwd, "site", SEARCH_PATH))).toBe(false);
+      expect(await read("index.html")).not.toMatch(/<script|data-search|<template/);
+    });
+
+    it("removes the script on the next build once search is turned off", async () => {
+      await buildSite(options({ search: SCRIPT }));
+      expect(existsSync(join(cwd, "site", SEARCH_PATH))).toBe(true);
+      const result = await buildSite(options({ search: SCRIPT, searchEnabled: false }));
+      expect(result.removed).toEqual([SEARCH_PATH]);
+    });
+
+    it("turns on for one build over a config that turns it off", async () => {
+      await config({ outputs: { site: { search: { enabled: false } } } });
+      await buildSite(options({ search: SCRIPT, searchEnabled: true }));
+      expect(await read(SEARCH_PATH)).toBe(SCRIPT);
+    });
+
+    it("offers only the filters the config lists, in its order", async () => {
+      await config({ outputs: { site: { search: { filters: ["month", "area"] } } } });
+      await buildSite(options({ search: SCRIPT }));
+      expect(await read("index.html")).toContain('data-search data-filters="month area"');
+      await config({ outputs: { site: { search: { filters: [] } } } });
+      await buildSite(options({ search: SCRIPT }));
+      expect(await read("index.html")).toContain('data-search data-filters="">');
+    });
+
+    it("reads the same without JavaScript: only data the page does not show is added", async () => {
+      await withAreas();
+      await buildSite(options());
+      const plain = await read("index.html");
+      const plainPage = await read("releases/2.1.0/index.html");
+      await buildSite(options({ search: SCRIPT }));
+      const searched = await read("index.html");
+      const stripped = searched
+        .replace(`; script-src 'self'; require-trusted-types-for 'script'`, "")
+        .replace('<script src="assets/search.js" defer></script>\n', "")
+        .replace(/\n<template class="search-areas">.*?<\/template>/s, "")
+        .replace(/ data-search| data-(?:filters|version|month|areas)="[^"]*"/g, "");
+      expect(stripped).toBe(plain);
+      expect(await read("releases/2.1.0/index.html")).toBe(plainPage);
+    });
+
+    it("leaves search out of an empty site", async () => {
+      await rm(bundleDir, { recursive: true, force: true });
+      const result = await buildSite(options({ search: SCRIPT, allowEmpty: true }));
+      expect(result.files).not.toContain(SEARCH_PATH);
+      expect(await read("index.html")).not.toContain("<script");
+    });
   });
 
   describe("outputs.images.public", () => {
