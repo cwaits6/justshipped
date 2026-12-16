@@ -182,7 +182,8 @@ test("does not open the release when the page was left before it was made", asyn
 test("offers the estimate when the server asks for it, as for a model set up after the page loaded", async () => {
   vi.mocked(api.newReleaseDraft)
     .mockResolvedValueOnce({ detected: DETECTED, model: false, estimate: "always" })
-    .mockResolvedValue({ detected: DETECTED, model: true, estimate: "always" });
+    // Reading the set-up again fails: the estimate is offered all the same.
+    .mockRejectedValue(new Error("offline"));
   vi.mocked(api.startNewRelease).mockRejectedValueOnce(
     new api.ApiError(
       409,

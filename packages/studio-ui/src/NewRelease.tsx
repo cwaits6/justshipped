@@ -154,10 +154,11 @@ export function NewRelease({ announce, onMade, onMadeElsewhere }: Props) {
       if (!live.current) return;
       setError(errorMessage(caught));
       announce("The release was not made.");
-      // A model set up since the page loaded: the server asks for the estimate first, so the
-      // page reads the set-up again and offers it.
+      // A model set up since the page loaded: the server asks for the estimate first. The page
+      // offers it at once, then reads the set-up again; the fields keep what was typed.
       if (caught instanceof ApiError && caught.issues.some((issue) => issue.path === "estimate")) {
         setEstimate(undefined);
+        setDraft((current) => current && { ...current, model: true, estimate: "always" });
         void newReleaseDraft()
           .then((loaded) => {
             if (live.current) setDraft(loaded);
