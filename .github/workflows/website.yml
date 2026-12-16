@@ -29,8 +29,15 @@ on:
 
 permissions: {}
 
+# GitHub keeps one pending run per group, and every workflow_run event runs on main, so a
+# completion the build skips (a preview or a failed ship) gets a group of its own. Otherwise it
+# could replace a release rebuild waiting in the main group.
 concurrency:
-  group: pages-${{ github.ref }}
+  group: >-
+    pages-${{ github.ref }}${{ github.event_name == 'workflow_run' &&
+    (github.event.workflow_run.event != 'release' ||
+    github.event.workflow_run.conclusion != 'success') &&
+    format('-skipped-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
