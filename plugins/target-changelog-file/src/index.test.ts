@@ -157,7 +157,7 @@ describe("changelog-file target", () => {
     await changelogFileTarget.publish(ctx().ctx, { dir }, settings(values));
     await bundle(CHANGELOG, "1.5.0");
     const plan = await changelogFileTarget.plan(ctx().ctx, { dir }, settings(values));
-    expect(plan.actions[0]).toMatch(new RegExp(`^Add \\(${position}\\) the 1.5.0 entry`));
+    expect(plan.actions[0]?.startsWith(`Add (${position}) the 1.5.0 entry`)).toBe(true);
     await changelogFileTarget.publish(ctx().ctx, { dir }, settings(values));
     const text = await readFile(join(repo, "CHANGELOG.md"), "utf8");
     const headings = [...text.matchAll(/^## Pebble (\S+)$/gm)].map((match) => match[1]);

@@ -18,7 +18,7 @@ export function escapeMdx(text: string): string {
 }
 
 function escapeLine(line: string): string {
-  const escaped = line.replaceAll("{", "&#123;").replaceAll("}", "&#125;").replaceAll("<", "&lt;");
+  const escaped = line.replace(/[{}<]/g, (char) => REFERENCES[char] as string);
   return escaped.replace(
     /^(\s*)([ie])(mport|xport)/i,
     (_match, space: string, first: string, rest: string) => {
@@ -27,7 +27,11 @@ function escapeLine(line: string): string {
   );
 }
 
+const REFERENCES: Readonly<Record<string, string>> = { "{": "&#123;", "}": "&#125;", "<": "&lt;" };
+
 const OPEN = /^(`{3,}|~{3,})(.*)$/;
+/** A line that could close a fence: up to three spaces, a run of backticks or tildes, then blanks. */
+const CLOSE = /^ {0,3}(`+|~+)[ \t]*$/;
 
 /** The lines inside closed fenced code blocks, fences included. An unclosed fence counts for none. */
 function fencedLines(lines: readonly string[]): Set<number> {
@@ -39,12 +43,17 @@ function fencedLines(lines: readonly string[]): Set<number> {
     const char = fence.charAt(0);
     // A backtick fence whose info string has a backtick is not a fence in CommonMark.
     if (char === "`" && (open[2] as string).includes("`")) continue;
-    const close = new RegExp(`^ {0,3}${char === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`);
     let end = index + 1;
-    while (end < lines.length && !close.test(lines[end] as string)) end++;
+    while (end < lines.length && !closes(lines[end] as string, char, fence.length)) end++;
     if (end >= lines.length) continue;
     for (let line = index; line <= end; line++) inside.add(line);
     index = end;
   }
   return inside;
+}
+
+/** Whether `line` closes a fence of `length` or more `char`s. */
+function closes(line: string, char: string, length: number): boolean {
+  const run = CLOSE.exec(line)?.[1];
+  return run !== undefined && run.charAt(0) === char && run.length >= length;
 }
