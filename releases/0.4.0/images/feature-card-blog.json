@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Stop a release before anything is sent",
-    "summary": "A new readiness check halts a ship when it finds problems. It is off by default.",
+    "title": "Just Shipped 0.4.0: stop a release that isn't ready",
+    "summary": "A readiness check can now halt a ship before anything is sent, and approvals can come straight from review.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Readiness gate, approve from the pull request, clearer command guide",
+    "item2": "Keep unchanged pieces and rewrite one piece",
+    "item3": "Progress, verbose output and a log file",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,46 +17,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Stop a release before anything is sent",
-        "summary": "A new readiness check halts a ship when it finds problems. It is off by default.",
+        "title": "Just Shipped 0.4.0: stop a release that isn't ready",
+        "summary": "A readiness check can now halt a ship before anything is sent, and approvals can come straight from review.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "item1": "Readiness gate, approve from the pull request, clearer command guide",
+        "item2": "Keep unchanged pieces and rewrite one piece",
+        "item3": "Progress, verbose output and a log file",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:252"
     },
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Re-runs now keep what hasn't changed",
-        "summary": "Unchanged pieces stay as they are, and you can rewrite any single piece when you want a fresh take.",
+        "title": "See the cost before you run",
+        "summary": "A dry run now shows an estimate of tokens and cost before any writing starts.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Keep unchanged pieces and rewrite one piece",
-        "item2": "Readiness gate, approve from the pull request, clearer command guide",
-        "item3": "Use the release note from the pull request",
-        "variant": "spotlight",
+        "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:251"
+      "itemId": "item:pr:github:243"
     },
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Your release note becomes the author's note",
-        "summary": "Write a Release note section with your change and it is used as is. Mark it none to keep the change out of the public notes.",
+        "title": "Re-runs keep what hasn't changed",
+        "summary": "Unchanged pieces stay as they are, and you can rewrite a single piece whenever you want.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Use the release note from the pull request",
-        "item2": "Readiness gate, approve from the pull request, clearer command guide",
-        "item3": "Keep unchanged pieces and rewrite one piece",
-        "variant": "cards",
+        "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:242"
+      "itemId": "item:pr:github:251"
     }
   ]
 }
