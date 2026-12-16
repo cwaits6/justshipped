@@ -18,7 +18,7 @@ import { writeBundle } from "../bundle";
 import { PUBLISHED_JSON, publishTargets } from "../generate/publish";
 import { ROUNDUP_JSON, writeRoundup } from "../roundup/manifest";
 import { withRoundupAsRelease } from "../roundup/publish";
-import { roundupWithout } from "./gate";
+import { gateSkip, roundupWithout } from "./gate";
 import { reviewPieces, setReviewState } from "./reviews";
 
 const NOW = () => new Date("2026-12-05T10:00:00.000Z");
@@ -283,5 +283,35 @@ describe("require_approval on a roundup", () => {
       readFile(join(copy, ROUNDUP_JSON), "utf8"),
     );
     expect(staged).toBe(bytes);
+  });
+});
+
+describe("the fastlane target's pieces", () => {
+  const fastlane = defineTargetPlugin({
+    id: "fastlane",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: false, approval: false, media: "none", channels: [] },
+    settings: z.object({}).passthrough(),
+    async plan() {
+      return { summary: "", actions: [] };
+    },
+    async publish() {
+      return { links: [], ids: {} };
+    },
+  });
+  const piece = (id: string, label: string) => ({ id, label }) as never;
+  const gate = {
+    pieces: [piece("app-store", "App Store text"), piece("play", "Google Play text")],
+    unapproved: [piece("play", "Google Play text")],
+  };
+
+  it("waits only for the text of the stores it writes", () => {
+    expect(gateSkip(fastlane, [fastlane], gate, { stores: ["app_store"] })).toBeUndefined();
+    expect(gateSkip(fastlane, [fastlane], gate, { stores: ["app_store", "play"] })).toBe(
+      "Not approved yet: Google Play text.",
+    );
+    // Without a stores setting it writes both, so it waits for both.
+    expect(gateSkip(fastlane, [fastlane], gate, {})).toBe("Not approved yet: Google Play text.");
   });
 });

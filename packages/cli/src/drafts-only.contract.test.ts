@@ -28,6 +28,8 @@ const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 const NOT_SCHEDULERS = new Set([
   "folder",
   "zip",
+  "changelog-file",
+  "fastlane",
   "webhook",
   "pull-request",
   "github-release",
@@ -2991,6 +2993,8 @@ describe("the internal-files contract", () => {
       "pull-request",
       "folder",
       "zip",
+      "changelog-file",
+      "fastlane",
     ]);
     expect(
       targets.map((target) => target.id).filter((id) => !real.has(id) && !WRAPPED_ONLY.has(id)),
@@ -3121,6 +3125,109 @@ describe("the internal-files contract", () => {
       ).toEqual([]);
     }
   });
+});
+
+/**
+ * The file-writing targets. `changelog-file` and `fastlane` write files into the working tree
+ * and nothing else: no request, not even with a token set, and nothing under `internal/`. With
+ * `pull_request` they send through the `pull-request` target's code, which opens only drafts.
+ */
+describe("the file-writing targets", () => {
+  let privateDir: string;
+  let out: string;
+  const release: ReleaseBundle = {
+    ...bundle,
+    outputs: {
+      ...bundle.outputs,
+      store: { appStore: { path: "store/app-store.txt" }, play: { path: "store/play.txt" } },
+      versions: { support: { path: "internal/support.md" }, developer: { path: "developer.md" } },
+    },
+    overrides: [{ kind: "text", target: "internal/support.md", value: MEMO }],
+  };
+  const SETTINGS: Record<string, Record<string, unknown>> = {
+    "changelog-file": { path: "docs/changelog.mdx", format: "mdx" },
+    fastlane: { path: "fastlane/metadata", version_code: 12 },
+  };
+
+  beforeAll(async () => {
+    privateDir = await mkdtemp(join(tmpdir(), "justshipped-files-contract-"));
+    out = await mkdtemp(join(tmpdir(), "justshipped-files-out-"));
+    await writeBundle(privateDir, release, {
+      "changelog.md": "## New\n\n- Streak reminders\n",
+      "social/x.md": "Pebble 1.2.0 adds streak reminders.\n",
+      "social/bluesky.md": "Streak reminders are here in Pebble 1.2.0.\n",
+      "store/app-store.txt": "Streak reminders nudge you before a streak ends.\n",
+      "store/play.txt": "Streak reminders nudge you before a streak ends.\n",
+      "developer.md": "## Changes\n\n- Streak reminders (#12)\n",
+      "internal/support.md": `${MEMO}\n`,
+    });
+  });
+  afterAll(async () => {
+    await rm(privateDir, { recursive: true, force: true });
+    await rm(out, { recursive: true, force: true });
+  });
+
+  function run(target: TargetPlugin, settings: Record<string, unknown>, plan: boolean) {
+    const requests: string[] = [];
+    const ctx: Ctx = {
+      cwd: out,
+      fetch: (async (input: string | URL | Request) => {
+        requests.push(String(input));
+        throw new Error("no request expected");
+      }) as typeof globalThis.fetch,
+      env: (name) => (name === "GITHUB_TOKEN" ? KEY : undefined),
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    };
+    const outcomes = publishTargets({
+      dir: privateDir,
+      config: Config.parse({ targets: [{ plugin: target.id, ...settings }] }),
+      configFile: "justshipped.config.yaml",
+      targets: [target],
+      plan,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+    });
+    return { outcomes, requests };
+  }
+
+  it.each(Object.keys(SETTINGS))(
+    "%s plans without writing, then writes only under its path, with no request",
+    async (id) => {
+      const target = targets.find((found) => found.id === id) as TargetPlugin;
+      const settings = SETTINGS[id] as Record<string, unknown>;
+      const planned = run(target, settings, true);
+      await planned.outcomes;
+      expect(await readdir(out)).toEqual([]);
+      const published = run(target, settings, false);
+      const outcomes = await published.outcomes;
+      expect(outcomes.map((outcome) => outcome.links)).toEqual([[]]);
+      expect([...planned.requests, ...published.requests]).toEqual([]);
+      const top = String(settings.path).split("/")[0] as string;
+      expect(await readdir(out)).toEqual([top]);
+      const written = await contents(join(out, top));
+      expect(written.some((text) => text.includes("Streak reminders"))).toBe(true);
+      expect(written.filter(leaks)).toEqual([]);
+      await rm(join(out, top), { recursive: true, force: true });
+    },
+  );
+
+  it.each(Object.keys(SETTINGS))(
+    "%s with pull_request plans a draft and commits no file under internal/",
+    async (id) => {
+      const target = targets.find((found) => found.id === id) as TargetPlugin;
+      const settings = {
+        ...SETTINGS[id],
+        pull_request: { host: "github", repo: "example/pebble", base: "main" },
+      };
+      const { outcomes, requests } = run(target, settings, true);
+      const actions = (await outcomes).flatMap((outcome) => outcome.plan?.actions ?? []);
+      expect(actions.some((action) => /draft pull request/i.test(action))).toBe(true);
+      expect(actions.filter(leaks)).toEqual([]);
+      expect(requests).toEqual([]);
+      expect(await readdir(out)).toEqual([]);
+    },
+  );
 });
 
 /**

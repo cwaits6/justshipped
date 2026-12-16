@@ -24,6 +24,8 @@ export const RELEASE_ONLY_TARGETS: ReadonlySet<string> = new Set([
   "pull-request",
   "app-store",
   "play",
+  "changelog-file",
+  "fastlane",
 ]);
 
 const CHANGELOG = "changelog.md";

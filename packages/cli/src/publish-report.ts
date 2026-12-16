@@ -21,6 +21,8 @@ type CopyCommand = Config["publish"]["checklist"]["copy_command"];
 const KINDS: Readonly<Record<string, "files" | "webhook" | "release" | "scheduler" | "draft">> = {
   folder: "files",
   zip: "files",
+  "changelog-file": "files",
+  fastlane: "files",
   webhook: "webhook",
   "github-release": "release",
   "gitlab-release": "release",
@@ -42,12 +44,31 @@ const KINDS: Readonly<Record<string, "files" | "webhook" | "release" | "schedule
   "pull-request": "draft",
 };
 
+/** File targets that, with `pull_request` set, send their files as a draft pull request instead. */
+const FILES_OR_PULL_REQUEST: ReadonlySet<string> = new Set(["changelog-file", "fastlane"]);
+
+/**
+ * A file target sent as a pull request that finished with no link: the base branch already
+ * had its files. A delivery the pull request checks refused is `notSent` instead.
+ */
+function alreadyOnBase(outcome: TargetOutcome): boolean {
+  return (
+    FILES_OR_PULL_REQUEST.has(outcome.plugin) &&
+    outcome.ids?.path === undefined &&
+    (outcome.links ?? []).length === 0
+  );
+}
+
 function kindOf(outcome: TargetOutcome) {
+  // Written to the working tree, they record the path; sent as a pull request, they never do.
+  if (FILES_OR_PULL_REQUEST.has(outcome.plugin) && outcome.ids?.path === undefined) {
+    return alreadyOnBase(outcome) ? undefined : "draft";
+  }
   return Object.hasOwn(KINDS, outcome.plugin) ? KINDS[outcome.plugin] : undefined;
 }
 
 const ran = (outcome: TargetOutcome): boolean =>
-  outcome.links !== undefined && outcome.failed === undefined;
+  outcome.links !== undefined && outcome.failed === undefined && outcome.notSent === undefined;
 
 /** Whether a target that finished left something that waits for a person to post it. */
 function madeDrafts(outcome: TargetOutcome): boolean {
@@ -73,7 +94,7 @@ function made(outcome: TargetOutcome): string {
   const links = outcome.links ?? [];
   const kind = kindOf(outcome);
   if (kind === "files" && ids.path !== undefined) {
-    return `${outcome.plugin === "zip" ? "wrote" : "copied to"} ${ids.path}`;
+    return `${outcome.plugin === "folder" ? "copied to" : "wrote"} ${ids.path}`;
   }
   if (kind === "webhook") {
     return ids.idempotencyKey === undefined
@@ -91,18 +112,33 @@ function made(outcome: TargetOutcome): string {
       ? "no draft"
       : `${count(channels.length, "draft", "drafts")} (${channels.join(", ")})`;
   }
+  if (alreadyOnBase(outcome)) return "nothing to commit, the base branch already has these files";
   if (kind === "draft") return "draft saved";
   return links.length === 0 ? "done" : count(links.length, "link", "links");
 }
 
 /**
  * The first line. "Drafts created" only when every target finished and some left drafts;
- * a run that held anything back, skipped or failed never reads like a full one.
+ * a run that held anything back, skipped, sent nothing somewhere or failed never reads like a
+ * full one, and one where no target sent anything never says it sent.
  */
 export function reportHeading(folder: string, report: PublishReport): string {
   const { outcomes, summary } = report;
   if (outcomes.length > 0 && outcomes.every((outcome) => outcome.invalid !== undefined)) {
     return `Nothing sent for ${folder}: no target is valid`;
+  }
+  // Targets that ran and sent nothing (a refused pull request), and none that sent anything.
+  if (
+    outcomes.some((outcome) => outcome.notSent !== undefined) &&
+    outcomes.every(
+      (outcome) =>
+        outcome.notSent !== undefined ||
+        outcome.skipped !== undefined ||
+        outcome.nothing !== undefined ||
+        outcome.invalid !== undefined,
+    )
+  ) {
+    return `Nothing sent for ${folder}`;
   }
   if (!summary.complete) return `Partly sent ${folder}`;
   const finished = outcomes.filter(ran);
@@ -132,6 +168,8 @@ export function targetLines(outcomes: readonly TargetOutcome[], { check }: Style
       lines.push(`– ${id}: skipped. ${printable(outcome.skipped)}`);
     } else if (outcome.nothing !== undefined) {
       lines.push(`– ${id}: ${printable(outcome.nothing)}`);
+    } else if (outcome.notSent !== undefined) {
+      lines.push(`– ${id}: not sent. ${printable(outcome.notSent)}`);
     } else if (outcome.failed !== undefined) {
       const before =
         links.length > 0 || Object.keys(outcome.ids ?? {}).length > 0
@@ -282,7 +320,7 @@ export function reportJson(report: PublishReport) {
 
 /**
  * The exit code of a run whose targets did not fail: 7 under `--strict` (or `publish.strict`)
- * when a piece was held back or a target skipped, else 0. A failed target is 6, from its error.
+ * when a piece was held back or a target skipped or sent nothing, else 0. A failed target is 6, from its error.
  */
 export function reportExitCode(report: PublishReport, strict: boolean): ExitCode {
   return strict && !report.summary.complete ? ExitCode.NotReady : ExitCode.Ok;

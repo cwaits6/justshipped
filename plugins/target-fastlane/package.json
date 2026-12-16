@@ -1,0 +1,20 @@
+{
+  "name": "@justshipped/plugin-target-fastlane",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that writes store text into fastlane's per-language metadata folders.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/core": "workspace:*",
+    "@justshipped/plugin-target-pull-request": "workspace:*",
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

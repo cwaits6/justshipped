@@ -398,8 +398,10 @@ describe("docs updates", () => {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { warnings: string[] };
+    // Nothing was left to send, so the share is not shown as done: it says why, with the warnings.
+    expect(response.status).toBe(409);
+    const body = (await response.json()) as { error: string; warnings: string[] };
+    expect(body.error).toBe("No pull request was opened or updated: no docs page is left to send.");
     expect(body.warnings).toEqual([
       'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out. Generate the bundle again to make a new one.',
       `No docs page is left to send, so no pull request was opened or updated on justshipped/docs/${bundle.version}.`,

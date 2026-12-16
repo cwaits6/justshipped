@@ -11,7 +11,7 @@ import {
   sha256,
   testCtx,
 } from "./__fixtures__/harness";
-import { pullRequestTarget } from "./index";
+import { pullRequestTarget, SKIPPED } from "./index";
 
 /** The page on every host's base branch, as the recorded payloads hold it. */
 const REMINDERS = "# Reminders\n\nPebble reminds you once a day.\n";
@@ -189,7 +189,7 @@ describe("GitHub docs pull request", () => {
       docsSettings("github"),
     );
 
-    expect(result).toEqual({ links: [], ids: {} });
+    expect(result).toEqual({ links: [], ids: {}, skipped: SKIPPED.noPages });
     expect(writes(host)).toEqual([]);
     expect(host.calls()).not.toContain(`GET ${HEAD_REF}`);
     expect(logs).toEqual(
@@ -284,7 +284,7 @@ describe("GitHub docs pull request", () => {
 
     // Nothing is sent, and what the earlier run recorded is kept.
     expect(writes(host)).toEqual([]);
-    expect(result).toEqual({ links: [], ids: existing });
+    expect(result).toEqual({ links: [], ids: existing, skipped: SKIPPED.outOfDate });
     expect(logs).toContain(
       `The docs pull request from ${BRANCH} is out of date: it carries "${STREAKS_PATH}", which this run leaves out. Its branch and pull request were left alone so no stale edit stays in it. Close the pull request and delete the branch, then run again to get a fresh one.`,
     );

@@ -9,7 +9,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear`, `jira`, `shortcut`, `sentry`, `posthog` (feature usage) |
 | **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code`, `codex` |
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
-| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` |
+| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `changelog-file`, `fastlane`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` |
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 | **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/video-ffmpeg`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
 
@@ -118,7 +118,7 @@ interface TargetPlugin<S> extends PluginBase<S> {
     ctx: Ctx,
     bundle: { dir: string },
     settings: z.infer<S>,
-  ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }>;
+  ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string>; skipped?: string }>;
   /** Optional, for a scheduler: how the posts it made did. Read-only. */
   metrics?(
     ctx: Ctx,
@@ -161,6 +161,7 @@ Rules every plugin follows:
 - **Collected text is untrusted.** Never execute it or build a command or path from it.
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.
 - **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key. When `publish` makes something and then fails (a draft created, its content refused), throw `PartlyPublishedError` from `@justshipped/sdk` with what it made (`{ links, ids }`): those ids are recorded in `published.json` all the same, added to the earlier ones, before the failure is reported, so the next run updates that draft instead of making another.
+- **Say when nothing was sent.** When `publish` runs without error but makes and sends nothing (a check refused, there was nothing left to send), return `skipped`: one fixed sentence saying why, such as `"No pull request was opened or updated: the branch already exists at a commit this target did not record."`, with `links` empty. Never put collected text or a secret in it. The run then reports the target as not sent, with that reason, does not count its pieces as sent, and records in `published.json` only ids that are new or changed (added to the earlier ones), so what an earlier run made stays on record. Warn as well when the person has something to do.
 - **`metrics` only reads, and only the posts it is asked about.** `justshipped engagement` and the studio ask it about the ids the target recorded in `published.json`, nothing else; an answer about another post is dropped. Send GET requests only (a GraphQL API's read query is the one exception), never a write. Return numbers only: no reply or comment text, names, followers or audience details. Leave out a post that has no numbers yet. With no key, warn once and return none; an error names the status and the env var, never a key or a response body. When it read some posts and then had to stop (a rate limit), throw `PartlyReadError` from `@justshipped/sdk` with what it read: those numbers are kept, and the posts it did not reach are asked about first on the next refresh : pass `asked`, the exact posts it dealt with (sent a request for, or skipped as never readable), so only those wait their turn. Posts are always asked about in turn: never asked first, then the one asked longest ago, answered or not. For a service with a tight rate limit, set `metricsLimit` on the plugin to the most posts one call may be asked about; the host sends no more and the rest wait for the next refresh.
 - **`listChannels` only reads, for set-up.** `justshipped channels <target>` calls it to show the channels or accounts the key can see, so nobody has to fetch ids by hand. It gets the config entry as written, which may lack the very ids being looked up, so read what you need from it and check it yourself (above all the address the key is sent to). Send GET requests only (a GraphQL API's read query is the one exception), never a write. Return each one's `id` (the value your `channels` setting takes), `name` and `network`, the bundle `channel` it would map when you know one, and a `note` in your own fixed words when it cannot be used as it is. Group them by workspace when the service has one, with the settings that select it. With no key, throw an error naming the env var; an error names the status and the env var, never a key, header or response body. Every string you return is the service's: the command prints it escaped and never builds a path or command from it. It is not carried over the exec protocol.
 
@@ -267,7 +268,7 @@ An exec plugin is any program. For each call the host starts it once with an arg
 | model | `complete` | `{ model, system, prompt, schema? }` | `{ text?, object?, usage: { input, output } }` |
 | renderer | `render` | `{ job: { template, fields, width, height } }` | `{ files: [{ path, base64 }] }` |
 | target | `plan` | `{ bundle: { dir } }` | `{ summary, actions }` |
-| target | `publish` | `{ bundle: { dir } }` | `{ links, ids }` |
+| target | `publish` | `{ bundle: { dir } }` | `{ links, ids, skipped? }` |
 
 - Print nothing but the response on stdout. Lines on stderr go to the Just Shipped log.
 - The program gets a minimal environment: `PATH`, `HOME`, locale and temp variables, plus the variables named by its top-level `*_env` settings and by the entry's `env` list. Nothing from the environment is put in the request.
