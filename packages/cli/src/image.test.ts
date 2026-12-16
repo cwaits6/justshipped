@@ -166,10 +166,13 @@ describe("justshipped image list", () => {
     );
   });
 
-  it("leaves out a sidecar holding text shaped like a credential", async () => {
+  it.each([
+    ["as written", (token: string) => token],
+    ["spelt with a JSON escape", (token: string) => `\\u0067${token.slice(1)}`],
+  ])("leaves out a sidecar holding text shaped like a credential, %s", async (_, spell) => {
     const token = `ghp_${"a1B2".repeat(6)}`;
     const text = await readFile(at(SIDECAR), "utf8");
-    await writeFile(at(SIDECAR), text.replace("Add a weekly habit summary", token));
+    await writeFile(at(SIDECAR), text.replace("Add a weekly habit summary", spell(token)));
     for (const args of [
       ["image", "list"],
       ["image", "list", "--json"],

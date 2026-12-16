@@ -100,10 +100,11 @@ async function editableImages(dir: string, bundle: ReleaseBundle): Promise<Edita
     } catch {
       continue;
     }
-    // Text shaped like a credential is never printed, as the studio never sends it.
+    // Text shaped like a credential is never printed, as the studio never sends it: checked as
+    // written and as decoded, since a JSON escape can spell one.
     if (holdsSecret(text) || holdsSecret(image.path)) continue;
     const sidecar = readImageSidecar(text);
-    if (sidecar === undefined) continue;
+    if (sidecar === undefined || holdsSecret(JSON.stringify(sidecar))) continue;
     found.push({ number: found.length + 1, path: image.path, sidecarPath, sidecar });
   }
   return found;
