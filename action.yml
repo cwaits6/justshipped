@@ -26,6 +26,28 @@ inputs:
     description: Token given to the run as GITHUB_TOKEN.
     required: false
     default: ${{ github.token }}
+  launch-kit:
+    description: >-
+      "true" builds the newest release bundle into a read-only launch kit page after the run
+      (justshipped kit) and uploads it as a workflow artifact, and the preview comment links the
+      run's artifacts. Off by default. The page is for the team: a release's drafts are not
+      public before it ships.
+    required: false
+    default: "false"
+  launch-kit-args:
+    description: >-
+      Arguments passed to justshipped kit, such as a bundle version or --config path. Its own
+      --out is set by the action.
+    required: false
+    default: ""
+  launch-kit-name:
+    description: Name of the launch kit artifact.
+    required: false
+    default: justshipped-launch-kit
+  launch-kit-retention-days:
+    description: Days the launch kit artifact is kept. 0 keeps the repository's default.
+    required: false
+    default: "0"
 
 runs:
   using: composite
@@ -76,6 +98,7 @@ runs:
         JUSTSHIPPED_BIN_DIR: ${{ runner.temp }}/justshipped-bin
         JUSTSHIPPED_ARGS: ${{ inputs.args }}
         JUSTSHIPPED_WORKDIR: ${{ inputs.working-directory }}
+        JUSTSHIPPED_LAUNCH_KIT: ${{ inputs.launch-kit }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         bin="$JUSTSHIPPED_BIN_DIR/justshipped"
@@ -85,3 +108,29 @@ runs:
         set -f
         # shellcheck disable=SC2086
         "$bin" $JUSTSHIPPED_ARGS
+
+    # Written outside the repository, so it never lands in the changelog site or a commit.
+    - name: Build launch kit
+      if: inputs.launch-kit == 'true'
+      shell: bash
+      env:
+        JUSTSHIPPED_BIN_DIR: ${{ runner.temp }}/justshipped-bin
+        JUSTSHIPPED_KIT_ARGS: ${{ inputs.launch-kit-args }}
+        JUSTSHIPPED_KIT_DIR: ${{ runner.temp }}/justshipped-launch-kit
+        JUSTSHIPPED_WORKDIR: ${{ inputs.working-directory }}
+      run: |
+        bin="$JUSTSHIPPED_BIN_DIR/justshipped"
+        if [ "$RUNNER_OS" = Windows ]; then bin="$bin.exe"; fi
+        cd "$JUSTSHIPPED_WORKDIR"
+        set -f
+        # shellcheck disable=SC2086
+        "$bin" kit $JUSTSHIPPED_KIT_ARGS --out "$JUSTSHIPPED_KIT_DIR"
+
+    - name: Upload launch kit
+      if: inputs.launch-kit == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.launch-kit-name }}
+        path: ${{ runner.temp }}/justshipped-launch-kit
+        if-no-files-found: error
+        retention-days: ${{ inputs.launch-kit-retention-days }}

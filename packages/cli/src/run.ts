@@ -16,6 +16,7 @@ import { imageCommand } from "./image";
 import { initCommand } from "./init";
 import { itemCommand } from "./item";
 import { keepCommand } from "./keep";
+import { kitCommand } from "./kit";
 import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
@@ -48,6 +49,7 @@ const COMMANDS = [
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["pull <version>", "Fetch a preview's bundle from its branch, to refine it"],
   ["check [bundle]", "Tell what is missing before a release ships"],
+  ["kit [bundle]", "Build a read-only launch kit page of one release to look over"],
   ["review [bundle]", "Show which pieces are approved, approve them or request changes"],
   ["item <command>", "List a bundle's items, or give one your own title"],
   ["change <command>", "List a bundle's changes by group, or move one to another group"],
@@ -87,6 +89,7 @@ const BUILT: Partial<
   change: changeCommand,
   image: imageCommand,
   check: checkCommand,
+  kit: kitCommand,
   claims: claimsCommand,
   engagement: engagementCommand,
   channels: channelsCommand,
