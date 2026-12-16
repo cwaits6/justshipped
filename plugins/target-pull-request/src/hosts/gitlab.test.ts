@@ -11,7 +11,7 @@ import {
   sha256,
   testCtx,
 } from "../__fixtures__/harness";
-import { pullRequestTarget } from "../index";
+import { pullRequestTarget, SKIPPED } from "../index";
 import { TRAILER } from "./ownership";
 
 const API = "https://gitlab.com/api/v4/projects/example%2Fpebble";
@@ -168,7 +168,11 @@ describe("GitLab", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({
+      links: [],
+      ids: {},
+      skipped: SKIPPED.notRecorded,
+    });
     expect(host.calls()).toEqual([`GET ${API}`, `GET ${BRANCH}`]);
     expect(logs.join("\n")).toMatch(/has no record of the commit it left there/);
   });
@@ -179,7 +183,11 @@ describe("GitLab", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({ links: [], ids });
+    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({
+      links: [],
+      ids,
+      skipped: SKIPPED.notRecorded,
+    });
     expect(host.calls()).toEqual([`GET ${API}`, `GET ${BRANCH}`]);
     expect(logs.join("\n")).toMatch(/no longer points at the commit this target recorded/);
   });
@@ -228,7 +236,11 @@ describe("GitLab", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({ links: [], ids });
+    expect(await pullRequestTarget.publish(ctx, { dir }, recorded)).toEqual({
+      links: [],
+      ids,
+      skipped: SKIPPED.unknownAccount,
+    });
     expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     expect(host.calls().filter((call) => call.includes("/repository/files/"))).toEqual([]);
     expect(logs.join("\n")).toMatch(/does not say which account the token belongs to/);

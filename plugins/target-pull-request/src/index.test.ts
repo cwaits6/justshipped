@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Buffer } from "node:buffer";
+import { ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  b64,
   cleanBundles,
   fixture,
   pebbleBundle,
@@ -8,7 +11,7 @@ import {
   releaseJson,
   testCtx,
 } from "./__fixtures__/harness";
-import { pullRequestTarget } from "./index";
+import { pullRequestTarget, sendPullRequest } from "./index";
 
 const parse = (settings: Record<string, unknown>) =>
   pullRequestTarget.settings.parse({ host: "github", repo: "example/pebble", ...settings });
@@ -254,5 +257,77 @@ describe("pullRequestTarget", () => {
     );
     expect(sent).not.toContain("PEBBLE-SEC-1");
     expect(sent).not.toContain("Pebble Pro subscriptions");
+  });
+});
+
+describe("sendPullRequest", () => {
+  it("builds the files from the base branch, then commits them as a draft pull request", async () => {
+    const data = await fixture("github");
+    const api = "https://api.github.com/repos/example/pebble";
+    const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/contents/docs/changelog.md?ref=main`]: {
+        body: { type: "file", encoding: "base64", content: b64("# Changelog\n") },
+      },
+      [`GET ${api}/git/ref/heads/notes/1.4.0`]: { status: 404, body: {} },
+      [`GET ${api}/git/ref/heads/main`]: { body: data.baseRef },
+      [`GET ${api}/git/commits/1111111111111111111111111111111111111111`]: {
+        body: data.baseCommit,
+      },
+      [`POST ${api}/git/blobs`]: { status: 201, body: data.blob },
+      [`POST ${api}/git/trees`]: { status: 201, body: data.tree },
+      [`POST ${api}/git/commits`]: { status: 201, body: data.commit },
+      [`POST ${api}/git/refs`]: { status: 201, body: data.headRef },
+      [`GET ${api}/pulls?state=open&head=example%3Anotes%2F1.4.0&base=main`]: { body: [] },
+      [`POST ${api}/pulls`]: { status: 201, body: data.pull },
+    });
+    const bundle = ReleaseBundle.parse(JSON.parse(releaseJson()));
+    const read: string[] = [];
+    const result = await sendPullRequest(
+      testCtx(host.fetch, env).ctx,
+      { host: "github", repo: "example/pebble", existing: {} },
+      {
+        bundle,
+        branch: "notes/1.4.0",
+        title: "docs: changelog entry for Pebble 1.4.0",
+        body: "The entry.",
+        files: async (readFile) => {
+          const bytes = await readFile("docs/changelog.md");
+          const text = new TextDecoder().decode(bytes);
+          read.push(text);
+          return [
+            { path: "docs/changelog.md", bytes: new TextEncoder().encode(`${text}\n## 1.4.0\n`) },
+          ];
+        },
+      },
+    );
+    expect(read).toEqual(["# Changelog\n"]);
+    const [blob] = host.sent("POST", `${api}/git/blobs`);
+    expect(
+      Buffer.from(
+        ((blob as { body: unknown }).body as { content: string }).content,
+        "base64",
+      ).toString(),
+    ).toBe("# Changelog\n\n## 1.4.0\n");
+    expect(host.sent("POST", `${api}/pulls`)[0]?.body).toMatchObject({
+      draft: true,
+      head: "notes/1.4.0",
+      title: "docs: changelog entry for Pebble 1.4.0",
+    });
+    expect(result.links).toEqual([expect.objectContaining({ label: "Draft pull request" })]);
+    expect(result.ids).toMatchObject({ branch: "notes/1.4.0" });
+  });
+
+  it("refuses a branch name that is not usable before any request", async () => {
+    const host = recorder({});
+    const bundle = ReleaseBundle.parse(JSON.parse(releaseJson()));
+    await expect(
+      sendPullRequest(
+        testCtx(host.fetch, env).ctx,
+        { host: "github", repo: "example/pebble", existing: {} },
+        { bundle, branch: "notes/../x", title: "t", body: "b", files: [] },
+      ),
+    ).rejects.toThrow(/branch name/);
+    expect(host.requests).toEqual([]);
   });
 });

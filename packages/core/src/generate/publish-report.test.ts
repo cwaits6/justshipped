@@ -289,6 +289,72 @@ describe("the report of a run", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("does not count a target that sent nothing, and keeps what it recorded before", async () => {
+    // A pull request target: it opens a draft, then a re-run finds its checks refuse.
+    let answer: Awaited<ReturnType<ReturnType<typeof defineTargetPlugin>["publish"]>> = {
+      links: [{ label: "Draft pull request", url: "https://github.com/example/pebble/pull/12" }],
+      ids: { branch: "justshipped/1.2.0", head: "h1", pull_request: "12" },
+    };
+    const plugin = defineTargetPlugin({
+      id: "pebble-pr",
+      kind: "target",
+      version: "0.0.0",
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      settings: z.object({ existing: z.record(z.string(), z.string()).default({}) }),
+      async plan() {
+        return { summary: "Open a draft pull request", actions: [] };
+      },
+      async publish() {
+        return answer;
+      },
+    });
+    const run = () => publishTargetsDetailed(options([{ plugin: "pebble-pr" }], [plugin]));
+    const reason = "No pull request was opened or updated: the branch moved.";
+
+    // A plugin of one's own is handed the whole bundle: every piece.
+    expect((await run()).summary).toMatchObject({ pieces: 5, sent: 5, complete: true });
+    const first = await readFile(join(dir, "published.json"), "utf8");
+
+    // Refused, with only the ids it was handed back: nothing new to record.
+    answer = { links: [], ids: { branch: "justshipped/1.2.0", head: "h1", pull_request: "12" } };
+    answer.skipped = reason;
+    const refused = await run();
+    expect(refused.outcomes).toEqual([{ id: "pebble-pr", plugin: "pebble-pr", notSent: reason }]);
+    expect(refused.summary).toEqual({ pieces: 5, sent: 0, heldBack: [], complete: false });
+    expect(await readFile(join(dir, "published.json"), "utf8")).toBe(first);
+
+    // Refused after it moved the branch: the new head is added, the pull request stays.
+    answer = { links: [], ids: { branch: "justshipped/1.2.0", head: "h2" }, skipped: reason };
+    expect((await run()).summary.sent).toBe(0);
+    expect((await readPublished(dir))["pebble-pr"]).toMatchObject({
+      links: [{ label: "Draft pull request", url: "https://github.com/example/pebble/pull/12" }],
+      ids: { branch: "justshipped/1.2.0", head: "h2", pull_request: "12" },
+    });
+
+    // A reason shaped like a credential is never shown.
+    answer = { links: [], ids: {}, skipped: `token ghp_${"a".repeat(36)} refused` };
+    expect((await run()).outcomes[0]?.notSent).toBe("The target sent nothing.");
+  });
+
+  it("writes no published.json for a target that sent nothing on its first run", async () => {
+    const plugin = defineTargetPlugin({
+      id: "pebble-pr",
+      kind: "target",
+      version: "0.0.0",
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      settings: z.object({}),
+      async plan() {
+        return { summary: "Open a draft pull request", actions: [] };
+      },
+      async publish() {
+        return { links: [], ids: {}, skipped: "No pull request was opened or updated." };
+      },
+    });
+    const report = await publishTargetsDetailed(options([{ plugin: "pebble-pr" }], [plugin]));
+    expect(report.outcomes[0]?.notSent).toBe("No pull request was opened or updated.");
+    expect(existsSync(join(dir, "published.json"))).toBe(false);
+  });
+
   it("names what approvals hold back once, and not as a warning per target", async () => {
     const { plugin } = account();
     const seen: string[][] = [];

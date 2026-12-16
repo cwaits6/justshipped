@@ -17,6 +17,8 @@ import { writeChecklist } from "./checklist";
 import { attachWarnings, HttpError } from "./errors";
 import type { Studio } from "./studio";
 
+type TargetLink = { label: string; url: string };
+
 interface Resolved {
   id: string;
   plugin: TargetPlugin;
@@ -145,6 +147,24 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
     logger: { ...base.logger, warn: (message: string) => said.push(message) },
   };
   const checklist = () => writeChecklist(studio, located, gate);
+  // What a target made before it failed, or before it stopped and sent nothing: added to its
+  // earlier ids and links, so the next try updates those and creates only what is missing.
+  const recordBeside = async (made: { links: TargetLink[]; ids: Record<string, string> }) => {
+    const kept = withoutSecrets(made);
+    const published = new Map(Object.entries(await readPublished(dir)));
+    const before = published.get(id);
+    // As the ids: the links of drafts this try did not reach stay on record.
+    // The record may have been edited by hand, so they are looked at as a result is.
+    const earlier = withoutSecrets({ links: before?.links ?? [], ids: {} }).links.filter(
+      (old) => !kept.links.some((link) => link.label === old.label),
+    );
+    published.set(id, {
+      publishedAt: studio.now().toISOString(),
+      links: [...earlier, ...kept.links],
+      ids: { ...before?.ids, ...kept.ids },
+    });
+    await writePublished(dir, Object.fromEntries(published));
+  };
   const result = await withTargetBundle(
     dir,
     seesInternal(studio, target),
@@ -157,20 +177,7 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
     if (made !== undefined) {
       let recorded = false;
       await (async () => {
-        const kept = withoutSecrets(made);
-        const published = new Map(Object.entries(await readPublished(dir)));
-        const before = published.get(id);
-        // As the ids: the links of drafts this try did not reach stay on record.
-        // The record may have been edited by hand, so they are looked at as a result is.
-        const earlier = withoutSecrets({ links: before?.links ?? [], ids: {} }).links.filter(
-          (old) => !kept.links.some((link) => link.label === old.label),
-        );
-        published.set(id, {
-          publishedAt: studio.now().toISOString(),
-          links: [...earlier, ...kept.links],
-          ids: { ...before?.ids, ...kept.ids },
-        });
-        await writePublished(dir, Object.fromEntries(published));
+        await recordBeside(made);
         recorded = true;
         await checklist();
       })().catch((failure: unknown) => {
@@ -187,6 +194,25 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
     attachWarnings(error, shownWarnings(said));
     throw error;
   });
+  if (typeof result.skipped === "string" && result.skipped.trim() !== "") {
+    // The target ran and sent nothing (a pull request its checks refused): not shown as shared.
+    // Only ids it really made, such as a branch head it moved, are added to what was recorded.
+    const { links: madeLinks, ids: madeIds } = withoutSecrets(result);
+    const before = (await readPublished(dir))[id]?.ids ?? {};
+    if (
+      madeLinks.length > 0 ||
+      Object.entries(madeIds).some(([key, value]) => before[key] !== value)
+    ) {
+      await recordBeside(result);
+    }
+    const reason = result.skipped.replace(/\s+/g, " ").trim().slice(0, 500);
+    throw new HttpError(
+      409,
+      holdsSecret(reason) ? "The target sent nothing." : reason,
+      undefined,
+      shownWarnings(said),
+    );
+  }
   // A link or id shaped like a credential is dropped: it is neither stored nor shown.
   const { links, ids } = withoutSecrets(result);
   const published = new Map(Object.entries(await readPublished(dir)));

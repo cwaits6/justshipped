@@ -51,6 +51,8 @@
     "@justshipped/plugin-source-shortcut": "workspace:*",
     "@justshipped/plugin-target-app-store": "workspace:*",
     "@justshipped/plugin-target-buffer": "workspace:*",
+    "@justshipped/plugin-target-changelog-file": "workspace:*",
+    "@justshipped/plugin-target-fastlane": "workspace:*",
     "@justshipped/plugin-target-folder": "workspace:*",
     "@justshipped/plugin-target-devto": "workspace:*",
     "@justshipped/plugin-target-ghost": "workspace:*",

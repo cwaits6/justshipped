@@ -30,6 +30,8 @@ const TARGET_PIECES: Readonly<Record<string, readonly string[] | "social">> = {
   "gitlab-release": ["changelog"],
   "gitea-release": ["changelog"],
   "pull-request": ["changelog"],
+  "changelog-file": ["changelog"],
+  fastlane: ["app-store", "play"],
   "app-store": ["app-store"],
   play: ["play"],
   devto: ["post"],
@@ -53,9 +55,26 @@ const TARGET_PIECES: Readonly<Record<string, readonly string[] | "social">> = {
 function firstPartyPieces(
   plugin: TargetPlugin,
   firstParty: readonly TargetPlugin[],
+  settings?: unknown,
 ): readonly string[] | "social" | undefined {
   if (!firstParty.includes(plugin) || !Object.hasOwn(TARGET_PIECES, plugin.id)) return undefined;
-  return TARGET_PIECES[plugin.id];
+  const sends = TARGET_PIECES[plugin.id];
+  return plugin.id === "fastlane" ? fastlanePieces(settings, sends) : sends;
+}
+
+/** The fastlane target sends only the text of the stores its `stores` setting names. */
+function fastlanePieces(
+  settings: unknown,
+  all: readonly string[] | "social" | undefined,
+): readonly string[] | "social" | undefined {
+  const stores =
+    typeof settings === "object" && settings !== null
+      ? (settings as Record<string, unknown>).stores
+      : undefined;
+  if (!Array.isArray(stores)) return all;
+  return stores.flatMap((store) =>
+    store === "app_store" ? ["app-store"] : store === "play" ? ["play"] : [],
+  );
 }
 
 /** The review state of a bundle's pieces, for the publish that sends them. */
@@ -82,7 +101,7 @@ export function targetPieces(
   pieces: readonly ReviewPiece[],
   settings?: unknown,
 ): ReviewPiece[] {
-  const sends = firstPartyPieces(plugin, firstParty);
+  const sends = firstPartyPieces(plugin, firstParty, settings);
   if (sends === "social") return socialPieces(pieces, settings);
   return sends === undefined ? [...pieces] : pieces.filter((piece) => sends.includes(piece.id));
 }
@@ -124,7 +143,7 @@ export function gateSkip(
   settings?: unknown,
 ): string | undefined {
   if (gate.unapproved.length === 0) return undefined;
-  const sends = firstPartyPieces(plugin, firstParty);
+  const sends = firstPartyPieces(plugin, firstParty, settings);
   if (sends === "social") {
     const own = socialPieces(gate.pieces, settings);
     const waiting = socialPieces(gate.unapproved, settings);
@@ -147,7 +166,7 @@ export function gateNote(
   settings?: unknown,
 ): string | undefined {
   if (gate.unapproved.length === 0) return undefined;
-  const sends = firstPartyPieces(plugin, firstParty);
+  const sends = firstPartyPieces(plugin, firstParty, settings);
   const left =
     sends === "social"
       ? socialPieces(gate.unapproved, settings)

@@ -6,7 +6,9 @@ import {
   copyCommandOf,
   copyLine,
   failedLines,
+  reportExitCode,
   reportHeading,
+  summaryLines,
   targetLines,
 } from "./publish-report";
 
@@ -172,5 +174,81 @@ describe("failedLines", () => {
       "Sent 0 of 3 pieces.",
       "Held back, not approved yet (2): Bluesky post, Slack message.",
     ]);
+  });
+});
+
+describe("file-writing targets", () => {
+  it("say what they wrote, or that they left a draft pull request", () => {
+    const summary = { pieces: 1, sent: 1, heldBack: [], complete: true };
+    const files = [
+      { id: "docs", plugin: "changelog-file", links: [], ids: { path: "docs/changelog.mdx" } },
+      {
+        id: "store",
+        plugin: "fastlane",
+        links: [],
+        ids: { path: "fastlane/metadata", app_store: "2 file(s)" },
+      },
+    ];
+    expect(targetLines(files, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ docs: wrote docs/changelog.mdx",
+      "✓ store: wrote fastlane/metadata",
+    ]);
+    expect(reportHeading("releases/1.2.0", { outcomes: files, summary })).toMatch(
+      /^Files written for/,
+    );
+    const pull = [
+      {
+        id: "docs",
+        plugin: "changelog-file",
+        links: [{ label: "Draft pull request", url: "https://github.com/example/pebble/pull/7" }],
+        ids: { branch: "justshipped/changelog/1.2.0" },
+      },
+    ];
+    expect(targetLines(pull, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ docs: draft saved, Draft pull request https://github.com/example/pebble/pull/7",
+    ]);
+    expect(reportHeading("releases/1.2.0", { outcomes: pull, summary })).toMatch(/^Drafts created/);
+    // Sent as a pull request with nothing to commit: the base branch already had the files.
+    const onBase = [
+      { id: "docs", plugin: "changelog-file", links: [], ids: { branch: "x", head: "abc" } },
+    ];
+    expect(targetLines(onBase, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ docs: nothing to commit, the base branch already has these files",
+    ]);
+    const heading = reportHeading("releases/1.2.0", { outcomes: onBase, summary });
+    expect(heading).not.toMatch(/^Files written|^Drafts created/);
+  });
+
+  it("say a delivery the pull request checks refused was not sent, and why", () => {
+    const reason =
+      "No pull request was opened or updated: the branch already exists at a commit this target did not record.";
+    const marks = { prompt: ">", check: "✓" } as never;
+    const refused = { id: "docs", plugin: "changelog-file", notSent: reason };
+    // The core counts no piece of a target that sent nothing, and the run is not complete.
+    const summary = { pieces: 1, sent: 0, heldBack: [], complete: false };
+    expect(targetLines([refused], marks)).toEqual([`– docs: not sent. ${reason}`]);
+    expect(reportHeading("releases/1.2.0", { outcomes: [refused], summary })).toBe(
+      "Nothing sent for releases/1.2.0",
+    );
+    expect(summaryLines({ outcomes: [refused], summary })).toEqual(["Sent 0 of 1 piece."]);
+    expect(reportExitCode({ outcomes: [refused], summary }, true)).toBe(7);
+    expect(reportExitCode({ outcomes: [refused], summary }, false)).toBe(0);
+
+    // Beside a target that did send, the run reads as partly sent, never as sent.
+    const written = { id: "site", plugin: "folder", links: [], ids: { path: "dist/site" } };
+    const both = { pieces: 2, sent: 1, heldBack: [], complete: false };
+    const heading = reportHeading("releases/1.2.0", {
+      outcomes: [written, refused],
+      summary: both,
+    });
+    expect(heading).toBe("Partly sent releases/1.2.0");
+    expect(targetLines([written, refused], marks)).toEqual([
+      "✓ site: copied to dist/site",
+      `– docs: not sent. ${reason}`,
+    ]);
+
+    // The reason goes through `printable`, like every other string a plugin hands back.
+    const hostile = { ...refused, notSent: "No pull request.\u001b[31m red" };
+    expect(targetLines([hostile], marks)[0]).not.toContain("\u001b");
   });
 });
