@@ -181,7 +181,14 @@ function guard(fetchImpl: typeof globalThis.fetch, seen: Seen): typeof globalThi
       seen.refused = method;
       throw new Error("refused a send or schedule endpoint");
     }
-    const response = await fetchImpl(input, init);
+    let response: Response;
+    try {
+      response = await fetchImpl(input, init);
+    } catch (error) {
+      // The service may have taken the write before the connection failed.
+      if (method !== "GET" && method !== "HEAD") seen.wrote = true;
+      throw error;
+    }
     if (!response.ok) seen.error = { method, status: response.status };
     else if (method !== "GET" && method !== "HEAD") seen.wrote = true;
     return response;
@@ -323,10 +330,22 @@ async function runOne(
       });
       made = { links: outcome?.links ?? [], ids: outcome?.ids ?? {} };
       if (outcome?.notSent !== undefined || outcome?.skipped !== undefined) {
-        return { id: spec.id, status: "failed", detail: "the target sent nothing", made };
+        const failed: SmokeResult = {
+          id: spec.id,
+          status: "failed",
+          detail: "the target sent nothing",
+          made,
+        };
+        return leftover(spec, seen, failed, made);
       }
       if (made.links.length === 0 && Object.keys(made.ids).length === 0) {
-        return { id: spec.id, status: "failed", detail: "the target made nothing", made };
+        const failed: SmokeResult = {
+          id: spec.id,
+          status: "failed",
+          detail: "the target made nothing",
+          made,
+        };
+        return leftover(spec, seen, failed, made);
       }
     } catch (error) {
       const failed: SmokeResult = {
@@ -336,18 +355,7 @@ async function runOne(
       };
       // A target that made something before it failed: said, so a person can delete it.
       const partly = publishReport(error)?.outcomes.find((outcome) => outcome.id === spec.id);
-      if (partly?.links?.length || Object.keys(partly?.ids ?? {}).length > 0) {
-        const left = { links: partly?.links ?? [], ids: partly?.ids ?? {} };
-        return { ...failed, made: left, cleanup: `delete by hand: ${spec.manual(left)}` };
-      }
-      // The service took a write but the target said nothing of it: a draft may still appear.
-      if (seen.wrote) {
-        return {
-          ...failed,
-          cleanup: `look in ${spec.id} for a draft labelled "${SMOKE_LABEL}" and delete it by hand`,
-        };
-      }
-      return failed;
+      return leftover(spec, seen, failed, { links: partly?.links ?? [], ids: partly?.ids ?? {} });
     }
     return {
       id: spec.id,
@@ -361,6 +369,23 @@ async function runOne(
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * A failed run that may have left something behind says how a person can delete it:
+ * by what it reported, or else by label when the service took a write the target did not report.
+ */
+function leftover(spec: SmokeSpec, seen: Seen, failed: SmokeResult, left: Made): SmokeResult {
+  if (left.links.length > 0 || Object.keys(left.ids).length > 0) {
+    return { ...failed, made: left, cleanup: `delete by hand: ${spec.manual(left)}` };
+  }
+  if (seen.wrote) {
+    return {
+      ...failed,
+      cleanup: `look in ${spec.id} for a draft labelled "${SMOKE_LABEL}" and delete it by hand`,
+    };
+  }
+  return failed;
 }
 
 /** Read through a call, so the `delete` before the cleanup does not narrow it away. */

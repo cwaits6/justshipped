@@ -326,6 +326,56 @@ describe("the live smoke test", () => {
       });
     });
 
+    it("says to look for the draft when a target wrote and then returned nothing", async () => {
+      const { fetch } = service(() => Response.json({}));
+      const empty = defineTargetPlugin({
+        ...plugin("/drafts"),
+        async publish(ctx) {
+          await ctx.fetch("https://pebble.example.com/drafts", { method: "POST" });
+          return { links: [], ids: {} };
+        },
+      });
+      const { results } = await smoke({
+        only: "pebble-drafts",
+        env: { PEBBLE_DRAFTS_KEY: SECRET },
+        fetch,
+        specs: [spec],
+        plugins: [empty],
+      });
+      expect(results[0]).toMatchObject({
+        status: "failed",
+        detail: "the target made nothing",
+        cleanup: `look in pebble-drafts for a draft labelled "[Smoke test] Pebble 0.0.0-smoke" and delete it by hand`,
+      });
+    });
+
+    it("says to look for the draft when the connection dropped during a write", async () => {
+      const fetch = (async (
+        _input: string | URL | Request,
+        _init?: RequestInit,
+      ): Promise<Response> => {
+        throw new TypeError("connection reset");
+      }) as typeof globalThis.fetch;
+      const dropped = defineTargetPlugin({
+        ...plugin("/drafts"),
+        async publish(ctx) {
+          await ctx.fetch("https://pebble.example.com/drafts", { method: "POST" });
+          return made;
+        },
+      });
+      const { results } = await smoke({
+        only: "pebble-drafts",
+        env: { PEBBLE_DRAFTS_KEY: SECRET },
+        fetch,
+        specs: [spec],
+        plugins: [dropped],
+      });
+      expect(results[0]).toMatchObject({
+        status: "failed",
+        cleanup: `look in pebble-drafts for a draft labelled "[Smoke test] Pebble 0.0.0-smoke" and delete it by hand`,
+      });
+    });
+
     it("refuses a send or schedule endpoint before it is called", async () => {
       for (const path of ["/broadcasts/b1/send", "/campaigns/c1/actions/schedule", "/test"]) {
         const { sent, fetch } = service(() => Response.json({}));
