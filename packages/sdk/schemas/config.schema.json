@@ -1577,6 +1577,20 @@
             "propose",
             "write"
           ]
+        },
+        "new_release": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "estimate": {
+              "default": "always",
+              "type": "string",
+              "enum": [
+                "always",
+                "never"
+              ]
+            }
+          }
         }
       }
     },

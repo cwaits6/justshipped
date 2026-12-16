@@ -60,6 +60,13 @@ export function Rail({
         </h2>
         {bundlesError && <p className="rail-note">Could not load the releases.</p>}
         {bundles?.length === 0 && <p className="rail-note">No releases yet.</p>}
+        <a
+          className={`item${route.view === "new" ? " on" : ""}`}
+          href={routeHref({ view: "new" })}
+          aria-current={route.view === "new" ? "page" : undefined}
+        >
+          New release
+        </a>
         <ul>
           {bundles?.map((bundle) => {
             const on = bundle.version === current;

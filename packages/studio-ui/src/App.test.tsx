@@ -262,3 +262,22 @@ test("the kit offers to write a platform the settings turn on, from the settings
     }),
   ).toBeTruthy();
 });
+
+test("with no release yet, the page and the rail offer New release, which opens its page", async () => {
+  vi.mocked(api.listBundles).mockResolvedValue([]);
+  vi.mocked(api.newReleaseDraft).mockResolvedValue({ model: false, estimate: "always" });
+  window.location.hash = "#/";
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "No releases yet", level: 1 })).toBeTruthy();
+  const releases = within(screen.getByRole("navigation", { name: "Releases" }));
+  expect(releases.getByRole("link", { name: "New release" }).getAttribute("href")).toBe("#/new");
+  const main = within(screen.getByRole("main"));
+  const start = main.getByRole("link", { name: "New release" });
+  expect(start.getAttribute("href")).toBe("#/new");
+  window.location.hash = "#/new";
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(await screen.findByRole("heading", { name: "New release", level: 1 })).toBeTruthy();
+  expect(releases.getByRole("link", { name: "New release" }).getAttribute("aria-current")).toBe(
+    "page",
+  );
+});

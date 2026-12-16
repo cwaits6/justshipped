@@ -57,10 +57,11 @@ test("the rail lists the roundups under their own heading", async () => {
   expect(shared.getAttribute("aria-current")).toBeNull();
   // The releases keep their own list, with nothing marked open.
   const releases = within(screen.getByRole("navigation", { name: "Releases" }));
-  expect(releases.getAllByRole("link").map((link) => link.getAttribute("aria-current"))).toEqual([
-    null,
-    null,
-  ]);
+  expect(
+    within(releases.getByRole("list"))
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("aria-current")),
+  ).toEqual([null, null]);
 });
 
 test("the rail has no roundups heading when there is none", async () => {

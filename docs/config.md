@@ -779,16 +779,21 @@ How the local studio (`justshipped studio`) behaves while it runs. The studio re
 | `studio` | object | | |
 | `studio.config_notice` | boolean | `true` | |
 | `studio.rewrite` | string | `"propose"` | `propose`, `write` |
+| `studio.new_release` | object | | |
+| `studio.new_release.estimate` | string | `"always"` | `always`, `never` |
 <!-- generated:studio:end -->
 
 ```yaml
 studio:
   config_notice: true   # say on an open page when the config file changed on disk
   rewrite: propose      # or write: put a rewrite straight into the file
+  new_release:
+    estimate: always    # or never: skip the cost estimate before New release runs
 ```
 
 - `config_notice: false` stops the notice "Settings changed in justshipped.config.yaml since this page opened" on an open studio page. It hides the notice only: **Share…** plans and sends from the file as it is now with either value, and a config that cannot be read or is not valid at that moment is an error on the screen, never a fall back to the one the studio started with.
 - `rewrite: propose` (the default) holds a per-piece or per-paragraph **Rewrite** as a proposal: the old and the new text side by side, with **Keep** and **Discard**. Nothing is written to the file until **Keep**, so a discarded rewrite leaves the file and its hash as they were. `rewrite: write` writes the new text to the file at once, as earlier versions did. With either value, **Undo last rewrite** puts back the text a kept rewrite replaced.
+- `new_release.estimate: always` (the default) makes **New release** offer **Estimate cost** first when a model is set up: the studio asks the model to sort and group the changes, as `generate --dry-run` does, and shows the low and high cost of the rest before you choose **Generate**. `never` leaves that step out, for a team that does not want the extra calls. With either value the page asks before it runs, and with no model it writes by rules at no AI cost.
 
 ## `roundup`
 

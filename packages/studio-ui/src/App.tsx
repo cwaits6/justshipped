@@ -16,6 +16,7 @@ import {
 import { KitScreen } from "./kit/KitScreen.js";
 import type { AppInfo } from "./kit/Previews.js";
 import { editedPaths } from "./kit/pieces.js";
+import { NewRelease } from "./NewRelease.js";
 import { RefineScreen } from "./refine/RefineScreen.js";
 import { ReviewScreen } from "./review/ReviewScreen.js";
 import {
@@ -25,7 +26,7 @@ import {
   roundupName,
   roundupRelease,
 } from "./roundup.js";
-import { parseRoute, type Route, routeHref } from "./routes.js";
+import { kitHref, parseRoute, type Route, routeHref } from "./routes.js";
 import { Settings } from "./settings/Settings.js";
 import { ConfigNotice, useConfigNotice } from "./shell/ConfigNotice.js";
 import { Rail, type Theme } from "./shell/Rail.js";
@@ -182,7 +183,15 @@ export function App() {
         {notice.changed !== undefined && (
           <ConfigNotice file={notice.changed} onDismiss={notice.dismiss} />
         )}
-        {route.view === "templates" ? (
+        {route.view === "new" ? (
+          <NewRelease
+            announce={announce}
+            onMade={(made) => {
+              void loadBundles();
+              window.location.hash = kitHref(made);
+            }}
+          />
+        ) : route.view === "templates" ? (
           <TemplatesScreen />
         ) : route.view === "template" ? (
           <TemplateEditor
@@ -243,8 +252,13 @@ function Home({
         <>
           <h1>No releases yet</h1>
           <p className="sub">
-            Run <code>justshipped generate</code> in your repository. Each release shows up here
-            with its launch kit.
+            Start the first one here, or run <code>justshipped generate</code> in your repository.
+            Each release shows up here with its launch kit.
+          </p>
+          <p>
+            <a className="btn primary" href={routeHref({ view: "new" })}>
+              New release
+            </a>
           </p>
         </>
       )}

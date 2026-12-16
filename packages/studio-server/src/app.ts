@@ -51,6 +51,12 @@ import { envStatus } from "./env-status";
 import { HttpError, StudioStartError, warningsOf } from "./errors";
 import { ItemOverrideRequest, renameItem } from "./items";
 import { learnedView } from "./learned";
+import {
+  estimateNewRelease,
+  NewReleaseRequest,
+  newReleaseDraft,
+  startNewRelease,
+} from "./new-release";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
@@ -284,6 +290,23 @@ export function createStudioApp(options: StudioOptions): Hono {
   const bundleOf = (c: Context) => locateBundle(studio, c.req.param("version") ?? "");
 
   app.get("/api/bundles", async (c) => c.json(await listBundles(studio)));
+
+  // New release: the next release as detected (git only, outside the writer queue), its cost,
+  // the run itself through the writer queue, and how the run is going.
+  app.get("/api/releases/new", async (c) =>
+    c.json(await newReleaseDraft(studio), 200, { "cache-control": "no-store" }),
+  );
+  app.post("/api/releases/new/estimate", async (c) => {
+    const request = NewReleaseRequest.parse(await jsonBody(c));
+    return c.json(await estimateNewRelease(studio, request), 200, { "cache-control": "no-store" });
+  });
+  app.post("/api/releases/new", async (c) => {
+    const request = NewReleaseRequest.parse(await jsonBody(c));
+    return c.json(await startNewRelease(studio, request));
+  });
+  app.get("/api/releases/new/status", (c) =>
+    c.json(studio.newRelease, 200, { "cache-control": "no-store" }),
+  );
 
   app.get("/api/bundles/:version", async (c) => {
     const { dir, bundle } = await bundleOf(c);

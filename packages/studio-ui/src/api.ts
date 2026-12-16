@@ -628,6 +628,57 @@ export function patchConfig(patch: Record<string, unknown>): Promise<Config> {
   return json("api/config", send("PATCH", patch));
 }
 
+/** What the studio detects for the next release. */
+export interface NewReleaseDraft {
+  detected?: { version: string; from: string | null; to: string; prerelease: boolean };
+  /** Why nothing was detected, in plain words. */
+  problem?: string;
+  /** Whether a model is set up: then the run calls it and may cost money. */
+  model: boolean;
+  /** `studio.new_release.estimate`. */
+  estimate: "always" | "never";
+}
+
+export interface NewReleaseRequest {
+  version?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface NewReleaseEstimate {
+  version: string;
+  /** In USD; `null` when a model that would be called has no known price. */
+  cost: { low: number; high: number } | null;
+  calls: number;
+}
+
+export interface NewReleaseStatus {
+  running: boolean;
+  stage?: string;
+  version?: string;
+  ok?: boolean;
+  error?: string;
+  finishedAt?: string;
+}
+
+export function newReleaseDraft(): Promise<NewReleaseDraft> {
+  return json("api/releases/new");
+}
+
+/** Asks the model to sort and group the changes and counts the rest. Writes nothing. */
+export function estimateNewRelease(request: NewReleaseRequest): Promise<NewReleaseEstimate> {
+  return json("api/releases/new/estimate", send("POST", request));
+}
+
+/** Makes the release. Answers once the run is done; its progress is `newReleaseStatus`. */
+export function startNewRelease(request: NewReleaseRequest): Promise<{ version: string }> {
+  return json("api/releases/new", send("POST", request));
+}
+
+export function newReleaseStatus(): Promise<NewReleaseStatus> {
+  return json("api/releases/new/status");
+}
+
 /** Adds a first-party source or target to the config. Answers with the config as it then is. */
 export function addPlugin(request: AddPluginRequest): Promise<Config> {
   return json("api/config/plugins", send("POST", request));
