@@ -95,9 +95,17 @@ function versionOf(request: NewReleaseRequest): string | undefined {
   return request.version?.replace(/^v/, "");
 }
 
-/** One request's version and range, to match a run with the estimate made for it. */
-function estimateKey(request: NewReleaseRequest): string {
-  return JSON.stringify([versionOf(request) ?? null, request.from ?? null, request.to ?? null]);
+/**
+ * One request's version and range and the model settings priced, to match a run with the
+ * estimate made for it: a change to any of them needs an estimate of its own.
+ */
+function estimateKey(request: NewReleaseRequest, config: Config): string {
+  return JSON.stringify([
+    versionOf(request) ?? null,
+    request.from ?? null,
+    request.to ?? null,
+    config.model ?? null,
+  ]);
 }
 
 /** The field a refusal for want of an estimate names, so the page can show the estimate step. */
@@ -247,7 +255,7 @@ export async function estimateNewRelease(
       rest?.cost == null || sorted === null
         ? null
         : { low: sorted + rest.cost.low, high: sorted + rest.cost.high };
-    studio.newReleaseEstimated = estimateKey(request);
+    studio.newReleaseEstimated = estimateKey(request, config);
     return { version: result.range.version, cost, calls: rest?.calls ?? 0 };
   });
 }
@@ -284,7 +292,7 @@ export async function startNewRelease(
       if (
         fresh.studio.new_release.estimate === "always" &&
         hasModel(studio, fresh) &&
-        studio.newReleaseEstimated !== estimateKey(request)
+        studio.newReleaseEstimated !== estimateKey(request, fresh)
       ) {
         throw new HttpError(
           409,

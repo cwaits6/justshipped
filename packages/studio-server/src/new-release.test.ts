@@ -248,6 +248,13 @@ describe("POST /api/releases/new/estimate", () => {
     const other = await post("/api/releases/new", { from: "v1.0.0", to: "v1.1.0" });
     expect(other.status).toBe(409);
     expect(model.calls.length).toBe(calls);
+
+    // Nor does one made before the model settings changed.
+    const file = join(cwd, "justshipped.config.yaml");
+    await writeFile(file, AI_CONFIG.replace("claude-sonnet-5-5", "claude-opus-5-5"));
+    const changed = await post("/api/releases/new", { to: "v1.1.0" });
+    expect(changed.status).toBe(409);
+    expect(model.calls.length).toBe(calls);
     expect(existsSync(join(cwd, "releases"))).toBe(false);
   });
 
