@@ -7,6 +7,8 @@
 // the support memos (`outputs.site.support`, off by default). Beside the pages it writes the same
 // notes as Markdown (`changelog.md`) and an `llms.txt`, for support bots and coding agents.
 // Nothing is fetched unless releases are asked for, and a page loads nothing from another host.
+// Each index carries a search box and filters (`outputs.site.search`), run by the site's own
+// script in the reader's browser over the releases the page lists.
 import {
   lstat,
   mkdir,
@@ -49,7 +51,9 @@ import {
   type PageContext,
   type PageLanguage,
   type PageRelease,
+  type PageSearch,
   releasePage,
+  SEARCH_PATH,
   siteCss,
 } from "./pages";
 import { fetchReleaseBundles } from "./releases";
@@ -99,6 +103,13 @@ export interface SiteOptions {
   basePath?: string | undefined;
   /** The widget's script, copied to `widget/whats-new.js`. Left out when not given. */
   widget?: string | undefined;
+  /**
+   * The search script, written to `assets/search.js` and loaded by each index while search is
+   * on. Without it the site has no search.
+   */
+  search?: string | undefined;
+  /** Overrides `outputs.site.search.enabled`. */
+  searchEnabled?: boolean | undefined;
   /**
    * Add the bundle zips on the forge's Releases to the bundles on disk. Overrides
    * `outputs.site.from_releases`; needs `fetch`.
@@ -218,9 +229,10 @@ async function build(options: SiteOptions, scratch: string[]): Promise<SiteResul
         .map((s) => s.bundle.version),
     ),
   }));
+  const search = searchOf(config, options);
   const shown = new Map<string, string[]>();
   for (const lang of languages) {
-    const ctx: PageContext = { app, lang, languages, logo: brand.logo };
+    const ctx: PageContext = { app, lang, languages, logo: brand.logo, search };
     const releases: PageRelease[] = [];
     const sections: ChangelogSection[] = [];
     for (const source of sources) {
@@ -256,6 +268,8 @@ async function build(options: SiteOptions, scratch: string[]): Promise<SiteResul
   // GitHub Pages would otherwise run the folder through Jekyll, which skips some names.
   files.set(".nojekyll", "");
   if (options.widget !== undefined) files.set(WIDGET_PATH, options.widget);
+  if (search !== undefined && options.search !== undefined && shown.size > 0)
+    files.set(SEARCH_PATH, options.search);
 
   if (shown.size === 0 && options.allowEmpty !== true) {
     const { keep } = config.outputs;
@@ -294,6 +308,16 @@ async function build(options: SiteOptions, scratch: string[]): Promise<SiteResul
         ? {}
         : { releases: { looked: released.releases, bundles: released.dirs.length } }),
     },
+  };
+}
+
+/** The index's search, when it is on and its script was given. */
+function searchOf(config: Config, options: SiteOptions): PageSearch | undefined {
+  const { enabled, filters } = config.outputs.site.search;
+  if (!(options.searchEnabled ?? enabled) || options.search === undefined) return undefined;
+  return {
+    filters,
+    areas: Object.entries(config.app.areas).map(([id, area]) => ({ id, name: area.name ?? id })),
   };
 }
 

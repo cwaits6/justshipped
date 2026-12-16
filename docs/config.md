@@ -451,6 +451,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.site.support` | boolean | `false` | |
 | `outputs.site.from_releases` | boolean | `false` | |
 | `outputs.site.releases_limit` | integer | `100` | 1 to 500 |
+| `outputs.site.search` | object | | |
+| `outputs.site.search.enabled` | boolean | `true` | |
+| `outputs.site.search.filters` | list of string | `["area","version","month"]` | `area`, `version`, `month` |
 | `outputs.keep` | object | | |
 | `outputs.keep.mode` | string | `"none"` | `none`, `branch`, `pr` |
 | `outputs.keep.branch` | string | `"justshipped/bundles"` | matches `^(?![-./])(?!.*(?:\.\.\|\/\/\|\/\.\|@\{\|\.lock(?:\/\|$)))[A-Za-z0-9._@+/-]+(?<![./])$` |
@@ -533,6 +536,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
   - `keep.branch`: the branch `mode: branch` keeps bundles on, default `justshipped/bundles`. A plain branch name; the tool makes the branch and refuses one it did not make, your default branch, and the release's own bundle branch.
   - `keep.pr.branch` (default `justshipped-bundles/{version}`) and `keep.pr.base` (default: the repository's default branch) name the pull request's branches. `keep.pr.host` (`github`, `gitlab`, `gitea`), `keep.pr.repo`, `keep.pr.api_url` (https) and `keep.pr.token_env` (the **name** of the variable holding the token) default to the forge the run is on and its usual token variable.
 - `site.from_releases` builds the changelog site from the bundle zips on your forge's Releases as well as the bundles on disk, for a repository that keeps none (the same as `justshipped site --from-releases`). Off by default: the site then fetches nothing. `site.releases_limit` is how many of the newest Releases are looked at (default 100). See [Changelog site](site.md#where-the-bundles-come-from).
+- `site.search` puts a search box and filters on each index of the changelog site, run in the reader's browser by the site's own `assets/search.js` over the releases the page lists: nothing fetched, kept or sent, and without JavaScript the page reads as before. `site.search.enabled` (default `true`; `justshipped site --search` / `--no-search` for one build) turns it on or off; `site.search.filters` (default `[area, version, month]`) names the filters shown, in order, and `[]` leaves the search box alone. A filtered view is linkable (`?area=sync&month=2026-10`). See [Search and filters](site.md#search-and-filters).
 - `credits` says where contributors are thanked.
   - `credits.maintainers_only`: `skip` (the default) leaves the Release body's credits line out when everyone it would thank is a known owner or maintainer of the repository; `always` keeps it. Only the `github` source says who is a maintainer; an author whose role is unknown is thanked either way. See [Forge releases](targets.md#forge-releases).
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.

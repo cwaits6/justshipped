@@ -71,11 +71,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
     return typeof value === "string" ? value : "";
   }
 
-  /** Area ids from a list or a string of them (`"streaks reminders"`). */
-  function listOf(value) {
-    const list = typeof value === "string" ? value.split(/[\s,]+/) : value;
-    return Array.isArray(list) ? list.filter((id) => typeof id === "string" && id !== "") : [];
-  }
+  // @include areas.js
 
   /**
    * The entries of a `whats-new.json` (version 1, before items had areas, 2, or a later one: only
@@ -87,7 +83,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
     const version = data?.schemaVersion;
     if (!Number.isInteger(version) || version < 1 || !Array.isArray(data.entries)) return null;
     const wanted = new Set(areas);
-    const mine = (item) => item.areas.some((id) => wanted.has(id));
+    const mine = (item) => touches(item, wanted);
     let entries = data.entries
       .filter((entry) => entry && typeof entry.version === "string" && entry.version !== "")
       .map((entry) => ({
