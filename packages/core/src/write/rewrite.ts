@@ -229,7 +229,7 @@ export async function rewritePiece(
     );
   }
   // Line breaks and tabs are a person's own; any other control character is refused.
-  if (/\p{Cc}/u.test((input.instruction?.trim() ?? "").replace(/[\n\t]/g, ""))) {
+  if (/\p{Cc}/u.test((input.instruction?.trim() ?? "").replace(/\r\n|[\n\t]/g, ""))) {
     throw new RewriteError(
       "instruction-not-text",
       "An instruction may not hold control characters.",

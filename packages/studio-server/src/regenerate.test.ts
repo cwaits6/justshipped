@@ -117,6 +117,15 @@ describe("regenerate", () => {
     expect((await regenerate({ target: "launch:hacker-news:title:x" })).status).toBe(400);
   });
 
+  it("takes an instruction with Windows line breaks", async () => {
+    const model = fakeModel((req) =>
+      req.schema ? { object: { items: [] } } : { text: "## Pebble 1.1.0\n\nShort.\n" },
+    );
+    studio = await withModel(model);
+    const instruction = "Make this shorter.\r\nKeep the heading.";
+    expect((await regenerate({ target: "email", instruction })).status).toBe(204);
+  });
+
   it("turns a preset into its sentence", async () => {
     const model = fakeModel((req) =>
       req.schema ? { object: { items: [] } } : { text: "## Pebble 1.1.0\n\nShort.\n" },

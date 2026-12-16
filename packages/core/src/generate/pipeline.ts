@@ -756,8 +756,9 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
 
   const itemRenamesMode = options.itemRenames ?? config.review.item_renames;
   // Earlier text may describe a change that is now a security, embargoed or excluded one.
-  // Then none of it is kept, by the fallback, the unchanged pieces or a retry: the rules or the
-  // model write every file anew and stale files go as usual.
+  // Then none of the tool's earlier text is kept, by the fallback, the unchanged pieces or a
+  // retry: the rules or the model write every file anew and stale files go as usual. Edits
+  // saved in the bundle (a person's, or a rewrite saved as the model's) stand as on any run.
   const hidden = ({ classification: c }: Change) => c.security || c.embargoed || c.excluded;
   const earlierShown = new Set(
     (prior?.changes ?? []).filter((change) => !hidden(change)).map((change) => change.id),

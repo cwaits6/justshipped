@@ -98,7 +98,7 @@ export async function rewriteCommand(
   if (instruction !== undefined && instruction.trim().length > REWRITE_INSTRUCTION_MAX) {
     return usage(`--instruction is at most ${REWRITE_INSTRUCTION_MAX} characters.`);
   }
-  if (instruction !== undefined && /\p{Cc}/u.test(instruction.replace(/[\n\t]/g, ""))) {
+  if (instruction !== undefined && /\p{Cc}/u.test(instruction.replace(/\r\n|[\n\t]/g, ""))) {
     return usage("--instruction may not hold control characters.");
   }
 
