@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { lstat, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,6 +82,26 @@ describe("config", () => {
     expect((await lstat(file)).isSymbolicLink()).toBe(true);
     expect(await readFile(real, "utf8")).toContain("tone: plain");
     expect((await readdir(studio.cwd)).sort()).toEqual(before.sort());
+  });
+
+  it("keeps the config's mode, and writes through a link to a file not made yet", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    await chmod(file, 0o664);
+    const patch = () =>
+      studio.app.request("/api/config", json("PATCH", { voice: { tone: "plain" } }));
+    expect((await patch()).status).toBe(200);
+    expect((await stat(file)).mode & 0o777).toBe(0o664);
+
+    await studio.cleanup();
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const link = join(studio.cwd, "justshipped.config.yaml");
+    const missing = join(studio.cwd, "pebble.config.yaml");
+    await symlink(missing, link);
+    expect((await patch()).status).toBe(200);
+    expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await readFile(missing, "utf8")).toContain("tone: plain");
   });
 
   it("refuses a change that would make the config invalid, and writes nothing", async () => {

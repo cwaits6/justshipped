@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { ConfigError, loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
@@ -342,18 +352,38 @@ async function writeConfigChange(
  * symlinked config is written at its target, keeping the link, and the file keeps its mode.
  */
 async function replaceFile(file: string, text: string): Promise<void> {
-  // A config not written yet is made with the usual mode.
-  const target = await realpath(file).catch(() => file);
-  const mode = await stat(target).then(
+  const target = await writeTarget(file);
+  const existing = await stat(target).then(
     (found) => found.mode & 0o777,
-    () => 0o666,
+    () => undefined,
   );
   const temp = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
   try {
-    await writeFile(temp, text, { flag: "wx", mode });
+    await writeFile(temp, text, { flag: "wx" });
+    // Set after the write, as the umask would narrow a mode given when the file is made. A
+    // config not written yet takes the usual mode.
+    if (existing !== undefined) await chmod(temp, existing);
     await rename(temp, target);
   } catch (error) {
     await rm(temp, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+/**
+ * The file a save replaces: `file` itself, or the file its symlinks lead to, made when it does
+ * not exist yet (as a plain write through the link would), so the link is never replaced.
+ */
+async function writeTarget(file: string): Promise<string> {
+  let path = file;
+  for (let hops = 0; hops < 40; hops += 1) {
+    const found = await lstat(path).catch(() => undefined);
+    if (found === undefined || !found.isSymbolicLink()) {
+      // Folders on the way may be links too: the file's own folder is resolved for the rename.
+      const folder = await realpath(dirname(path)).catch(() => dirname(path));
+      return join(folder, basename(path));
+    }
+    path = resolve(dirname(path), await readlink(path));
+  }
+  throw new HttpError(409, "The config file is a chain of links that does not end.");
 }
