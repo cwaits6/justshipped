@@ -271,8 +271,10 @@ Built against each service's published API documentation (December 2026) and **n
 | Typefully | `posts[]` of the platform, for X, Threads, Bluesky and Mastodon | LinkedIn (not documented as a thread) |
 | Buffer | `metadata.<network>.thread[]`, the first entry the post's own text, for X, Bluesky, Threads and Mastodon | every other network |
 | Mixpost | One `content[]` block per post, for X, Threads, Bluesky and Mastodon | every other network (Mixpost makes a later block a comment, or drops it) |
-| Postiz | One `value[]` item per post, for X, Threads, Bluesky and Mastodon | every other network |
+| Postiz | One `value[]` item per post, for X, Threads, Bluesky and Mastodon; a re-run updates the opening post only (see below) | every other network |
 | Publer | No thread documented | every network |
+
+On a re-run, Buffer, Typefully and Mixpost send the whole thread again as one field of the draft, so the old thread is replaced. Postiz keeps each later post of a thread as a post of its own, and a later post sent without its id is added beside the old one. So when Postiz already holds a draft for the channel, a re-run updates only the opening post and says, in a warning, that the later posts were not changed. To have them rewritten, delete the draft in Postiz and run again: a recorded draft Postiz no longer lists is made again in full.
 
 **Review links.** Each scheduler records, per draft, the best link its service offers, in `published.json` only:
 

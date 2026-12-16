@@ -593,6 +593,49 @@ describe("postiz alt text, threads and app link", () => {
     ]);
   });
 
+  it("updates only a thread draft's opening post on a re-run, and says the later posts stayed", async () => {
+    await writeThreads();
+    const { ctx, requests, logs, target } = harness(answering);
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels, existing: { x: "post-draft-x" } }),
+    );
+    assertDraftOnly(requests);
+    const posts = drafts(requests)[0]?.posts ?? [];
+    const x = posts.find((post) => post.integration.id === channels.x);
+    // One value with the recorded id: a reply sent without its own id would be added beside the old one.
+    expect(x?.value.map((value) => ({ id: value.id, content: value.content }))).toEqual([
+      { id: "post-draft-x", content: THREAD[0] },
+    ]);
+    // Bluesky has no recorded draft, so its whole thread is still made.
+    const bluesky = posts.find((post) => post.integration.id === "int-bsky");
+    expect(bluesky?.value.map((value) => value.content)).toEqual([
+      "Pebble 1.2.0 is out on Bluesky.",
+      "Two.",
+    ]);
+    const warned = logs.filter((line) => line.includes("later posts of its thread"));
+    expect(warned).toEqual([
+      "Postiz draft post-draft-x for x: only its opening post was updated, and the later posts of its thread were not changed. To have them rewritten, delete the draft in Postiz and run again.",
+    ]);
+    expect(result.ids.x).toBe("post-draft-x");
+  });
+
+  it("makes the whole thread again when the recorded draft was deleted in Postiz", async () => {
+    await writeThreads();
+    const { ctx, requests, logs, target } = harness(answering);
+    await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels, existing: { x: "post-gone-x" } }),
+    );
+    const x = drafts(requests)[0]?.posts.find((post) => post.integration.id === channels.x);
+    expect(x?.value.map((value) => ({ id: value.id, content: value.content }))).toEqual(
+      THREAD.map((content) => ({ id: undefined, content })),
+    );
+    expect(logs.join("\n")).not.toContain("later posts of its thread");
+  });
+
   it("records the app link for each draft only when app_url is set", async () => {
     await writePebble();
     const { ctx, target } = harness();

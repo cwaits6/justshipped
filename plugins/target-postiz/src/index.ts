@@ -298,9 +298,18 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           if (post.thread !== undefined) {
             // The single post leads the thread: it is the piece a person edits and approves, and
             // the thread's opening post is written from it, so an edit made only there still counts.
-            if (THREAD_NETWORKS.has(network)) texts = [post.text, ...post.thread.slice(1)];
-            else
+            if (!THREAD_NETWORKS.has(network)) {
               pending.push(`Postiz takes no thread for ${post.channel}: the single post was sent.`);
+            } else if (existing === undefined) {
+              texts = [post.text, ...post.thread.slice(1)];
+            } else {
+              // A reply sent without its own id would be added beside the old one, and no
+              // recorded response shows the reply ids or the group that would replace it. So a
+              // re-run updates the opening post only, and the later posts stay as they are.
+              ctx.logger.warn(
+                `Postiz draft ${existing} for ${post.channel}: only its opening post was updated, and the later posts of its thread were not changed. To have them rewritten, delete the draft in Postiz and run again.`,
+              );
+            }
           }
           // A thread is one draft: a value per post, the images on the first.
           const value = texts.map((content, index) => ({
