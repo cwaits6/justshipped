@@ -245,7 +245,7 @@ describe("POST /api/releases/new/estimate", () => {
     // An estimate for another range does not stand for this one.
     expect((await post("/api/releases/new/estimate", { to: "v1.1.0" })).status).toBe(200);
     const calls = model.calls.length;
-    const other = await post("/api/releases/new", { from: "v1.0.0", to: "v1.1.0" });
+    const other = await post("/api/releases/new", { version: "1.2.0", to: "v1.1.0" });
     expect(other.status).toBe(409);
     expect(model.calls.length).toBe(calls);
 
@@ -256,6 +256,12 @@ describe("POST /api/releases/new/estimate", () => {
     expect(changed.status).toBe(409);
     expect(model.calls.length).toBe(calls);
     expect(existsSync(join(cwd, "releases"))).toBe(false);
+
+    // Estimated again, the same release gets past the check (to the model, which this fake
+    // refuses to write with).
+    expect((await post("/api/releases/new/estimate", { to: "v1.1.0" })).status).toBe(200);
+    const estimated = await post("/api/releases/new", { to: "v1.1.0" });
+    expect(((await estimated.json()) as { issues?: unknown }).issues).toBeUndefined();
   });
 
   it("is refused with no model, and with studio.new_release.estimate: never", async () => {
