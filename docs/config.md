@@ -243,6 +243,10 @@ How versions and ranges are found.
 | `release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
 | `release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
 | `release.untagged.version_format` | string | `"YYYY.MM.DD"` | |
+| `release.infer_version` | object | | |
+| `release.infer_version.enabled` | boolean | `true` | |
+| `release.infer_version.first` | string | `"1.0.0"` | |
+| `release.infer_version.without_feat_or_fix` | string | `"patch"` | `patch`, `stop` |
 <!-- generated:release:end -->
 
 - `tag_pattern` picks this app's tags in a monorepo, such as `web@*` or `api/v*`. By default both `v1.2.3` and `1.2.3` are release tags.
@@ -252,6 +256,15 @@ How versions and ranges are found.
 - `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
 - `docs_paths` lists folders or globs (`app/settings/**`) whose changes usually need your docs updated. When a listed item touches one and no file under `docs/` changed in the release, [`justshipped check`](release-flow.md#is-it-ready) says the docs may need an update. [Docs updates](outputs.md#docs-updates) also search the docs for their folder and file names when an item's changes touch one.
 - `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
+- `infer_version` is how `preview` works out the version of a `release:preview` label or semantic-release pull request when no `--version` is passed: from the conventional commits since the last stable release tag (a breaking change raises the major, or the minor below 1.0.0; a `feat` the minor; a `fix` the patch). It only names the preview's bundle branch, folder and comment: nothing is tagged or bumped, and `ship`, `publish` and `generate` never work a version out. Every case, including no tag and a shallow checkout, is in [A preview's version from its commits](release-flow.md#a-previews-version-from-its-commits).
+  - `infer_version.enabled: false` makes such a preview stop and ask for `--version`, as before. `preview --no-infer-version` does the same for one run.
+  - `infer_version.first` (default `1.0.0`) is the version when no release tag is reachable. A plain version such as `0.1.0`.
+  - `infer_version.without_feat_or_fix` is what a range with commits but no `feat`, `fix` or breaking change does: `patch` (the default) takes the next patch, `stop` makes no preview and asks for `--version`.
+
+  ```yaml
+  release:
+    infer_version: { first: 0.1.0, without_feat_or_fix: stop }
+  ```
 
 See [Release flow](release-flow.md).
 
@@ -453,6 +466,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.site.support` | boolean | `false` | |
 | `outputs.site.from_releases` | boolean | `false` | |
 | `outputs.site.releases_limit` | integer | `100` | 1 to 500 |
+| `outputs.site.search` | object | | |
+| `outputs.site.search.enabled` | boolean | `true` | |
+| `outputs.site.search.filters` | list of string | `["area","version","month"]` | `area`, `version`, `month` |
 | `outputs.keep` | object | | |
 | `outputs.keep.mode` | string | `"none"` | `none`, `branch`, `pr` |
 | `outputs.keep.branch` | string | `"justshipped/bundles"` | matches `^(?![-./])(?!.*(?:\.\.\|\/\/\|\/\.\|@\{\|\.lock(?:\/\|$)))[A-Za-z0-9._@+/-]+(?<![./])$` |
@@ -538,6 +554,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
   - `keep.branch`: the branch `mode: branch` keeps bundles on, default `justshipped/bundles`. A plain branch name; the tool makes the branch and refuses one it did not make, your default branch, and the release's own bundle branch.
   - `keep.pr.branch` (default `justshipped-bundles/{version}`) and `keep.pr.base` (default: the repository's default branch) name the pull request's branches. `keep.pr.host` (`github`, `gitlab`, `gitea`), `keep.pr.repo`, `keep.pr.api_url` (https) and `keep.pr.token_env` (the **name** of the variable holding the token) default to the forge the run is on and its usual token variable.
 - `site.from_releases` builds the changelog site from the bundle zips on your forge's Releases as well as the bundles on disk, for a repository that keeps none (the same as `justshipped site --from-releases`). Off by default: the site then fetches nothing. `site.releases_limit` is how many of the newest Releases are looked at (default 100). See [Changelog site](site.md#where-the-bundles-come-from).
+- `site.search` puts a search box and filters on each index of the changelog site, run in the reader's browser by the site's own `assets/search.js` over the releases the page lists: nothing fetched, kept or sent, and without JavaScript the page reads as before. `site.search.enabled` (default `true`; `justshipped site --search` / `--no-search` for one build) turns it on or off; `site.search.filters` (default `[area, version, month]`) names the filters shown, in order, and `[]` leaves the search box alone. A filtered view is linkable (`?area=sync&month=2026-10`). See [Search and filters](site.md#search-and-filters).
 - `credits` says where contributors are thanked.
   - `credits.maintainers_only`: `skip` (the default) leaves the Release body's credits line out when everyone it would thank is a known owner or maintainer of the repository; `always` keeps it. Only the `github` source says who is a maintainer; an author whose role is unknown is thanked either way. See [Forge releases](targets.md#forge-releases).
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
@@ -603,6 +620,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 | `review.pull_request.review` | string | `"off"` | `off`, `all`, `named` |
 | `review.pull_request.comment` | boolean | `false` | |
 | `review.pull_request.require_revision` | boolean | `false` | |
+| `review.change_table` | string | `"nested"` | `nested`, `flat` |
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
@@ -661,6 +679,12 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
     share_on_branch: true
     pull_request: { review: named, comment: true }
   ```
+- `change_table` lays out the Classification table of the [preview comment](release-flow.md#what-the-preview-comment-shows). `nested` (the default) lists each commit, ticket or issue a pull or merge request covers under that request, and the headline says how many requests carry theirs. `flat` gives every change a row of its own and the headline without that count, as before. Layout only: the bundle keeps every change either way.
+
+  ```yaml
+  review:
+    change_table: flat
+  ```
 
 ## `publish`
 
@@ -681,7 +705,7 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 <!-- generated:publish:end -->
 
 - `skip_invalid: true` lets `publish` and `ship` run the valid targets when another target's entry is not valid, as `publish --skip-invalid` does for one run. The output names each target that was not sent and why, its first line says "Partly sent", nothing is recorded in `published.json` for it, and the exit code is still 2 (when a valid target fails in the same run, too), so a script still sees that the config needs fixing. Off by default: a publish with an invalid target stops before anything is sent. `publish --plan` plans each valid target either way. See [When a target is not valid](targets.md#when-a-target-is-not-valid).
-- `strict: true` makes `publish` and `ship` exit 7 when a piece is held back by `review.require_approval` or a target is skipped, as `--strict` does for one run. Off by default: such a run exits 0, its first line says "Partly sent", and it names what was not sent. A target that fails exits 6 either way.
+- `strict: true` makes `publish` and `ship` exit 7 when a piece is held back by `review.require_approval`, or a target is skipped or sends nothing (a pull request its checks refused), as `--strict` does for one run. Off by default: such a run exits 0, its first line says "Partly sent", and it names what was not sent. A target that fails exits 6 either way.
 - `checklist.enabled: false` turns the launch checklist off: nothing is printed, no `launch-checklist.json` or `launch-checklist.md` is written, and `ship` posts no comment. `--no-checklist` does the same for one run. A checklist an earlier run wrote is left as it is.
 - `checklist.sections` chooses the sections and their order: `drafts` (each draft a target made, with its link and a scheduler's review link where it gives one), `copy` (Slack, Discord, Product Hunt, Hacker News, Reddit and the clips, to paste or upload by hand), `store` (submit the version for review), `held_back` (pieces not approved) and `warnings` (open `justshipped check` findings). A section left out is not printed, stored or posted.
 - `checklist.comment: false` stops `ship` from posting the checklist on the release's merged pull request. It is still printed and stored. The comment needs `pull-requests: write` on the ship job; see [Where the comment goes](targets.md#the-launch-checklist).
@@ -784,16 +808,21 @@ How the local studio (`justshipped studio`) behaves while it runs. The studio re
 | `studio` | object | | |
 | `studio.config_notice` | boolean | `true` | |
 | `studio.rewrite` | string | `"propose"` | `propose`, `write` |
+| `studio.new_release` | object | | |
+| `studio.new_release.estimate` | string | `"always"` | `always`, `never` |
 <!-- generated:studio:end -->
 
 ```yaml
 studio:
   config_notice: true   # say on an open page when the config file changed on disk
   rewrite: propose      # or write: put a rewrite straight into the file
+  new_release:
+    estimate: always    # or never: skip the cost estimate before New release runs
 ```
 
 - `config_notice: false` stops the notice "Settings changed in justshipped.config.yaml since this page opened" on an open studio page. It hides the notice only: **Share…** plans and sends from the file as it is now with either value, and a config that cannot be read or is not valid at that moment is an error on the screen, never a fall back to the one the studio started with.
 - `rewrite: propose` (the default) holds a per-piece or per-paragraph **Rewrite** as a proposal: the old and the new text side by side, with **Keep** and **Discard**. Nothing is written to the file until **Keep**, so a discarded rewrite leaves the file and its hash as they were. `rewrite: write` writes the new text to the file at once, as earlier versions did. With either value, **Undo last rewrite** puts back the text a kept rewrite replaced.
+- `new_release.estimate: always` (the default) makes **New release** offer **Estimate cost** first when a model is set up: the studio asks the model to sort and group the changes, as `generate --dry-run` does, and shows the low and high cost of the rest before you choose **Generate**. `never` leaves that step out, for a team that does not want the extra calls. With either value the page asks before it runs, and with no model it writes by rules at no AI cost.
 
 ## `roundup`
 

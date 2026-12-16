@@ -78,3 +78,8 @@ test("a roundup opens its kit and its pieces under its own key, and has no revie
   }
   expect(routeHref({ view: "review", version: "roundup:2026-11" })).toBe("#/roundups/2026-11");
 });
+
+test("New release has a route of its own", () => {
+  expect(parseRoute("#/new")).toEqual({ view: "new" });
+  expect(routeHref({ view: "new" })).toBe("#/new");
+});

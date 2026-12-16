@@ -21,6 +21,7 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { AddPluginRequest, addPlugin, isAddable } from "./add-plugin";
 import { BackdropRequest, backdropStatus, makeBackdrop } from "./backdrop";
 import { findBrand } from "./brand";
 import {
@@ -37,7 +38,6 @@ import {
 import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
 import { configFile, configStamp, freshConfig, patchConfig, readConfig } from "./config";
-
 import {
   bundleBranch,
   createGitRunner,
@@ -51,6 +51,12 @@ import { envStatus } from "./env-status";
 import { HttpError, StudioStartError, warningsOf } from "./errors";
 import { ItemOverrideRequest, renameItem } from "./items";
 import { learnedView } from "./learned";
+import {
+  estimateNewRelease,
+  NewReleaseRequest,
+  newReleaseDraft,
+  startNewRelease,
+} from "./new-release";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
@@ -284,6 +290,23 @@ export function createStudioApp(options: StudioOptions): Hono {
   const bundleOf = (c: Context) => locateBundle(studio, c.req.param("version") ?? "");
 
   app.get("/api/bundles", async (c) => c.json(await listBundles(studio)));
+
+  // New release: the next release as detected (git only, outside the writer queue), its cost,
+  // the run itself through the writer queue, and how the run is going.
+  app.get("/api/releases/new", async (c) =>
+    c.json(await newReleaseDraft(studio), 200, { "cache-control": "no-store" }),
+  );
+  app.post("/api/releases/new/estimate", async (c) => {
+    const request = NewReleaseRequest.parse(await jsonBody(c));
+    return c.json(await estimateNewRelease(studio, request), 200, { "cache-control": "no-store" });
+  });
+  app.post("/api/releases/new", async (c) => {
+    const request = NewReleaseRequest.parse(await jsonBody(c));
+    return c.json(await startNewRelease(studio, request));
+  });
+  app.get("/api/releases/new/status", (c) =>
+    c.json(studio.newRelease, 200, { "cache-control": "no-store" }),
+  );
 
   app.get("/api/bundles/:version", async (c) => {
     const { dir, bundle } = await bundleOf(c);
@@ -791,7 +814,14 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.patch("/api/config", async (c) => {
     const patch = await jsonBody(c);
-    return c.json(await studio.exclusive(() => patchConfig(studio, patch)));
+    // Its own queue: a settings save never waits behind a rewrite or a publish.
+    return c.json(await patchConfig(studio, patch));
+  });
+
+  // Adds a first-party source or target with its settings; nothing that runs a command.
+  app.post("/api/config/plugins", async (c) => {
+    const request = AddPluginRequest.parse(await jsonBody(c));
+    return c.json(await addPlugin(studio, request));
   });
 
   // The app's own logo, colors and fonts found in the repository. Read only: nothing is saved.
@@ -809,6 +839,8 @@ export function createStudioApp(options: StudioOptions): Hono {
         return {
           id: plugin.id,
           kind: plugin.kind,
+          // Offered by Settings' add lists: a first-party source or target that runs no command.
+          addable: isAddable(studio, plugin),
           ...(settingsSchema === undefined ? {} : { settingsSchema }),
         };
       }),

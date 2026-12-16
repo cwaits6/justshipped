@@ -110,7 +110,7 @@ Beyond the bundle:
 - **Diffs, if you want them.** `model.send_diffs` sends a compact diff of each change to the model, so a pull request with a thin title is still described correctly. Off by default.
 - **Coding agents.** `justshipped mcp` lets Claude Code, Codex or Cursor generate, read and refine bundles. It cannot publish.
 
-Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry. Targets: GitHub, GitLab and Gitea Releases (they update the notes of a release that already exists, which is public at once if that release is; on request GitHub and Gitea make a draft release when there is none), the App Store and Google Play (an unsubmitted version or a draft release), and, as drafts only, Buffer, Typefully, Publer, Postiz, Mixpost, Ghost, WordPress, dev.to, Hashnode, Resend, Loops, Mailchimp and a pull request; plus a webhook, a folder and a zip. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
+Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry. Targets: GitHub, GitLab and Gitea Releases (they update the notes of a release that already exists, which is public at once if that release is; on request GitHub and Gitea make a draft release when there is none), the App Store and Google Play (an unsubmitted version or a draft release), and, as drafts only, Buffer, Typefully, Publer, Postiz, Mixpost, Ghost, WordPress, dev.to, Hashnode, Resend, Loops, Mailchimp and a pull request; plus a webhook, a folder, a zip, a rolling changelog file for a docs site, and fastlane's metadata folders. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
 
 ## Commands
 
@@ -131,6 +131,8 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped check [bundle]` | Tell what is missing before a release ships; `--from-branch <version>` checks the bundle on its `justshipped/<version>` branch |
 | `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one, `review request-changes <piece>` sends one back |
 | `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |
+| `justshipped change list`, `change move <change> <group>` | List a bundle's changes by group; move one to `highlights`, `more`, `small` or `unlisted`, as the studio's **Move** does. The pieces follow on the next run |
+| `justshipped image list`, `image design <image> <n>`, `image words <image> --set <field>=<text>` | List a bundle's images; pick an image's design or change its words, as the studio's image editor does, and draw it again |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
 | `justshipped publish [bundle]` | Send a local bundle to every target in the config, from any computer or CI on any host; social posts go as drafts. It does not touch a bundle branch or a release's tag |
 | `justshipped keep [bundle]` | Keep a bundle on a branch or in a pull request, for later |

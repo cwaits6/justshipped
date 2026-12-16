@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import type { ClaimSettings } from "@justshipped/core";
 import { type Change, Override, type ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, saveEdits } from "./bundles";
@@ -31,8 +32,23 @@ type ClassificationOverride = Extract<Override, { kind: "classification" }>;
  */
 export async function patchOverrides(
   studio: Studio,
+  located: LocatedBundle,
+  patch: OverridePatch,
+): Promise<ReleaseBundle> {
+  return applyOverridePatch(located, patch, {
+    audiences: studio.config.app.audiences,
+    claims: await claimSettings(studio),
+  });
+}
+
+/**
+ * What `patchOverrides` does, without a studio: the CLI's `change move` writes through it, so
+ * a move made there records exactly what the studio records.
+ */
+export async function applyOverridePatch(
   { dir, bundle }: LocatedBundle,
   patch: OverridePatch,
+  settings: { audiences: readonly string[]; claims: ClaimSettings },
 ): Promise<ReleaseBundle> {
   const byId = new Map(bundle.changes.map((change) => [change.id, change]));
   let overrides = [...bundle.overrides];
@@ -95,7 +111,7 @@ export async function patchOverrides(
       }
       continue;
     }
-    if (added.audience !== undefined && !studio.config.app.audiences.includes(added.audience)) {
+    if (added.audience !== undefined && !settings.audiences.includes(added.audience)) {
       throw new HttpError(400, "That audience is not one of the app's audiences.");
     }
     const at = overrides.findIndex(
@@ -109,7 +125,7 @@ export async function patchOverrides(
     touched.has(change.id) ? decided(change, overrides) : change,
   );
   const next: ReleaseBundle = { ...bundle, overrides, changes, fileHashes };
-  return saveEdits(dir, next, edits, { claims: await claimSettings(studio) });
+  return saveEdits(dir, next, edits, { claims: settings.claims });
 }
 
 function decided(change: Change, overrides: readonly Override[]): Change {

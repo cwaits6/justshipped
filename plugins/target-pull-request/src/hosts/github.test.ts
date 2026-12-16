@@ -10,7 +10,7 @@ import {
   releaseJson,
   testCtx,
 } from "../__fixtures__/harness";
-import { pullRequestTarget } from "../index";
+import { pullRequestTarget, SKIPPED } from "../index";
 import { TRAILER } from "./ownership";
 
 const API = "https://api.github.com/repos/example/pebble";
@@ -182,7 +182,7 @@ describe("GitHub", () => {
 
     const result = await pullRequestTarget.publish(ctx, { dir }, settings);
 
-    expect(result).toEqual({ links: [], ids: {} });
+    expect(result).toEqual({ links: [], ids: {}, skipped: SKIPPED.notRecorded });
     expect(host.calls()).toEqual([`GET ${API}`, `GET ${HEAD_REF}`]);
     expect(logs.join("\n")).toMatch(
       /justshipped\/1\.4\.0 already exists and this target has no record of the commit it left there/,
@@ -198,7 +198,7 @@ describe("GitHub", () => {
     const result = await pullRequestTarget.publish(ctx, { dir }, recorded);
 
     // What the earlier run recorded is kept, and nothing is sent.
-    expect(result).toEqual({ links: [], ids });
+    expect(result).toEqual({ links: [], ids, skipped: SKIPPED.notRecorded });
     expect(host.calls()).toEqual([`GET ${API}`, `GET ${HEAD_REF}`]);
     expect(logs.join("\n")).toMatch(/no longer points at the commit this target recorded/);
   });
@@ -264,7 +264,7 @@ describe("GitHub", () => {
 
     const result = await pullRequestTarget.publish(ctx, { dir }, recorded);
 
-    expect(result).toEqual({ links: [], ids });
+    expect(result).toEqual({ links: [], ids, skipped: SKIPPED.notOwn });
     expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     expect(logs.join("\n")).toMatch(/not a draft this target opened/);
   });
@@ -329,7 +329,7 @@ describe("GitHub", () => {
     const result = await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, recorded);
 
     // A refusal keeps every id the earlier run recorded, its pull request included.
-    expect(result).toEqual({ links: [], ids });
+    expect(result).toEqual({ links: [], ids, skipped: SKIPPED.unknownAccount });
     expect(host.calls().filter((call) => /\/commits\//.test(call) && !/git\//.test(call))).toEqual(
       [],
     );
@@ -378,7 +378,7 @@ describe("GitHub", () => {
 
     const result = await pullRequestTarget.publish(ctx, { dir: await changedBundle() }, recorded);
 
-    expect(result).toEqual({ links: [], ids });
+    expect(result).toEqual({ links: [], ids, skipped: SKIPPED.notOwn });
     // The commit is checked before any ref points at it, and then left unreferenced.
     expect(host.calls()).toContain(`GET ${API}/commits/4444444444444444444444444444444444444444`);
     expect(host.sent("PATCH", REF_UPDATE)).toEqual([]);

@@ -425,6 +425,28 @@
               "type": "string"
             }
           }
+        },
+        "infer_version": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
+            "first": {
+              "default": "1.0.0",
+              "type": "string"
+            },
+            "without_feat_or_fix": {
+              "default": "patch",
+              "type": "string",
+              "enum": [
+                "patch",
+                "stop"
+              ]
+            }
+          }
         }
       }
     },
@@ -854,6 +876,32 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 500
+            },
+            "search": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "filters": {
+                  "default": [
+                    "area",
+                    "version",
+                    "month"
+                  ],
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "area",
+                      "version",
+                      "month"
+                    ]
+                  }
+                }
+              }
             }
           }
         },
@@ -1464,6 +1512,14 @@
               "type": "boolean"
             }
           }
+        },
+        "change_table": {
+          "default": "nested",
+          "type": "string",
+          "enum": [
+            "nested",
+            "flat"
+          ]
         }
       }
     },
@@ -1604,6 +1660,20 @@
             "propose",
             "write"
           ]
+        },
+        "new_release": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "estimate": {
+              "default": "always",
+              "type": "string",
+              "enum": [
+                "always",
+                "never"
+              ]
+            }
+          }
         }
       }
     },

@@ -176,7 +176,7 @@ test("a problem the server reports is shown at its field", async () => {
     new api.ApiError(400, "The config would not be valid", [
       { path: "app.site", message: "Invalid URL" },
       { path: "sources.1.project", message: "Unknown project" },
-      { path: "outputs.languages", message: "Too small" },
+      { path: "outputs.bundle_dir", message: "Too small" },
     ]),
   );
   await user.type(
@@ -194,7 +194,7 @@ test("a problem the server reports is shown at its field", async () => {
   ).toContain("Invalid URL");
   expect(screen.getByText("Unknown project")).toBeTruthy();
   // A setting with no field on this screen is named in the summary instead.
-  expect(screen.getByRole("alert").textContent).toContain("outputs.languages: Too small");
+  expect(screen.getByRole("alert").textContent).toContain("outputs.bundle_dir: Too small");
   expect(document.activeElement).toBe(site);
 });
 
@@ -395,4 +395,53 @@ test("a channel of your own named like a fixed choice gets its own control", asy
   await user.click(ownPost);
   expect(ownPost.checked).toBe(false);
   expect(blog.checked).toBe(true);
+});
+
+test("sets languages, notes for the team, plain video values and the review gate", async () => {
+  const user = await open();
+  const release = within(
+    screen.getByRole("region", { name: "Languages, notes for the team and video" }),
+  );
+  const languages = release.getByRole("textbox", { name: "Languages" });
+  await user.clear(languages);
+  await user.type(languages, "en{enter}pt-BR");
+  await user.click(release.getByRole("checkbox", { name: "Write a memo for support and sales" }));
+  await user.click(release.getByRole("checkbox", { name: "Make short clips" }));
+  const longest = release.getByRole("spinbutton", { name: "Longest clip, in seconds" });
+  await user.clear(longest);
+  await user.type(longest, "45");
+  const review = within(screen.getByRole("region", { name: "Review" }));
+  await user.click(review.getByRole("checkbox", { name: "Send only approved pieces" }));
+  await user.selectOptions(
+    review.getByRole("combobox", { name: "How the Site feed is approved" }),
+    "own",
+  );
+  // The video program runs code: it is never a field here.
+  expect(screen.queryByRole("textbox", { name: /ffmpeg|plugin/i })).toBeNull();
+  await user.click(save());
+  await waitFor(() =>
+    expect(api.patchConfig).toHaveBeenCalledWith({
+      outputs: {
+        languages: ["en", "pt-BR"],
+        versions: { support: { enabled: true } },
+        video: { enabled: true, max_seconds: 45 },
+      },
+      review: { require_approval: true, feed_approval: "own" },
+    }),
+  );
+});
+
+test("checks the release settings before saving", async () => {
+  const user = await open();
+  const release = within(
+    screen.getByRole("region", { name: "Languages, notes for the team and video" }),
+  );
+  await user.clear(release.getByRole("textbox", { name: "Languages" }));
+  const longest = release.getByRole("spinbutton", { name: "Longest clip, in seconds" });
+  await user.clear(longest);
+  await user.type(longest, "90");
+  await user.click(save());
+  expect(await screen.findByText("This needs at least one line.")).toBeTruthy();
+  expect(screen.getByText("This must be 60 or less.")).toBeTruthy();
+  expect(api.patchConfig).not.toHaveBeenCalled();
 });

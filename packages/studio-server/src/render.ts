@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { chosenItemId, sidecarTemplateAllowed, withBackdrop, writeBundle } from "@justshipped/core";
+import type { Config, Ctx, RendererPlugin } from "@justshipped/sdk";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, walk } from "./bundles";
 import { HttpError } from "./errors";
@@ -22,10 +23,33 @@ const Sidecar = z.looseObject({
  */
 export async function renderImages(
   studio: Studio,
+  located: LocatedBundle,
+  only?: readonly string[],
+): Promise<string[]> {
+  return renderImagesWith(drawingOf(studio), located, only);
+}
+
+/** What images are drawn with: the renderer, the config its brand and templates come from. */
+export interface ImageDrawing {
+  renderer: RendererPlugin | undefined;
+  config: Config;
+  ctx: () => Ctx;
+}
+
+function drawingOf(studio: Studio): ImageDrawing {
+  return { renderer: studio.renderers[0], config: studio.config, ctx: () => studio.ctx() };
+}
+
+/**
+ * What `renderImages` does, without a studio: the CLI's `image` command draws through it, so
+ * an image redrawn there is drawn and recorded as the studio's **Update** does.
+ */
+export async function renderImagesWith(
+  drawing: ImageDrawing,
   { dir, bundle }: LocatedBundle,
   only?: readonly string[],
 ): Promise<string[]> {
-  const drawn = await drawImages(studio, dir, bundle, only);
+  const drawn = await drawImagesWith(drawing, dir, bundle, only);
   if (drawn === undefined) return [];
   const { files, images } = drawn;
   const updated = { ...bundle, outputs: { ...bundle.outputs, images } };
@@ -43,7 +67,16 @@ export async function drawImages<E extends { path: string; itemId?: string | und
   bundle: { outputs: { images: readonly E[] }; items: readonly { id: string }[] },
   only?: readonly string[],
 ): Promise<{ files: Record<string, Uint8Array<ArrayBuffer>>; images: E[] } | undefined> {
-  const renderer = studio.renderers[0];
+  return drawImagesWith(drawingOf(studio), dir, bundle, only);
+}
+
+async function drawImagesWith<E extends { path: string; itemId?: string | undefined }>(
+  drawing: ImageDrawing,
+  dir: string,
+  bundle: { outputs: { images: readonly E[] }; items: readonly { id: string }[] },
+  only?: readonly string[],
+): Promise<{ files: Record<string, Uint8Array<ArrayBuffer>>; images: E[] } | undefined> {
+  const { renderer, config } = drawing;
   if (renderer === undefined) return undefined;
   const wanted = only === undefined ? undefined : new Set(only.map((path) => path.toLowerCase()));
   const images: string[] = [];
@@ -52,7 +85,7 @@ export async function drawImages<E extends { path: string; itemId?: string | und
     if (wanted === undefined || wanted.has(key.toLowerCase())) images.push(key);
   });
   // The first-party renderer takes the app's brand; a renderer with other settings gets none.
-  const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
+  const withBrand = renderer.settings.safeParse({ brand: config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
 
   const files: Record<string, Uint8Array<ArrayBuffer>> = {};
@@ -72,7 +105,7 @@ export async function drawImages<E extends { path: string; itemId?: string | und
       throw new HttpError(400, `The sidecar of ${JSON.stringify(image)} cannot be read.`);
     }
     // A template file is code the renderer runs: only one the config lists is drawn.
-    if (!sidecarTemplateAllowed(studio.config, job.template)) {
+    if (!sidecarTemplateAllowed(config, job.template)) {
       throw new HttpError(
         400,
         `The sidecar of ${JSON.stringify(image)} names a template that is not listed in outputs.social.image_templates.`,
@@ -84,7 +117,7 @@ export async function drawImages<E extends { path: string; itemId?: string | und
       job.backdrop,
       { dir, sidecar: `${image.slice(0, -".png".length)}.json` },
     );
-    const rendered = await renderer.render(studio.ctx(), drawn, settings);
+    const rendered = await renderer.render(drawing.ctx(), drawn, settings);
     const bytes = rendered.files[0]?.bytes;
     if (bytes === undefined) continue;
     files[image] = new Uint8Array(bytes);

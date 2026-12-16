@@ -446,6 +446,13 @@ export interface TargetResult {
    * single post because the service takes no thread. The host keeps each to one printable line.
    */
   notes?: string[] | undefined;
+  /**
+   * Set when the target ran without error but made and sent nothing: why, as one fixed
+   * sentence in the plugin's own words (never collected text, never a secret). The host
+   * reports the target as not sent, does not count its pieces as sent, and records only ids
+   * that are new or changed, such as a branch head the target moved before it stopped.
+   */
+  skipped?: string | undefined;
 }
 
 /**

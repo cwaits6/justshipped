@@ -5,6 +5,8 @@ import { roundupKey, roundupName } from "./roundup.js";
 /** `version` is a release's version, or a roundup's key (`roundup:<name>`). */
 export type Route =
   | { view: "home" }
+  /** **New release**: the first run of a release, started from the studio. */
+  | { view: "new" }
   | { view: "settings"; section?: string }
   | { view: "kit"; version: string }
   | { view: "refine"; version: string; piece: string }
@@ -28,6 +30,7 @@ function decode(part: string): string | undefined {
  */
 export function parseRoute(hash: string): Route {
   const [, section, rawVersion, sub, rawPiece] = hash.replace(/^#/, "").split("/");
+  if (section === "new") return { view: "new" };
   if (section === "settings") {
     const named = rawVersion ? decode(rawVersion) : undefined;
     return named ? { view: "settings", section: named } : { view: "settings" };
@@ -66,6 +69,8 @@ export function routeHref(route: Route): string {
   switch (route.view) {
     case "home":
       return "#/";
+    case "new":
+      return "#/new";
     case "settings":
       return route.section ? `#/settings/${encodeURIComponent(route.section)}` : "#/settings";
     case "templates":

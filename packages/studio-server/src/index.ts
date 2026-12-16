@@ -15,5 +15,7 @@ export {
   walk,
 } from "./bundles";
 export { HttpError, StudioStartError } from "./errors";
+export { applyOverridePatch, OverridePatch } from "./overrides";
+export { type ImageDrawing, renderImagesWith } from "./render";
 export { isLoopbackHost, SESSION_PATH } from "./security";
 export type { StudioOptions } from "./studio";

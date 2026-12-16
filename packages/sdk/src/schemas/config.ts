@@ -220,6 +220,34 @@ export const ReleaseConfig = z.object({
     }),
     {},
   ),
+  /**
+   * How `preview` works out the version of a release pull request that does not carry one (a
+   * `release:preview` label, or semantic-release) when no `--version` is given: from the
+   * conventional commits since the last stable release tag. A breaking change raises the major
+   * (the minor below 1.0.0), a `feat` the minor, a `fix` the patch. It only names the preview's
+   * bundle branch, folder and comment: nothing is tagged, bumped or written outside the bundle,
+   * and `ship`, `publish` and `generate` never infer. `--no-infer-version` turns it off for one
+   * run.
+   */
+  infer_version: z.prefault(
+    z.object({
+      /** Off: a preview with no version stops and asks for `--version`, as before. */
+      enabled: z.boolean().default(true),
+      /** The version of a first release, when no release tag is reachable. A plain semver. */
+      first: z
+        .string()
+        .refine((value) => /^\d+\.\d+\.\d+$/.test(value), {
+          message: "release.infer_version.first must be a plain version such as 1.0.0",
+        })
+        .default("1.0.0"),
+      /**
+       * A range with commits but no `feat`, `fix` or breaking change: `patch` takes the next
+       * patch version; `stop` makes no preview and asks for `--version`.
+       */
+      without_feat_or_fix: z.enum(["patch", "stop"]).default("patch"),
+    }),
+    {},
+  ),
 });
 
 /**
@@ -479,6 +507,28 @@ export const OutputsConfig = z.object({
       from_releases: z.boolean().default(false),
       /** How many of the newest Releases are looked at for a bundle zip. */
       releases_limit: z.number().int().min(1).max(500).default(100),
+      /**
+       * A search box and filters on each language's index, run in the reader's browser by the
+       * site's own small script (`assets/search.js`) over the releases that page already lists.
+       * Nothing is fetched, kept or sent. Without JavaScript the page reads as it would without
+       * search.
+       */
+      search: z.prefault(
+        z.object({
+          /** Add the search box and filters (`justshipped site --no-search` turns it off once). */
+          enabled: z.boolean().default(true),
+          /**
+           * The filters shown beside the search box, in this order: `area` (the `app.areas` an
+           * item touches), `version` (the release line, such as 2.x) and `month`. An empty list
+           * shows the search box alone.
+           */
+          filters: z
+            .array(z.enum(["area", "version", "month"]))
+            .refine((list) => new Set(list).size === list.length, "must not repeat a filter")
+            .default(["area", "version", "month"]),
+        }),
+        {},
+      ),
     }),
     {},
   ),
@@ -859,6 +909,13 @@ export const ReviewConfig = z.object({
   studio_command: z.prefault(StudioCommandConfig, {}),
   status: z.prefault(ReviewStatusConfig, {}),
   pull_request: z.prefault(PullRequestApprovalConfig, {}),
+  /**
+   * The preview comment's Classification table. `nested`: the commits and tickets a pull or
+   * merge request covers are listed under it, and the headline says how many requests carry
+   * them. `flat`: every change is a row of its own, as before. Layout only: the bundle keeps
+   * every change either way.
+   */
+  change_table: z.enum(["nested", "flat"]).default("nested"),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */
@@ -1021,6 +1078,19 @@ export const StudioConfig = z.object({
    * writes nothing until **Keep**; `write` writes the new text to the file at once.
    */
   rewrite: z.enum(["propose", "write"]).default("propose"),
+  /** The studio's **New release**: the first `generate` of a release, started from the page. */
+  new_release: z.prefault(
+    z.object({
+      /**
+       * Whether **New release** offers a cost estimate before it runs, with a model set up.
+       * `always` (the default) shows the estimate first; making it asks the model to sort and
+       * group the changes, as `generate --dry-run` does. `never` skips that step. Either way the
+       * page asks before it runs.
+       */
+      estimate: z.enum(["always", "never"]).default("always"),
+    }),
+    {},
+  ),
 });
 export type StudioConfig = z.infer<typeof StudioConfig>;
 
