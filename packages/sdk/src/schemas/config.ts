@@ -208,7 +208,8 @@ export const ModelConfig = z.object({
   /**
    * Refuse a run whose estimated cost is over this many US dollars, before any write call and
    * before anything is written. Compared with the high end of the estimate. Off when absent.
-   * A run whose model has no known price cannot be checked and goes ahead with a warning.
+   * A run whose model has no known price cannot be checked and goes ahead with a warning,
+   * unless a priced voice-over alone is over the limit, which still stops it.
    * `--max-estimated-cost` sets it for one run. Only a run with a model is held to it: a
    * priced voice-over counts toward it there, but a run without a model makes it unchecked.
    */
