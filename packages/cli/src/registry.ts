@@ -20,7 +20,9 @@ import { sentrySource } from "@justshipped/plugin-source-sentry";
 import { shortcutSource } from "@justshipped/plugin-source-shortcut";
 import { appStoreTarget } from "@justshipped/plugin-target-app-store";
 import { bufferTarget } from "@justshipped/plugin-target-buffer";
+import { changelogFileTarget } from "@justshipped/plugin-target-changelog-file";
 import { devtoTarget } from "@justshipped/plugin-target-devto";
+import { fastlaneTarget } from "@justshipped/plugin-target-fastlane";
 import { folderTarget } from "@justshipped/plugin-target-folder";
 import { ghostTarget } from "@justshipped/plugin-target-ghost";
 import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
@@ -72,6 +74,8 @@ export const TARGETS: readonly TargetPlugin[] = [
   webhookTarget,
   folderTarget,
   zipTarget,
+  changelogFileTarget,
+  fastlaneTarget,
   bufferTarget,
   mixpostTarget,
   postizTarget,

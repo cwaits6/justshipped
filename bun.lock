@@ -16,7 +16,7 @@
     },
     "packages/cli": {
       "name": "justshipped",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "bin": {
         "justshipped": "dist/justshipped.js",
       },
@@ -39,7 +39,9 @@
         "@justshipped/plugin-source-shortcut": "workspace:*",
         "@justshipped/plugin-target-app-store": "workspace:*",
         "@justshipped/plugin-target-buffer": "workspace:*",
+        "@justshipped/plugin-target-changelog-file": "workspace:*",
         "@justshipped/plugin-target-devto": "workspace:*",
+        "@justshipped/plugin-target-fastlane": "workspace:*",
         "@justshipped/plugin-target-folder": "workspace:*",
         "@justshipped/plugin-target-ghost": "workspace:*",
         "@justshipped/plugin-target-gitea-release": "workspace:*",
@@ -70,7 +72,7 @@
     },
     "packages/core": {
       "name": "@justshipped/core",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "dependencies": {
         "@justshipped/sdk": "workspace:*",
         "fflate": "0.8.3",
@@ -93,7 +95,7 @@
     },
     "packages/sdk": {
       "name": "@justshipped/sdk",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "dependencies": {
         "zod": "4.6.7",
       },
@@ -309,11 +311,31 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-changelog-file": {
+      "name": "@justshipped/plugin-target-changelog-file",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/plugin-target-pull-request": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-devto": {
       "name": "@justshipped/plugin-target-devto",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-fastlane": {
+      "name": "@justshipped/plugin-target-fastlane",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/plugin-target-pull-request": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -581,7 +603,11 @@
 
     "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
 
+    "@justshipped/plugin-target-changelog-file": ["@justshipped/plugin-target-changelog-file@workspace:plugins/target-changelog-file"],
+
     "@justshipped/plugin-target-devto": ["@justshipped/plugin-target-devto@workspace:plugins/target-devto"],
+
+    "@justshipped/plugin-target-fastlane": ["@justshipped/plugin-target-fastlane@workspace:plugins/target-fastlane"],
 
     "@justshipped/plugin-target-folder": ["@justshipped/plugin-target-folder@workspace:plugins/target-folder"],
 

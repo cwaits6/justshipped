@@ -21,6 +21,8 @@ type CopyCommand = Config["publish"]["checklist"]["copy_command"];
 const KINDS: Readonly<Record<string, "files" | "webhook" | "release" | "scheduler" | "draft">> = {
   folder: "files",
   zip: "files",
+  "changelog-file": "files",
+  fastlane: "files",
   webhook: "webhook",
   "github-release": "release",
   "gitlab-release": "release",
@@ -42,7 +44,16 @@ const KINDS: Readonly<Record<string, "files" | "webhook" | "release" | "schedule
   "pull-request": "draft",
 };
 
+/** File targets that, with `pull_request` set, send their files as a draft pull request instead. */
+const FILES_OR_PULL_REQUEST: ReadonlySet<string> = new Set(["changelog-file", "fastlane"]);
+
 function kindOf(outcome: TargetOutcome) {
+  if (
+    FILES_OR_PULL_REQUEST.has(outcome.plugin) &&
+    (outcome.links ?? []).some((link) => /pull request/i.test(link.label))
+  ) {
+    return "draft";
+  }
   return Object.hasOwn(KINDS, outcome.plugin) ? KINDS[outcome.plugin] : undefined;
 }
 
@@ -73,7 +84,7 @@ function made(outcome: TargetOutcome): string {
   const links = outcome.links ?? [];
   const kind = kindOf(outcome);
   if (kind === "files" && ids.path !== undefined) {
-    return `${outcome.plugin === "zip" ? "wrote" : "copied to"} ${ids.path}`;
+    return `${outcome.plugin === "folder" ? "copied to" : "wrote"} ${ids.path}`;
   }
   if (kind === "webhook") {
     return ids.idempotencyKey === undefined

@@ -30,6 +30,8 @@ const TARGET_PIECES: Readonly<Record<string, readonly string[] | "social">> = {
   "gitlab-release": ["changelog"],
   "gitea-release": ["changelog"],
   "pull-request": ["changelog"],
+  "changelog-file": ["changelog"],
+  fastlane: ["app-store", "play"],
   "app-store": ["app-store"],
   play: ["play"],
   devto: ["post"],

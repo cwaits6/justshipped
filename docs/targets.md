@@ -82,7 +82,7 @@ To paste or upload by hand:
 ✓ releases/1.2.0/published.json
 ```
 
-- **The first line** is "Drafts created for ..." when every target ran and some left drafts, "Files written for ..." when only `folder` and `zip` ran, "Sent ..." otherwise, and **"Partly sent ..."** whenever a piece was held back, a target was skipped, or a target failed. A partial run never prints the line of a full one.
+- **The first line** is "Drafts created for ..." when every target ran and some left drafts, "Files written for ..." when only file targets ran (`folder`, `zip`, and `changelog-file` or `fastlane` without `pull_request`), "Sent ..." otherwise, and **"Partly sent ..."** whenever a piece was held back, a target was skipped, or a target failed. A partial run never prints the line of a full one.
 - **One line per target** says what it made, with its link (several links go on the lines below it). `–` marks a target that was skipped (and why) or not run because an earlier one failed; `✗` marks the one that failed, with what it made before failing.
 - **"Sent N of M pieces."** counts the pieces the targets you asked for send between them (the changelog, each social post, the blog post and so on) and how many a target that finished was handed. With [`review.require_approval`](config.md#review) the pieces held back are named once: under the checklist's "Held back" heading, or on this line when the checklist is off.
 - **The launch checklist** follows; see [below](#the-launch-checklist).
@@ -136,6 +136,8 @@ The [`wordpress`](#wordpress) target is held to the same blog-draft test: it fai
 The [`devto`](#devto) target only saves an **unpublished** article. Its contract test fails on any article sent without `published: false`, on Markdown that starts a front matter block (which dev.to would read, and which could publish it), on a `published_at`, series or organization field, on any query but paging the account's article list, and on any request but listing the account's articles, creating an article and updating one.
 
 The [`hashnode`](#hashnode) target only saves a **draft**. Hashnode's API is GraphQL, one address for everything, so its contract test reads the operation each request holds: it fails on any operation but reading a draft (`draft`), reading a post (`post`), creating a draft (`createDraft`) and updating one (`updateDraft`), each alone in its document and under its own operation name, so `publishDraft`, `publishPost`, `updatePost`, `removePost`, a schedule or a review submission fails, even renamed or aliased. It also fails on a draft field but the title, the Markdown, tags and a cover image address (no `publishedAt`, `settings`, series or author), and on Markdown that starts a front matter block.
+
+The [`changelog-file`](#changelog-file) and [`fastlane`](#fastlane) targets write files into the working tree and send nothing: no request, no upload, no submission. With `pull_request` they send their files through the [`pull-request`](#pull-request) target's own code, which only opens a **draft** pull request. The contract test runs both for real and fails if either makes a request, writes outside its path, or writes a word from `internal/`.
 
 The email targets, [`resend`](#resend), [`mailchimp`](#mailchimp) and [`loops`](#loops), only save a **draft** campaign or broadcast. A person sends it. Their contract test fails on any request but the few each one needs (reading the draft, creating it, writing its content), on any query, on any `status`, `send`, `scheduled_at`, `scheduling`, `schedule_time` or test-recipient field, on a Mailchimp campaign of any type but `regular`, and on any request to another address. So Resend's send endpoint, Mailchimp's send, schedule and test actions, and Loops' preview (test) and campaign update endpoints all fail it.
 
@@ -412,6 +414,86 @@ targets:
     path: ../pebble-site/releases/latest
   - plugin: zip
     path: dist
+```
+
+## `changelog-file`
+
+Keeps a rolling changelog page in a docs site, such as one built with a static docs generator: each release's entry goes into one Markdown or MDX file. It writes the file in the working tree, for the job's next step to commit, or with `pull_request` sends it as a draft pull request. Roundups are not written (a roundup is refused, like the other release-only targets).
+
+Each entry sits between two markers named after the version (`<!-- justshipped:changelog:1.4.0:start -->` and `:end -->`; in MDX, `{/* ... */}` comments). A re-run for the same version replaces that entry where it is and never adds a second one, whatever `position` says. A file with the start marker but no end marker is refused and left alone. Text outside the entries (front matter, an introduction, a footer) is kept, and so are the file's `\r\n` line endings.
+
+**With `format: mdx`, nothing in a release note runs.** The entry is collected text. In MDX `{`, `}` and `<` would start an expression or a component, and `import` or `export` at the start of a line would start an ES module, so all four are written as character references (`&#123;`, `&#125;`, `&lt;`, `&#105;mport`), which MDX shows as the characters. A fenced code block whose fence starts the line is kept as written, since MDX reads it as text; inline code and indented fences are escaped too, so they show the references. With `format: md` the entry is written as the bundle has it. In both, marker text in the changelog is broken up so it cannot end the entry early.
+
+**The path stays in the repository.** Without `pull_request`, `path` is relative to the working directory and is refused, before anything is written, when it resolves outside the repository (the nearest folder at or above the working directory that holds `.git`), also through a symlink; when a symlink on the way points at nothing; when the file itself is a symlink; and when it is inside the bundle. The file is written without following a link at its name.
+
+**As a pull request.** `pull_request` takes the [`pull-request`](#pull-request) target's `host`, `repo`, `api_url`, `token_env` and `base`, plus `branch`, `title` and `body`. The file is read from the base branch, the entry merged in, and the result committed to `branch` with every check the `pull-request` target makes: an existing branch is reused only at the commit this target recorded, only a draft the token's account opened is updated, and nothing but a draft is opened. `path` is then a path in that repository (no `..`, not absolute), which may be another repository than the one being released, and nothing is written to the working tree. A setting on this target was chosen over pairing it with a `pull-request` target, because that target commits bundle files only and this file is not in the bundle.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `path` | (required) | The changelog file |
+| `format` | `md` | `md` or `mdx` (escapes the entry, above) |
+| `position` | `top` | Where a version's first entry goes: `top` (before the other entries) or `bottom` (after them). A file with no entry gets it after its text |
+| `heading` | `## {version} ({date})` | The entry's heading, one line. `{version}`, `{date}` (the release's, `YYYY-MM-DD`) and `{app}` are filled in |
+| `front_matter` | | Keys and values (text, number or true/false) written as YAML front matter only when the file is created; never added to a file that is already there. Text values take the same placeholders as `heading` |
+| `title` | | A line written under the front matter only when the file is created, such as `# Changelog` |
+| `language` | the bundle's first | Which language's changelog to write |
+| `pull_request` | | Send the file as a draft pull request instead (above). `branch` defaults to `justshipped/changelog/{version}`, `title` to `docs: changelog entry for <app> <version>`, `body` to the changelog and the classification table |
+| `existing` | from `published.json` | With `pull_request`: the branch, head and pull request an earlier run made |
+
+```yaml
+targets:
+  # Pebble's docs site, in the same repository: the job commits the file.
+  - plugin: changelog-file
+    path: docs/changelog.mdx
+    format: mdx
+    heading: "## Pebble {version} ({date})"
+    front_matter:
+      title: Changelog
+      description: What is new in Pebble, https://pebble.example.com
+      sidebar_position: 2
+  # Or the docs site in another repository, as a draft pull request.
+  - plugin: changelog-file
+    id: site-changelog
+    path: src/content/changelog.md
+    pull_request:
+      host: github
+      repo: example/pebble-site
+```
+
+## `fastlane`
+
+Writes the bundle's App Store and Google Play "What's New" text into the folders [fastlane](https://docs.fastlane.tools/) reads, one file per language under each store's own locale code, so a team that ships with fastlane picks it up in its own lane. Nothing is uploaded or submitted: the team's lane does that, so the drafts-only rule holds. Only the release notes file is written; nothing else in the metadata folder is touched, and fastlane's `default.txt` is not written.
+
+| Store | File | fastlane |
+| --- | --- | --- |
+| App Store | `<path>/<locale>/release_notes.txt` | `deliver` reads `release_notes.txt` from `<metadata_path>/<language>/`, with `metadata_path` defaulting to `./fastlane/metadata` ([deliver](https://docs.fastlane.tools/actions/deliver/)) |
+| Google Play | `<path>/<android_dir>/<locale>/changelogs/<version code>.txt` | `supply` reads `<locale>/changelogs/<versionCode>.txt`, the file name exactly the version code, from its metadata folder, `fastlane/metadata/android` in its example layout ([supply](https://docs.fastlane.tools/actions/supply/)) |
+
+**Limits.** Every text is checked before anything is written, counted as a person sees characters. The App Store allows 4000 characters of "What's New" ([Apple](https://developer.apple.com/help/app-store-connect/reference/platform-version-information)); Google Play allows 500 Unicode characters of release notes per language ([Google](https://support.google.com/googleplay/android-developer/answer/9859348)). A text over its store's limit fails the target with the language, the locale, the count and the limit, for example `play: the de text (de-DE) is 612 characters; Google Play allows 500`, and no file is written for any language. These limits were checked against the pages above on 2026-12-15.
+
+**Locale codes.** For each language the target takes, in order: `locales.<language>.<store>` from its settings, the locale the bundle records for it ([`outputs.store.locales`](outputs.md#languages)), then a built-in default. The default is the language tag itself when the store lists it, else a fixed choice for the language (`en` → `en-US`, `es` → `es-ES`, `fr` → `fr-FR`, `pt` → `pt-BR`, `zh-Hans` → `zh-Hans` on the App Store and `zh-CN` on Play, `zh-Hant` → `zh-Hant` and `zh-TW`, `he` → `he` and `iw-IL`, `nb` → `no` and `no-NO`), else the store's only code for the language (`de` → `de-DE`, `ja` → `ja` on the App Store and `ja-JP` on Play). The App Store codes are fastlane deliver's "Available language codes" ([deliver](https://docs.fastlane.tools/actions/deliver/)); the Play codes are Google's list ([Google](https://support.google.com/googleplay/android-developer/answer/9844778)). A language with no code is skipped with a warning naming the setting to add. Two languages that land on one code fail the target.
+
+**The version code.** Play's file is named after the version code, from `version_code`, or from the env var `version_code_env` names (for a code only the build knows; its value is never printed, and one that is not a whole number fails the target naming the variable). Without one, no Play file is written; the App Store files still are, and the plan, a warning and the outcome's `play` id say why. There is no command-line flag: set the env var for a one-off.
+
+**Paths** are confined like `changelog-file`'s: in the repository, through no symlink out of it, never in the bundle, and each file written without following a link at its name. Every file's path is checked before the first is written.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `path` | `fastlane/metadata` | fastlane's metadata folder |
+| `android_dir` | `android` | The folder under `path` that holds supply's metadata. Relative, no `..` |
+| `stores` | `[app_store, play]` | Which stores' text to write |
+| `locales` | | A bundle language → `app_store` and `play` locale codes; wins over the bundle's and the defaults |
+| `version_code` | | The Play version code (a whole number from 1 to 2100000000) |
+| `version_code_env` | | Name of the env var holding the version code. Not with `version_code` |
+| `pull_request` | | Send the files as one commit in a draft pull request instead, as for [`changelog-file`](#changelog-file). `branch` defaults to `justshipped/fastlane/{version}` |
+| `existing` | from `published.json` | With `pull_request`: the branch, head and pull request an earlier run made |
+
+```yaml
+targets:
+  - plugin: fastlane
+    version_code_env: PEBBLE_VERSION_CODE
+    locales:
+      pt: { app_store: pt-PT, play: pt-PT }
 ```
 
 ## `app-store`

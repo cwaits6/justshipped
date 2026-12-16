@@ -174,3 +174,37 @@ describe("failedLines", () => {
     ]);
   });
 });
+
+describe("file-writing targets", () => {
+  it("say what they wrote, or that they left a draft pull request", () => {
+    const summary = { pieces: 1, sent: 1, heldBack: [], complete: true };
+    const files = [
+      { id: "docs", plugin: "changelog-file", links: [], ids: { path: "docs/changelog.mdx" } },
+      {
+        id: "store",
+        plugin: "fastlane",
+        links: [],
+        ids: { path: "fastlane/metadata", app_store: "2 file(s)" },
+      },
+    ];
+    expect(targetLines(files, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ docs: wrote docs/changelog.mdx",
+      "✓ store: wrote fastlane/metadata",
+    ]);
+    expect(reportHeading("releases/1.2.0", { outcomes: files, summary })).toMatch(
+      /^Files written for/,
+    );
+    const pull = [
+      {
+        id: "docs",
+        plugin: "changelog-file",
+        links: [{ label: "Draft pull request", url: "https://github.com/example/pebble/pull/7" }],
+        ids: { branch: "justshipped/changelog/1.2.0" },
+      },
+    ];
+    expect(targetLines(pull, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ docs: draft saved, Draft pull request https://github.com/example/pebble/pull/7",
+    ]);
+    expect(reportHeading("releases/1.2.0", { outcomes: pull, summary })).toMatch(/^Drafts created/);
+  });
+});
