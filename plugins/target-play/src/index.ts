@@ -95,6 +95,7 @@ export function createPlayTarget(options: { now?: () => number } = {}) {
     id: "play",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "none", channels: [] },
     settings: PlaySettings,
     async plan(ctx, handle, settings) {

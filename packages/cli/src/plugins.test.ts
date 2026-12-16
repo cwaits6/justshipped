@@ -42,6 +42,24 @@ afterAll(async () => {
   await configured.cleanup();
 });
 
+/** The first-party targets the docs say have not been run against their live service. */
+const EXPERIMENTAL = [
+  "app-store",
+  "play",
+  "ghost",
+  "wordpress",
+  "devto",
+  "hashnode",
+  "resend",
+  "mailchimp",
+  "loops",
+  "buffer",
+  "mixpost",
+  "postiz",
+  "publer",
+  "typefully",
+];
+
 const ALL_SET = {
   GITHUB_TOKEN: SENTINEL,
   PEBBLE_WEBHOOK_SECRET: SENTINEL,
@@ -125,6 +143,30 @@ describe("plugins", () => {
     expect(lines[0]).toMatch(/^ID\s+KIND\s+VERSION\s+CONFIGURED$/);
     expect(result.stdout).toMatch(/\n {4}settings: targets\[0\]\.url: /);
     expect(result.stdout).toContain("    env: PEBBLE_WEBHOOK_SECRET is not set");
+  });
+
+  it("marks the targets not yet run against their live service, and only those", async () => {
+    const list = await rows(configured.dir);
+    expect(
+      list
+        .filter((row) => row.experimental)
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual([...EXPERIMENTAL].sort());
+    // A configured experimental target is marked too, and the mark is only ever `true`.
+    expect(list.find((row) => row.id === "typefully")).toMatchObject({
+      configured: true,
+      experimental: true,
+    });
+    for (const row of list) expect(row.experimental === undefined || row.experimental).toBe(true);
+    expect(list.find((row) => row.id === "folder")).not.toHaveProperty("experimental");
+    expect(list.find((row) => row.id === "pebble-notify")).not.toHaveProperty("experimental");
+
+    const text = (await pluginsCommand([], envOf(configured.dir))).stdout;
+    expect(text).toMatch(/^resend \(experimental\)\s+target\s/m);
+    expect(text).toMatch(/^typefully \(experimental\)\s+target\s.*\syes$/m);
+    expect(text).toMatch(/^folder\s+target\s/m);
+    expect(text).not.toContain("folder (experimental)");
   });
 
   it("excuses a missing setting only when the run fills it for that entry", async () => {

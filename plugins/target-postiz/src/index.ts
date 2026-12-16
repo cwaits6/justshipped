@@ -181,6 +181,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
     id: "postiz",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     settings: PostizSettings,
     capabilities: { drafts: true, approval: false, media: "upload", channels: [] },
     // Postiz allows 30 analytics requests an hour, so the host asks about 25 posts at a time.

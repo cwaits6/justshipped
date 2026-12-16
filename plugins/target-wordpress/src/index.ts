@@ -127,6 +127,7 @@ export function createWordPressTarget() {
     id: "wordpress",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "upload", channels: [] },
     settings: WordPressSettings,
     async plan(ctx, handle, settings) {

@@ -8,6 +8,8 @@ Mixpost, Postiz, Publer and Typefully upload a post's images themselves. Buffer 
 
 The settings, addresses and headers below are what the plugins use. Where a key is created in each service's own app comes from that service and can change: check it against the service's current documentation.
 
+Every scheduler here is **experimental**: none has yet been run against its live service, and `justshipped plugins` marks each one so. The mark is a label only. See [Live smoke test and experimental targets](live-smoke.md) for what it means, how the opt-in live smoke test makes a test draft in each, and how the mark comes off.
+
 ## List the ids with your key
 
 You do not need `curl` to find the ids. Add the scheduler to `targets` with what you already know (for most, only `plugin`), put the key in its environment variable, and run:

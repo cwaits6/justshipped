@@ -1,0 +1,100 @@
+# Live smoke test: runs each target not yet run against its live service once, making a
+# draft labelled as a test, and says per target whether it passed, failed or was skipped.
+# Opt-in only: started by hand from the default branch, never on a pull request, and never
+# part of CI or `bun run verify`. A target whose secrets are not set is skipped.
+# See docs/live-smoke.md.
+name: Live smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: The target to run, or all
+        type: choice
+        default: all
+        options:
+          - all
+          - app-store
+          - play
+          - ghost
+          - wordpress
+          - devto
+          - hashnode
+          - resend
+          - mailchimp
+          - loops
+          - buffer
+          - mixpost
+          - postiz
+          - publer
+          - typefully
+
+permissions: {}
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Live smoke test
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # Secrets reach the script only as env vars; the script prints names, never values.
+      - name: Run the smoke test
+        run: bun --conditions=source scripts/live-smoke.ts --target "$TARGET"
+        env:
+          TARGET: ${{ inputs.target }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          GHOST_ADMIN_API_KEY: ${{ secrets.GHOST_ADMIN_API_KEY }}
+          WORDPRESS_USER: ${{ secrets.WORDPRESS_USER }}
+          WORDPRESS_APP_PASSWORD: ${{ secrets.WORDPRESS_APP_PASSWORD }}
+          DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
+          HASHNODE_TOKEN: ${{ secrets.HASHNODE_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAILCHIMP_API_KEY: ${{ secrets.MAILCHIMP_API_KEY }}
+          LOOPS_API_KEY: ${{ secrets.LOOPS_API_KEY }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          MIXPOST_API_KEY: ${{ secrets.MIXPOST_API_KEY }}
+          POSTIZ_API_KEY: ${{ secrets.POSTIZ_API_KEY }}
+          PUBLER_API_KEY: ${{ secrets.PUBLER_API_KEY }}
+          TYPEFULLY_API_KEY: ${{ secrets.TYPEFULLY_API_KEY }}
+          JS_SMOKE_APP_STORE_APP_ID: ${{ secrets.JS_SMOKE_APP_STORE_APP_ID }}
+          JS_SMOKE_APP_STORE_VERSION: ${{ secrets.JS_SMOKE_APP_STORE_VERSION }}
+          JS_SMOKE_APP_STORE_PLATFORM: ${{ secrets.JS_SMOKE_APP_STORE_PLATFORM }}
+          JS_SMOKE_APP_STORE_LOCALE: ${{ secrets.JS_SMOKE_APP_STORE_LOCALE }}
+          JS_SMOKE_PLAY_PACKAGE_NAME: ${{ secrets.JS_SMOKE_PLAY_PACKAGE_NAME }}
+          JS_SMOKE_PLAY_TRACK: ${{ secrets.JS_SMOKE_PLAY_TRACK }}
+          JS_SMOKE_PLAY_LANGUAGE: ${{ secrets.JS_SMOKE_PLAY_LANGUAGE }}
+          JS_SMOKE_GHOST_URL: ${{ secrets.JS_SMOKE_GHOST_URL }}
+          JS_SMOKE_WORDPRESS_URL: ${{ secrets.JS_SMOKE_WORDPRESS_URL }}
+          JS_SMOKE_HASHNODE_PUBLICATION_ID: ${{ secrets.JS_SMOKE_HASHNODE_PUBLICATION_ID }}
+          JS_SMOKE_RESEND_FROM: ${{ secrets.JS_SMOKE_RESEND_FROM }}
+          JS_SMOKE_RESEND_SEGMENT_ID: ${{ secrets.JS_SMOKE_RESEND_SEGMENT_ID }}
+          JS_SMOKE_MAILCHIMP_LIST_ID: ${{ secrets.JS_SMOKE_MAILCHIMP_LIST_ID }}
+          JS_SMOKE_MAILCHIMP_SERVER: ${{ secrets.JS_SMOKE_MAILCHIMP_SERVER }}
+          JS_SMOKE_LOOPS_MAILING_LIST_ID: ${{ secrets.JS_SMOKE_LOOPS_MAILING_LIST_ID }}
+          JS_SMOKE_BUFFER_CHANNELS: ${{ secrets.JS_SMOKE_BUFFER_CHANNELS }}
+          JS_SMOKE_MIXPOST_HOST: ${{ secrets.JS_SMOKE_MIXPOST_HOST }}
+          JS_SMOKE_MIXPOST_WORKSPACE: ${{ secrets.JS_SMOKE_MIXPOST_WORKSPACE }}
+          JS_SMOKE_MIXPOST_CHANNELS: ${{ secrets.JS_SMOKE_MIXPOST_CHANNELS }}
+          JS_SMOKE_POSTIZ_HOST: ${{ secrets.JS_SMOKE_POSTIZ_HOST }}
+          JS_SMOKE_POSTIZ_CHANNELS: ${{ secrets.JS_SMOKE_POSTIZ_CHANNELS }}
+          JS_SMOKE_PUBLER_WORKSPACE_ID: ${{ secrets.JS_SMOKE_PUBLER_WORKSPACE_ID }}
+          JS_SMOKE_PUBLER_CHANNELS: ${{ secrets.JS_SMOKE_PUBLER_CHANNELS }}
+          JS_SMOKE_TYPEFULLY_SOCIAL_SET_ID: ${{ secrets.JS_SMOKE_TYPEFULLY_SOCIAL_SET_ID }}
+          JS_SMOKE_TYPEFULLY_CHANNELS: ${{ secrets.JS_SMOKE_TYPEFULLY_CHANNELS }}

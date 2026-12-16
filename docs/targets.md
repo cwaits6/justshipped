@@ -41,6 +41,10 @@ targets:
 
 `justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and changes nothing. A scheduler's plan sends no request at all; a Release target's plan reads the release from its forge, to say what it would replace.
 
+## Experimental targets
+
+A target marked **experimental** has not yet passed a run against its live service: it was built against the service's published API documentation and recorded responses. The mark is a label only; the target works the same. `justshipped plugins` shows it after the id. Today that is `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` and every scheduler (`buffer`, `mixpost`, `postiz`, `publer`, `typefully`). How they are tested against the live services, and how the mark comes off, is in [`live-smoke.md`](live-smoke.md).
+
 ## When a target is not valid
 
 A target whose entry is not valid (a required setting missing, an unknown plugin, an id used twice, a `--to` id nothing has) makes the config not valid, and the exit code is 2.
@@ -519,7 +523,7 @@ Make a team API key in App Store Connect (Users and Access, Integrations) with t
 
 The first language's text (`store/app-store.txt`) goes to `locale`. In a bundle written in [more than one language](outputs.md#languages), each other language's text (`fr/store/app-store.txt`) goes to the App Store locale [`outputs.store.locales`](config.md#outputs) maps it to (`fr: { app_store: fr-FR }`); a language with none is skipped with a note, and two languages set to the same locale stop the run before any request. The App Store takes at most 4000 characters per locale, the limit the store output is written within.
 
-This target was built against Apple's published API reference and recorded responses. It has not yet been run against the live App Store Connect API.
+This target was built against Apple's published API reference and recorded responses. It has not yet been run against the live App Store Connect API. **Experimental**: see [what that means](live-smoke.md).
 
 ```yaml
 targets:
@@ -548,7 +552,7 @@ Make a service account in Google Cloud, create a JSON key for it, and invite its
 
 The first language's text (`store/play.txt`) goes to `language`. In a bundle written in [more than one language](outputs.md#languages), each other language's text (`fr/store/play.txt`) goes to the Play language [`outputs.store.locales`](config.md#outputs) maps it to (`fr: { play: fr-FR }`), all in the one track write; a language with none is skipped with a note, and two languages set to the same Play language stop the run before any request. Play takes at most 500 characters per language, the limit the store output is written within.
 
-This target was built against Google's published Android Publisher API reference and recorded responses. It has not yet been run against the live Google Play Developer API.
+This target was built against Google's published Android Publisher API reference and recorded responses. It has not yet been run against the live Google Play Developer API. **Experimental**: see [what that means](live-smoke.md).
 
 ```yaml
 targets:
@@ -576,7 +580,7 @@ On a re-run it updates the draft it made (its id is in `published.json`, or set 
 
 Make a custom integration in Ghost Admin (Settings, Integrations) and copy its Admin API key. Each request carries a short-lived token (HS256, 5 minutes) signed with it; the key and the token are never logged, written, or put in an error. Requests go only to `url`, with redirects refused.
 
-This target was built against Ghost's published Admin API documentation and recorded responses. It has not yet been run against a live Ghost site.
+This target was built against Ghost's published Admin API documentation and recorded responses. It has not yet been run against a live Ghost site. **Experimental**: see [what that means](live-smoke.md).
 
 ```yaml
 targets:
@@ -607,7 +611,7 @@ With `upload_image`, the post is read again after the image upload, right before
 
 Make an Application Password in WordPress (Users, Profile, Application Passwords) for an Author, Editor or Administrator account. Every request carries it as HTTP Basic auth, which is why `url` must be `https`; the username and password are never logged, written, or put in an error. Requests go only to `url`, under `/wp-json/wp/v2`, with redirects refused. The site needs its REST API on and pretty permalinks (the `/wp-json/` address). WordPress.com OAuth, pages and XML-RPC are not supported.
 
-This target was built against WordPress's published REST API documentation and recorded responses. It has not yet been run against a live WordPress site.
+This target was built against WordPress's published REST API documentation and recorded responses. It has not yet been run against a live WordPress site. **Experimental**: see [what that means](live-smoke.md).
 
 ```yaml
 targets:
@@ -636,7 +640,7 @@ dev.to has no image upload in its API, so the article gets a cover image only by
 
 Make an API key on dev.to under Settings, Extensions, "DEV Community API Keys". It is sent in the `api-key` header, only to `https://dev.to`, with redirects refused; it is never logged, written, or put in an error. Series and organizations are not supported.
 
-This target was built against Forem's published API documentation and recorded responses. It has not yet been run against the live dev.to API.
+This target was built against Forem's published API documentation and recorded responses. It has not yet been run against the live dev.to API. **Experimental**: see [what that means](live-smoke.md).
 
 ```yaml
 targets:
@@ -665,7 +669,7 @@ There is no image upload: the draft gets a cover image only by address: `cover_i
 
 Make a Personal Access Token on Hashnode under Account Settings, Developer. Hashnode's API needs the publication to be on Hashnode Pro; without it every request fails with `FORBIDDEN`. The token is sent in the `Authorization` header, only to `https://gql-beta.hashnode.com/` (the address Hashnode's API documentation now points to; the older `https://gql.hashnode.com` answers with a redirect), with redirects refused; it is never logged, written, or put in an error. An error names the operation and the HTTP status or GraphQL error code, never a message from Hashnode. Series, newsletters and co-authors are not supported.
 
-This target was built against Hashnode's published GraphQL schema and recorded responses. It is untested against the live Hashnode API.
+This target was built against Hashnode's published GraphQL schema and recorded responses. It is untested against the live Hashnode API. **Experimental**: see [what that means](live-smoke.md).
 
 ```yaml
 targets:
@@ -688,7 +692,7 @@ The same rules hold for all three:
 - The key is read from the `*_env` variable and sent only to the service's own API address, with redirects refused. It is never logged, written, or put in an error; errors name the method, path and status only.
 - An unsubscribe link and the sender's postal address are left to the email tool: add them there before sending if the account does not add them itself.
 
-These targets were built against each service's published API documentation and recorded responses. They have not yet been run against the live services.
+These targets were built against each service's published API documentation and recorded responses. They have not yet been run against the live services. **Experimental**: see [what that means](live-smoke.md).
 
 **Drafts to the people who asked.** With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on and a target's `requesters` setting on, `publish` also saves one draft email per person who asked for a shipped change and whose ticket source gave an email (only Jira does, and only when its privacy settings let it), addressed to that person alone. The same rules hold: drafts only, never sent; a re-run updates each draft, leaves one a person has sent, and makes a new one when it is gone; their ids are kept in `published.json` under `requester:<key>`, a random key that names no one. Only these three first-party targets are handed a requester, and only on the computer that made the bundle: the notes never go on the bundle branch, so a `ship` from the branch makes none.
 
@@ -777,6 +781,8 @@ Each draft campaign's link in Loops is recorded in `published.json` and listed o
 ## Schedulers
 
 Each makes one draft per social post in the bundle, for the channels its `channels` setting maps. A channel with no mapping is skipped. Where to find each key is in [`schedulers.md`](schedulers.md).
+
+Every scheduler target is **experimental**: none has yet been run against its live service. See [what that means](live-smoke.md).
 
 The ids do not have to be looked up by hand. With the key in its environment variable, `justshipped channels <target>` lists the channels or accounts the key can see (name, network, id) and prints the YAML for the entry; `--write` puts the ids into your YAML config file, keeping its comments and any mapping it already has. It only reads, and never prints the key. See ["List the ids with your key"](schedulers.md#list-the-ids-with-your-key).
 

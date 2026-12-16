@@ -333,6 +333,7 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
     id: "buffer",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     settings: BufferSettings,
     capabilities: { drafts: true, approval: false, media: "url", channels: [] },
 

@@ -123,6 +123,7 @@ export function createGhostTarget(options: { now?: () => number } = {}) {
     id: "ghost",
     kind: "target",
     version: "0.0.0",
+    experimental: true,
     capabilities: { drafts: true, approval: false, media: "upload", channels: [] },
     settings: GhostSettings,
     async plan(ctx, handle, settings) {
