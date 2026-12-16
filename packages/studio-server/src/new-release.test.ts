@@ -210,7 +210,9 @@ describe("POST /api/releases/new/estimate", () => {
   it("answers no cost for a model with no known price", async () => {
     const model = sorter();
     const { post } = await open(AI_CONFIG.replace("claude-sonnet-5-5", "pebble-unpriced"), [model]);
-    const estimate = (await (await post("/api/releases/new/estimate", { to: "v1.1.0" })).json()) as {
+    const estimate = (await (
+      await post("/api/releases/new/estimate", { to: "v1.1.0" })
+    ).json()) as {
       cost: unknown;
     };
     expect(estimate.cost).toBeNull();
