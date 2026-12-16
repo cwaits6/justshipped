@@ -653,14 +653,36 @@ export const OutputsConfig = z.object({
       /** The video plugin's settings, such as `ffmpeg_path` and `timeout_ms`. */
       settings: z.record(z.string(), z.unknown()).default({}),
       /**
-       * A voice-over read from each item's summary by a text-to-speech plugin with its own key
-       * (by env var name in its settings, like `images.backdrop`). Off unless set. Not the
-       * writing voice (`voice:`). The interface only for now: no first-party plugin yet.
+       * A voice-over read from each item's summary by a `voice` plugin with its own key (by env
+       * var name in its settings, like `images.backdrop`), mixed under the item's part of each
+       * clip. Off unless set. Not the writing voice (`voice:`). Voice, model and speed are the
+       * plugin's own settings.
        */
       voice_over: z
         .object({
           plugin: z.string().min(1),
           settings: z.record(z.string(), z.unknown()).default({}),
+          max_characters: z
+            .number()
+            .int()
+            .min(20)
+            .max(2000)
+            .default(300)
+            .describe(
+              "The most characters of one item's summary sent to the voice plugin (20 to 2000, default 300, about 20 seconds of speech). Longer text is cut at a sentence, else a word.",
+            ),
+          format: z
+            .enum(["mp3", "wav"])
+            .default("mp3")
+            .describe(
+              "The one audio container accepted back from the voice plugin: mp3 (default) or wav. A reply in any other is refused and the item goes without voice-over.",
+            ),
+          fit: z
+            .enum(["cut", "lengthen"])
+            .default("cut")
+            .describe(
+              "When the voice-over and the item's part of the clip differ in length: cut (default) keeps the clip's timing, sends only as much text as fits (about 15 characters a second) and cuts the audio at the part's end; lengthen sends up to max_characters and holds the item's frame longer, within max_seconds, so fewer items may fit.",
+            ),
         })
         .optional(),
     }),

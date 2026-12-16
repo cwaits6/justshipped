@@ -12,6 +12,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `changelog-file`, `fastlane`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` |
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 | **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/video-ffmpeg`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
+| **voice** | Reads an item's text aloud for a clip's voice-over | none yet: an npm package, named by `outputs.video.voice_over.plugin` ([below](#voice-plugins)) |
 
 `justshipped plugins` lists the ones your CLI has. Its VERSION column shows the CLI's version for a first-party plugin, since they are bundled into it; an npm plugin shows the version of its installed `package.json` (read, never loaded), and an `exec` program shows `-`. A config entry under `sources` or `targets` picks a plugin by name:
 
@@ -19,7 +20,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 - `plugin: exec`, a program of yours in any language ([below](#the-exec-protocol)),
 - any other name, taken as an npm package installed in your project ([below](#loading-a-plugin-from-npm)).
 
-Sources and targets are the kinds you can add from the config today. Image and video plugins are first-party only for now: `outputs.images.backdrop.plugin` and `outputs.video.plugin` name one by id, and the exec protocol does not carry them yet.
+Sources and targets are the kinds you can add from the config today, and a voice plugin from npm (`outputs.video.voice_over.plugin`: a first-party id first, else an npm package name). Image and video plugins are first-party only for now: `outputs.images.backdrop.plugin` and `outputs.video.plugin` name one by id. The exec protocol does not carry image, video or voice plugins yet.
 
 ## The SDK interfaces
 
@@ -28,7 +29,7 @@ Sources and targets are the kinds you can add from the config today. Image and v
 ```ts
 interface PluginBase<S extends z.ZodType> {
   id: string;
-  kind: "source" | "model" | "renderer" | "target" | "image" | "video";
+  kind: "source" | "model" | "renderer" | "target" | "image" | "video" | "voice";
   version: string;
   /** The studio draws a settings form from this schema's JSON Schema. */
   settings: S;
@@ -99,7 +100,13 @@ interface VideoPlugin<S> extends PluginBase<S> {
   compose(
     ctx: Ctx,
     req: {
-      frames: { png: Uint8Array; durationMs: number; motion: "none" | "zoom" }[];
+      // `voice`: a checked voice-over read from the frame's start, at most `maxMs` of it.
+      frames: {
+        png: Uint8Array;
+        durationMs: number;
+        motion: "none" | "zoom";
+        voice?: { audio: Uint8Array; format: "mp3" | "wav"; maxMs: number };
+      }[];
       width: number;
       height: number;
       fps: number;
@@ -234,6 +241,33 @@ Things to notice:
 - `bundle.dir` is a copy of the bundle made for the target, without the files for the owner's team under `internal/`; `bundle.source` then names the bundle's own folder. Read from `dir`, and never write inside either. See [Versions for each audience](outputs.md#versions-for-each-audience).
 - It declares `drafts: false` because it is not a scheduler. Like the `webhook` target, it delivers a bundle a person has already reviewed, to a service you run, when that person runs `publish` or publishes the release. A target that posts to a social scheduler follows [stricter rules](#schedulers-drafts-only).
 
+## Voice plugins
+
+A voice plugin reads an item's text aloud for a clip's [voice-over](outputs.md#voice-over). No first-party one ships yet; write one with `defineVoicePlugin` and publish it to npm ([below](#loading-a-plugin-from-npm)):
+
+```ts
+interface VoicePlugin<S> extends PluginBase<S> {
+  kind: "voice";
+  // `text` is collected or model-written: send it only as the provider's speech input. Answer
+  // audio in `format`'s container. Read the key by env var name from `ctx.env`, and rebuild a
+  // provider error as plain text that names no key, header or request body.
+  speak(
+    ctx: Ctx,
+    req: { text: string; language: string; format: "mp3" | "wav" },
+    settings: z.infer<S>,
+  ): Promise<{
+    audio: Uint8Array;
+    mime: "audio/mpeg" | "audio/wav";
+    durationMs: number;
+    model: string;
+  }>;
+  // Optional: the price in USD of reading `characters` aloud, for the estimate before a run.
+  estimateUsd?(characters: number, settings: z.infer<S>): number | null;
+}
+```
+
+The tool never trusts what comes back: the audio must be the asked container (its first bytes and `mime`), at most 10 MiB and 1 ms to 60 s long, or the run warns once and asks for no more. It is saved under a name the tool makes from the item's id. Voice, model, speed and the key are your plugin's own `settings`, under `outputs.video.voice_over.settings`; how much text is sent, the format and how the clip fits are the tool's.
+
 ## Loading a plugin from npm
 
 Publish the package (ESM, with the plugin as its default export or an export named `plugin`), install it in the project, and name it in the config:
@@ -243,6 +277,8 @@ targets:
   - plugin: justshipped-plugin-pebble-notes
     token_env: PEBBLE_NOTES_TOKEN
 ```
+
+A voice plugin is named the same way, in `outputs.video.voice_over.plugin`.
 
 This works when `justshipped` runs on Node or Bun beside a `node_modules` folder (`npx justshipped`, or the package installed in the project). The single-file executable has no `node_modules`: there, use the exec protocol. The name must be a package name, not a path or URL. A plugin from npm runs with the same access as the tool itself.
 

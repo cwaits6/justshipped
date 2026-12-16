@@ -37,6 +37,7 @@ import {
   type ModelPlugin,
   type RendererPlugin,
   type VideoPlugin,
+  type VoicePlugin,
 } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import {
@@ -55,6 +56,8 @@ import {
   thirdPartyLoader,
   VIDEOS,
   VISUALS,
+  VOICES,
+  voiceLoader,
 } from "./registry";
 import { SHOW_PROMPTS_NOTE, showPrompts } from "./show-prompts";
 import { type ColorEnv, type Style, style } from "./style";
@@ -76,6 +79,8 @@ export interface GenerateEnv extends ColorEnv {
   imageModels?: readonly ImagePlugin[];
   /** Replaces the bundled video plugins. Tests pass a fake here. */
   videos?: readonly VideoPlugin[];
+  /** Replaces the bundled voice plugins. Tests pass a fake here. */
+  voices?: readonly VoicePlugin[];
   /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
   git?: GitRunner;
   /** Standard error while the command runs. Without it no stage line is written. */
@@ -242,6 +247,8 @@ export async function generateCommand(
       screenshots: env.screenshots ?? SCREENSHOTS,
       imageModels: env.imageModels ?? IMAGES,
       videos: env.videos ?? VIDEOS,
+      voices: env.voices ?? VOICES,
+      loadVoice: voiceLoader(env.cwd),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       allowRulesFallback: values["allow-rules-fallback"] === true,
@@ -470,6 +477,12 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
             ...(result.estimateLimit === undefined ? {} : { limitUsd: result.estimateLimit }),
           },
         }),
+    ...(result.voiceOver === undefined
+      ? {}
+      : {
+          // Not counted: voice-overs already in the bundle, used again at no cost.
+          voiceOver: { ...result.voiceOver, sent: result.written },
+        }),
     // An estimate wrote no text to check.
     flaggedSentences: result.dryRunMode === "estimate" ? null : flaggedClaims(bundle.claims).length,
     claimsLevel: result.claimsLevel,
@@ -675,7 +688,29 @@ function report(
   if (estimated && result.estimate !== undefined && bundle.model !== null) {
     lines.push("", ...estimateLines(result.estimate, bundle.model.provider, result.estimateLimit));
   }
+  if (result.voiceOver !== undefined) {
+    lines.push("", voiceOverLine(result.voiceOver, result.written));
+  }
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * What the voice-over sends, and its price when the voice plugin gives one; otherwise that it
+ * is not in the estimate. Voice-overs already in the bundle are used again and not counted.
+ */
+export function voiceOverLine(
+  report: NonNullable<GenerateResult["voiceOver"]>,
+  written: boolean,
+): string {
+  const plugin = printable(report.plugin);
+  if (report.items === 0) {
+    return `Voice-over by ${plugin}: nothing to send, every voice-over is already in the bundle.`;
+  }
+  const what = `${report.characters} ${report.characters === 1 ? "character" : "characters"} for ${report.items} ${report.items === 1 ? "item" : "items"}`;
+  const sent = written ? `sent ${what}` : `a real run sends up to ${what}`;
+  return report.costUsd === null
+    ? `Voice-over by ${plugin}: ${sent}; not included in the estimate (the plugin gives no price).`
+    : `Voice-over by ${plugin}: ${sent}, about ${formatCost(report.costUsd)}.`;
 }
 
 /**

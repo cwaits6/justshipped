@@ -4,9 +4,39 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx, VideoRequest } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { clipMs, ffmpegArgs, ffmpegProgram, ffmpegVideo, VideoUnavailableError } from "./index";
+import {
+  checkRequest,
+  clipMs,
+  ffmpegArgs,
+  ffmpegProgram,
+  ffmpegVideo,
+  VideoUnavailableError,
+} from "./index";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const MP3 = new Uint8Array([0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0]);
+const WAV = new TextEncoder().encode("RIFF\u0000\u0000\u0000\u0000WAVEfmt ");
+
+/** Three frames, the second and third with a voice-over. */
+function voiced(): VideoRequest {
+  return request({
+    frames: [
+      { png: PNG, durationMs: 3000, motion: "zoom" },
+      {
+        png: PNG,
+        durationMs: 4000,
+        motion: "none",
+        voice: { audio: MP3, format: "mp3", maxMs: 3500 },
+      },
+      {
+        png: PNG,
+        durationMs: 3000,
+        motion: "zoom",
+        voice: { audio: WAV, format: "wav", maxMs: 2500 },
+      },
+    ],
+  });
+}
 
 function ctx(signal: AbortSignal = new AbortController().signal): Ctx {
   return {
@@ -203,6 +233,63 @@ describe("ffmpegArgs", () => {
   });
 });
 
+describe("voice-over", () => {
+  test("no voice-over: no audio, as before", () => {
+    const args = ffmpegArgs(request());
+    expect(args).toContain("-an");
+    expect(args).not.toContain("-c:a");
+  });
+
+  test("mixes each voice-over from its frame's start, cut at its length with a fade", () => {
+    const args = ffmpegArgs(voiced());
+    expect(args.filter((arg) => /^voice-\d{3}\.(mp3|wav)$/.test(arg))).toEqual([
+      "voice-002.mp3",
+      "voice-003.wav",
+    ]);
+    // Inputs 0 to 2 are the frames; the voice-overs come after them.
+    const graph = (args[args.indexOf("-filter_complex") + 1] ?? "").split(";");
+    expect(graph.slice(-3)).toEqual([
+      "[3:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration=3.5,asetpts=PTS-STARTPTS,afade=t=out:st=3.25:d=0.25,adelay=delays=2500:all=1[a0]",
+      "[4:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration=2.5,asetpts=PTS-STARTPTS,afade=t=out:st=2.25:d=0.25,adelay=delays=6000:all=1[a1]",
+      "[a0][a1]amix=inputs=2:duration=longest:normalize=0,apad[aout]",
+    ]);
+    const tail = args.slice(args.indexOf("-filter_complex") + 2);
+    expect(tail.slice(0, 10)).toEqual([
+      "-map",
+      "[x2]",
+      "-map",
+      "[aout]",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-t",
+      "9",
+    ]);
+    expect(args).not.toContain("-an");
+  });
+
+  test.each([
+    ["not the container it says", { audio: WAV, format: "mp3" as const, maxMs: 1000 }],
+    ["an unknown format", { audio: MP3, format: "ogg" as never, maxMs: 1000 }],
+    [
+      "over 10 MiB",
+      {
+        audio: Object.assign(new Uint8Array(10 * 1024 * 1024 + 1), { 0: 0xff, 1: 0xfb }),
+        format: "mp3" as const,
+        maxMs: 1000,
+      },
+    ],
+    ["too short", { audio: MP3, format: "mp3" as const, maxMs: 100 }],
+    ["too long", { audio: MP3, format: "mp3" as const, maxMs: 61_000 }],
+    ["not whole milliseconds", { audio: MP3, format: "mp3" as const, maxMs: 1000.5 }],
+  ])("refuses a voice-over %s", (_name, voice) => {
+    expect(() =>
+      checkRequest(request({ frames: [{ png: PNG, durationMs: 3000, motion: "none", voice }] })),
+    ).toThrow(/voice-over of frame 1/);
+  });
+});
+
 describe("ffmpegProgram", () => {
   test("a bare name stays a PATH lookup; a relative path is the repository's", () => {
     const repo = join(tmpdir(), "pebble");
@@ -228,6 +315,28 @@ describe("compose", () => {
     expect(seen.files).toEqual(["frame-001.png", "frame-002.png", "frame-003.png"]);
     expect(result.durationMs).toBe(9000);
   });
+
+  posixOnly(
+    "writes each voice-over under a name of its own, never one from the request",
+    async () => {
+      const result = await ffmpegVideo.compose(ctx(), voiced(), {
+        ffmpeg_path: fake,
+        timeout_ms: 30_000,
+      });
+      const seen = JSON.parse(new TextDecoder().decode(result.mp4)) as {
+        args: string[];
+        files: string[];
+      };
+      expect(seen.args).toEqual(ffmpegArgs(voiced()));
+      expect(seen.files).toEqual([
+        "frame-001.png",
+        "frame-002.png",
+        "frame-003.png",
+        "voice-002.mp3",
+        "voice-003.wav",
+      ]);
+    },
+  );
 
   posixOnly("hands ffmpeg a minimal environment, never a secret", async () => {
     process.env.PEBBLE_SECRET_TOKEN = "not-for-ffmpeg";

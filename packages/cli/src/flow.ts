@@ -67,6 +67,8 @@ import {
   TARGETS,
   thirdPartyLoader,
   VIDEOS,
+  VOICES,
+  voiceLoader,
 } from "./registry";
 import { style } from "./style";
 
@@ -313,6 +315,8 @@ async function prepare(
       screenshots: env.screenshots ?? SCREENSHOTS,
       imageModels: env.imageModels ?? IMAGES,
       videos: env.videos ?? VIDEOS,
+      voices: env.voices ?? VOICES,
+      loadVoice: voiceLoader(env.cwd),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       allowRulesFallback: values["allow-rules-fallback"] === true,

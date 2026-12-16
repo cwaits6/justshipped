@@ -550,6 +550,18 @@ export interface VideoStill {
   png: Uint8Array;
   durationMs: number;
   motion: VideoMotion;
+  /** Read aloud from this frame's start, cut at `maxMs` with a short fade. */
+  voice?: VideoVoice | undefined;
+}
+
+/**
+ * A voice-over laid under a still frame: audio bytes a voice plugin made, checked by the core
+ * for their container and size, and the most of it to play.
+ */
+export interface VideoVoice {
+  audio: Uint8Array;
+  format: "mp3" | "wav";
+  maxMs: number;
 }
 
 /**
@@ -580,7 +592,7 @@ export interface VideoRequest {
 }
 
 export interface VideoResult {
-  /** The clip as MP4 bytes (H.264, no audio). */
+  /** The clip as MP4 bytes: H.264, with AAC audio only when a frame carries a voice-over. */
   mp4: Uint8Array;
   /** Its length. */
   durationMs: number;
@@ -596,11 +608,16 @@ export interface VideoPlugin<S extends z.ZodType = z.ZodType> extends PluginBase
   compose(ctx: Ctx, req: VideoRequest, settings: z.infer<S>): Promise<VideoResult>;
 }
 
-/** What a voice plugin is asked to read aloud: an item's summary, in its language. */
+/**
+ * What a voice plugin is asked to read aloud: an item's summary, in its language. `text` is
+ * collected or model-written text: a plugin sends it only as the provider's speech input.
+ */
 export interface VoiceRequest {
   text: string;
   /** The language tag of `text`, such as `en`. */
   language: string;
+  /** The container the host accepts back (`outputs.video.voice_over.format`). */
+  format: "mp3" | "wav";
 }
 
 export interface VoiceResult {
@@ -613,13 +630,19 @@ export interface VoiceResult {
 
 /**
  * Reads text aloud with a text-to-speech provider: a clip's voice-over. Optional and off by
- * default: a run would use one only when `outputs.video.voice_over` names it, with its key by
- * env var name in its settings. A provider error must be rebuilt as plain text that names no
- * key, header or request body. No first-party plugin yet, and clips do not use it yet.
+ * default: a run uses one only when `outputs.video.voice_over` names it, with its key by env
+ * var name in its settings. A provider error must be rebuilt as plain text that names no key,
+ * header or request body. The audio it answers is checked by the host (container, size,
+ * length) and saved under a name the host makes.
  */
 export interface VoicePlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
   kind: "voice";
   speak(ctx: Ctx, req: VoiceRequest, settings: z.infer<S>): Promise<VoiceResult>;
+  /**
+   * The price in USD of reading `characters` characters aloud with these settings, for the
+   * estimate shown before a run; `null` or absent when the plugin does not know it.
+   */
+  estimateUsd?(characters: number, settings: z.infer<S>): number | null;
 }
 
 export type Plugin =

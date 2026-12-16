@@ -14,6 +14,7 @@ import {
   type SourcePlugin,
   type Usage,
   type VideoPlugin,
+  type VoicePlugin,
 } from "@justshipped/sdk";
 import { type Stage, TokenBudget } from "../ai/budget";
 import type { ModelFailure, ModelHealth, ModelSession } from "../ai/call";
@@ -133,7 +134,7 @@ import {
   type UnchangedPiecesMode,
 } from "./unchanged";
 import { answersUsage, applyUsage, type UsageSource, usageWindow } from "./usage";
-import { drawFrames, keptClips, makeClips, planClips } from "./video";
+import { clipSegments, drawFrames, keptClips, makeClips, planClips } from "./video";
 import {
   chosenItemId,
   type PlannedImage,
@@ -143,6 +144,7 @@ import {
   type VisualsRenderer,
   visualOutputs,
 } from "./visuals";
+import { type LoadVoicePlugin, makeVoiceOver } from "./voice-over";
 
 const CHANGELOG = "changelog.md";
 const RELEASE_JSON = "release.json";
@@ -244,11 +246,22 @@ export interface GenerateOptions {
    * made: the clips the bundle already has are kept as they are.
    */
   videos?: readonly VideoPlugin[] | undefined;
+  /** The first-party voice plugins `outputs.video.voice_over` may name, matched by id. */
+  voices?: readonly VoicePlugin[] | undefined;
+  /** Loads a voice plugin `outputs.video.voice_over` names that is not first-party. */
+  loadVoice?: LoadVoicePlugin | undefined;
   /**
    * Told of each stage as it starts, of every model call, and of the quiet lines plugins log.
    * The run itself prints nothing.
    */
   observe?: RunObserver | undefined;
+}
+
+export interface VoiceOverReport {
+  plugin: string;
+  items: number;
+  characters: number;
+  costUsd: number | null;
 }
 
 export interface GenerateResult {
@@ -303,6 +316,12 @@ export interface GenerateResult {
   estimate?: WriteEstimate;
   /** The limit the estimate was held against, in USD, when one is set. */
   estimateLimit?: number;
+  /**
+   * The voice-over, when `outputs.video.voice_over` names a usable plugin: what the run sent
+   * (a dry run: what a real run would send), not counting voice-overs used again, and the
+   * plugin's price for it, `null` when it gives none.
+   */
+  voiceOver?: VoiceOverReport;
   range: ResolvedRange;
   /** The level the sentences were checked at: `claims.level`, or this run's own. */
   claimsLevel: Config["claims"]["level"];
@@ -441,8 +460,10 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     }
     const withLimit = limit === undefined ? {} : { estimateLimit: limit };
     if (estimateOnly) return { ...pass, dryRunMode: "estimate", estimate, ...withLimit };
-    if (limit !== undefined && estimate.cost !== null && estimate.cost.high > limit) {
-      throw new CostLimitError(estimate.cost.high, limit);
+    // A priced voice-over counts toward the limit; an unpriced one is said to be left out.
+    const voiceUsd = pass.voiceOver?.costUsd ?? 0;
+    if (limit !== undefined && estimate.cost !== null && estimate.cost.high + voiceUsd > limit) {
+      throw new CostLimitError(estimate.cost.high + voiceUsd, limit);
     }
     const result = await compose(prepared);
     return {
@@ -1287,16 +1308,48 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     warn: options.warn,
   });
   Object.assign(files, demos.files);
-  // Clips: frames drawn like the images, then the screenshots between them, made into short
-  // videos by the video plugin. Each clip's sidecar is written even when no clip could be made,
-  // so `render` and `ship` make it on a machine that has the tool.
-  const clips = await planClips({
+  // Voice-over: each item's summary read aloud for its part of the clip, before the clip is
+  // planned, as `lengthen` holds an item's frame for it. Only when clips are drawn at all.
+  const clipInput = {
     config,
     items: written.shownItems,
     app,
     version: range.version,
     screenshots: screenshots.images,
     demos: demos.demos,
+  };
+  const voice =
+    options.renderer === undefined
+      ? undefined
+      : await makeVoiceOver({
+          config,
+          items: written.shownItems,
+          segments: clipSegments(clipInput),
+          changes,
+          language: firstLanguage,
+          plugins: options.voices ?? [],
+          load: options.loadVoice,
+          dir,
+          ctx,
+          dryRun: options.dryRun,
+          warn: options.warn,
+        });
+  Object.assign(files, voice?.files ?? {});
+  const voiceOver: VoiceOverReport | undefined =
+    voice?.plugin === undefined
+      ? undefined
+      : {
+          plugin: voice.plugin,
+          items: voice.sent.items,
+          characters: voice.sent.characters,
+          costUsd: voice.costUsd,
+        };
+  // Clips: frames drawn like the images, then the screenshots between them, made into short
+  // videos by the video plugin. Each clip's sidecar is written even when no clip could be made,
+  // so `render` and `ship` make it on a machine that has the tool.
+  const clips = await planClips({
+    ...clipInput,
+    voiceOver: voice?.voiceOvers,
     renderer: options.renderer,
     cwd,
     warn: options.warn,
@@ -1337,7 +1390,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
             config,
             clips: clips.clips,
             sidecars: clipTexts.files,
-            pending: { ...frames, ...demos.files },
+            pending: { ...frames, ...demos.files, ...binaryOf(voice?.files) },
             plugins: options.videos,
             dir,
             ctx,
@@ -1641,6 +1694,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
       written: false,
       ...requesterCounts,
       ...usage,
+      ...(voiceOver === undefined ? {} : { voiceOver }),
       range,
     };
   }
@@ -1662,8 +1716,20 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     written: true,
     ...requesterCounts,
     ...usage,
+    ...(voiceOver === undefined ? {} : { voiceOver }),
     range,
   };
+}
+
+/** The binary files of a record, by path. */
+function binaryOf(
+  files: Readonly<Record<string, string | Uint8Array>> | undefined,
+): Record<string, Uint8Array> {
+  return Object.fromEntries(
+    Object.entries(files ?? {}).filter(
+      (entry): entry is [string, Uint8Array] => entry[1] instanceof Uint8Array,
+    ),
+  );
 }
 
 const GITHUB = "github";

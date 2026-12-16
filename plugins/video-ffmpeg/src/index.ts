@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Short clips from still frames with ffmpeg, an optional tool found on PATH or at
-// `ffmpeg_path`. Each clip is made in a temp folder of its own: the frames are written there
+// `ffmpeg_path`. Each clip is made in a temp folder of its own: the frames and voice-overs are written there
 // under fixed names, ffmpeg runs there with a fixed argv, and the folder is removed after.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +19,8 @@ export {
   fadeMs,
   ffmpegArgs,
   frameName,
+  isAudio,
+  voiceName,
 } from "./args";
 export { INSTALL_HINT, runFfmpeg, VideoUnavailableError } from "./run";
 
@@ -46,7 +48,10 @@ export function ffmpegProgram(path: string | undefined, cwd: string): string {
   return isAbsolute(path) || !/[\\/]/.test(path) ? path : resolve(cwd, path);
 }
 
-/** Makes MP4 clips from PNG frames and recorded demos with ffmpeg: crossfades, slow zoom, no audio. */
+/**
+ * Makes MP4 clips from PNG frames and recorded demos with ffmpeg: crossfades, slow zoom, and a
+ * voice-over mixed under a frame that carries one (otherwise no audio).
+ */
 export const ffmpegVideo = defineVideoPlugin({
   id: "ffmpeg",
   kind: "video",

@@ -35,7 +35,7 @@ import {
   rendererOf,
 } from "./generate";
 import { noBranchMessage, pulledLine } from "./pull";
-import { ALL_PLUGINS, SCREENSHOTS, thirdPartyLoader } from "./registry";
+import { ALL_PLUGINS, SCREENSHOTS, thirdPartyLoader, voiceLoader } from "./registry";
 import { style } from "./style";
 import { type UiAssets, uiAssets } from "./ui-assets";
 
@@ -253,6 +253,7 @@ export async function startStudio(
       config,
       plugins: env.plugins ?? ALL_PLUGINS,
       loadPlugin: thirdPartyLoader(env.cwd),
+      loadVoice: voiceLoader(env.cwd),
       // The same renderer `generate` draws with, so "Regenerate all" redraws the images.
       visuals: rendererOf(env),
       // The renderers `outputs.screenshots` may name, as `generate` takes them.

@@ -3,7 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { LoadPlugin, VisualsRenderer } from "@justshipped/core";
+import type { LoadPlugin, LoadVoicePlugin, VisualsRenderer } from "@justshipped/core";
 import { openaiImage } from "@justshipped/plugin-image-openai";
 import { agentCliModel, codexModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
@@ -50,6 +50,7 @@ import type {
   SourcePlugin,
   TargetPlugin,
   VideoPlugin,
+  VoicePlugin,
 } from "@justshipped/sdk";
 
 /** Every first-party source, matched to a `sources` entry by id. */
@@ -99,6 +100,11 @@ export const SCREENSHOTS: readonly RendererPlugin[] = [playwrightRenderer];
 export const IMAGES: readonly ImagePlugin[] = [openaiImage];
 /** The video plugins `outputs.video.plugin` may name, matched by id. */
 export const VIDEOS: readonly VideoPlugin[] = [ffmpegVideo];
+/**
+ * The first-party voice plugins `outputs.video.voice_over` may name, matched by id. None ships
+ * yet: a voice plugin is an npm package made with `defineVoicePlugin`.
+ */
+export const VOICES: readonly VoicePlugin[] = [];
 /** Every first-party plugin of any kind, as the studio takes them. */
 export const ALL_PLUGINS: readonly Plugin[] = [
   ...SOURCES,
@@ -107,6 +113,7 @@ export const ALL_PLUGINS: readonly Plugin[] = [
   ...TARGETS,
   ...IMAGES,
   ...VIDEOS,
+  ...VOICES,
 ];
 
 /** The renderer the commands hand to the pipeline, with its sidecar and each template's size. */
@@ -141,7 +148,17 @@ export async function loadThirdParty(
   name: string,
   kind: "source" | "target",
   options: ThirdPartyOptions,
-): Promise<SourcePlugin | TargetPlugin> {
+): Promise<SourcePlugin | TargetPlugin>;
+export async function loadThirdParty(
+  name: string,
+  kind: "voice",
+  options: ThirdPartyOptions,
+): Promise<VoicePlugin>;
+export async function loadThirdParty(
+  name: string,
+  kind: "source" | "target" | "voice",
+  options: ThirdPartyOptions,
+): Promise<SourcePlugin | TargetPlugin | VoicePlugin> {
   const fail = (message: string) => new Error(`${kind} plugin ${JSON.stringify(name)}: ${message}`);
   if (!PACKAGE_NAME.test(name) || name.includes("..")) {
     throw fail(
@@ -157,9 +174,15 @@ export async function loadThirdParty(
   try {
     file = await entryFile(name, options.cwd);
   } catch {
-    const ids = (kind === "source" ? SOURCES : TARGETS).map((plugin) => plugin.id).join(", ");
+    const first: readonly { id: string }[] =
+      kind === "source" ? SOURCES : kind === "target" ? TARGETS : VOICES;
+    const ids = first.map((plugin) => plugin.id).join(", ");
+    const known =
+      ids === ""
+        ? `No first-party ${kind} plugin ships`
+        : `The first-party ${kind} plugins are ${ids}`;
     throw fail(
-      `not found. The first-party ${kind} plugins are ${ids}; an npm plugin must be installed in this project (npm install ${name}).`,
+      `not found. ${known}; an npm plugin must be installed in this project (npm install ${name}).`,
     );
   }
   let loaded: unknown;
@@ -176,20 +199,30 @@ export async function loadThirdParty(
     .find((candidate) => typeof candidate.id === "string" && isObject(candidate.settings));
   if (plugin === undefined || !isObject(plugin.settings)) {
     throw fail(
-      "its default export is not a plugin (see defineSourcePlugin and defineTargetPlugin in @justshipped/sdk).",
+      "its default export is not a plugin (see defineSourcePlugin, defineTargetPlugin and defineVoicePlugin in @justshipped/sdk).",
     );
   }
   const has = (method: string) => typeof plugin[method] === "function";
-  const fits = kind === "source" ? has("collect") : has("plan") && has("publish");
+  const fits =
+    kind === "source"
+      ? has("collect")
+      : kind === "voice"
+        ? has("speak")
+        : has("plan") && has("publish");
   if (plugin.kind !== kind || !fits || typeof plugin.settings.safeParse !== "function") {
     throw fail(`it is a ${String(plugin.kind)} plugin, not a ${kind} plugin.`);
   }
-  return plugin as unknown as SourcePlugin | TargetPlugin;
+  return plugin as unknown as SourcePlugin | TargetPlugin | VoicePlugin;
 }
 
 /** The loader the commands hand to the core for names that are not first-party. */
 export function thirdPartyLoader(cwd: string): LoadPlugin {
   return (name, kind) => loadThirdParty(name, kind, { cwd });
+}
+
+/** The loader the commands hand to the core for a voice plugin that is not first-party. */
+export function voiceLoader(cwd: string): LoadVoicePlugin {
+  return (name) => loadThirdParty(name, "voice", { cwd });
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

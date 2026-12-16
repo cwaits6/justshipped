@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGitRunner, type GitRunner } from "../flow";
+import { wavPayload } from "../testing/fake-voice";
 import { isolatedGitEnv } from "../testing/fixture-repo";
 import { MAX_BRANCH_BACKDROP_BYTES } from "./backdrops";
 import { restoreBundleBranch } from "./branch-read";
+import { MAX_BRANCH_VOICE_BYTES } from "./voice-over";
 
 const BRANCH = "justshipped/1.2.0";
 let root: string;
@@ -129,6 +131,43 @@ describe("restoreBundleBranch", () => {
     expect(warnings.join("\n")).toContain("not-a-png.png");
     expect(warnings.join("\n")).toContain("too-big.png");
     expect((await git(["status", "--porcelain", "--untracked-files=no"])).trim()).toBe("");
+  });
+
+  it("writes back the voice-overs, and never one of the wrong container or over the cap", async () => {
+    const branch = "justshipped/1.3.1";
+    const push = createGitRunner(editor, env);
+    const bundle = join(editor, "releases", "1.3.1");
+    const voices = join(bundle, "video", "voice");
+    await mkdir(voices, { recursive: true });
+    const audio = wavPayload(300);
+    await writeFile(join(bundle, "release.json"), '{ "version": "1.3.1" }\n');
+    await writeFile(join(voices, "pr-1.wav"), audio);
+    await writeFile(join(voices, "pr-1.json"), '{ "text": "Dark mode" }\n');
+    await writeFile(join(voices, "pr-2.mp3"), audio);
+    const big = new Uint8Array(MAX_BRANCH_VOICE_BYTES + 1);
+    big.set(audio.subarray(0, 12));
+    await writeFile(join(voices, "pr-3.wav"), big);
+    await push(["add", "--all"]);
+    await push(["commit", "--quiet", "-m", "chore(release): preview 1.3.1"]);
+    await push(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]);
+
+    const dir = join(work, "releases", "1.3.1");
+    const warnings: string[] = [];
+    const restored = await restoreBundleBranch({
+      git,
+      dir,
+      branch,
+      warn: (message) => warnings.push(message),
+    });
+    expect(restored?.files).toEqual([
+      "release.json",
+      "video/voice/pr-1.json",
+      "video/voice/pr-1.wav",
+    ]);
+    expect(new Uint8Array(await readFile(join(dir, "video", "voice", "pr-1.wav")))).toEqual(audio);
+    expect(warnings).toHaveLength(2);
+    expect(warnings.join("\n")).toContain("pr-2.mp3");
+    expect(warnings.join("\n")).toContain("pr-3.wav");
   });
 
   it("never writes a picture through a linked folder", async () => {

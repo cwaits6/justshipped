@@ -13,10 +13,16 @@ import {
   MAX_BRANCH_BACKDROP_BYTES,
   MAX_BRANCH_BACKDROPS_BYTES,
 } from "./backdrops";
+import {
+  isVoiceAudio,
+  MAX_BRANCH_VOICE_BYTES,
+  MAX_BRANCH_VOICES_BYTES,
+  voiceFormatOf,
+} from "./voice-over";
 
 /**
- * The same files `pushBundle` commits: text files and the pictures behind the words. Anything
- * else on the branch is left there.
+ * The same files `pushBundle` commits: text files, the pictures behind the words and the
+ * voice-overs. Anything else on the branch is left there.
  */
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
 const BRANCH = /^justshipped\/[A-Za-z0-9._@+-]+$/;
@@ -180,9 +186,9 @@ async function branchEntries(
   git: GitRunner,
   tip: string,
   prefix: string,
-): Promise<{ rel: string; blob: string; picture: boolean }[]> {
+): Promise<{ rel: string; blob: string; picture: boolean; voice: boolean }[]> {
   const listing = await git(["ls-tree", "-r", "-z", "--full-tree", tip, "--", `${prefix}/`]);
-  const entries: { rel: string; blob: string; picture: boolean }[] = [];
+  const entries: { rel: string; blob: string; picture: boolean; voice: boolean }[] = [];
   for (const entry of listing.split("\0")) {
     const match = /^(\d+) (\w+) ([0-9a-f]+)\t(.+)$/s.exec(entry);
     if (match === null) continue;
@@ -191,8 +197,9 @@ async function branchEntries(
     if (!path.startsWith(`${prefix}/`)) continue;
     const rel = path.slice(prefix.length + 1);
     const picture = isBackdropPath(rel);
-    if (!picture && !TEXT_EXTENSIONS.has(extname(rel).toLowerCase())) continue;
-    entries.push({ rel, blob, picture });
+    const voice = voiceFormatOf(rel) !== undefined;
+    if (!picture && !voice && !TEXT_EXTENSIONS.has(extname(rel).toLowerCase())) continue;
+    entries.push({ rel, blob, picture, voice });
   }
   return entries;
 }
@@ -406,9 +413,31 @@ export async function writeTreeFiles(options: {
   const { git, tip, prefix, dir, where } = options;
   const files: string[] = [];
   let pictureBytes = 0;
-  for (const { rel, blob, picture: isPicture } of await branchEntries(git, tip, prefix)) {
+  let voiceBytes = 0;
+  for (const { rel, blob, picture: isPicture, voice } of await branchEntries(git, tip, prefix)) {
     let bytes: string | Uint8Array;
-    if (isPicture) {
+    if (voice) {
+      const size = Number((await git(["cat-file", "-s", blob])).trim());
+      if (size > MAX_BRANCH_VOICE_BYTES || voiceBytes + size > MAX_BRANCH_VOICES_BYTES) {
+        options.warn?.(
+          `The voice-over ${rel} on ${where} is over the size cap, so it was not used.`,
+        );
+        continue;
+      }
+      const audio = Buffer.from(
+        await git(["cat-file", "blob", blob], { encoding: "base64" }),
+        "base64",
+      );
+      const format = voiceFormatOf(rel);
+      if (audio.length !== size || format === undefined || !isVoiceAudio(audio, format)) {
+        options.warn?.(
+          `The voice-over ${rel} on ${where} is not ${format} audio, so it was not used.`,
+        );
+        continue;
+      }
+      voiceBytes += size;
+      bytes = audio;
+    } else if (isPicture) {
       const size = Number((await git(["cat-file", "-s", blob])).trim());
       if (size > MAX_BRANCH_BACKDROP_BYTES || pictureBytes + size > MAX_BRANCH_BACKDROPS_BYTES) {
         options.warn?.(`The picture ${rel} on ${where} is over the size cap, so it was not used.`);

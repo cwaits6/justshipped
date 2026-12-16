@@ -16,7 +16,10 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readBundle, writeBundle } from "../bundle";
+import { wavPayload } from "../testing/fake-voice";
 import {
+  type ClipSidecar,
+  clipSegments,
   drawFrames,
   frameSummary,
   holdToMinimum,
@@ -24,7 +27,6 @@ import {
   makeClips,
   parseClipSidecar,
   planClips,
-  VOICE_OVER_UNAVAILABLE,
 } from "./video";
 import { renderBundle } from "./visuals";
 
@@ -91,6 +93,22 @@ const videoOn = Config.parse({
   outputs: { video: { enabled: true } },
 });
 
+function voiceConfig(over: Record<string, unknown> = {}) {
+  return Config.parse({
+    app: { name: "Pebble", site: "https://pebble.example.com" },
+    outputs: {
+      video: {
+        enabled: true,
+        voice_over: {
+          plugin: "pebble-voice",
+          settings: { api_key_env: "PEBBLE_VOICE_KEY" },
+          ...over,
+        },
+      },
+    },
+  });
+}
+
 function planInput(over: Partial<Parameters<typeof planClips>[0]> = {}) {
   const warnings: string[] = [];
   return {
@@ -113,6 +131,76 @@ const totalMs = (frames: readonly { durationMs: number }[]) =>
   frames.reduce((sum, frame) => sum + frame.durationMs, 0) - 500 * (frames.length - 1);
 
 describe("planClips", () => {
+  const framesOf = async (input: Parameters<typeof planClips>[0]) =>
+    (
+      JSON.parse(
+        (await planClips(input)).sidecars["video/release-vertical.json"] ?? "",
+      ) as ClipSidecar
+    ).frames;
+
+  it("gives each item its part of the clip, crossfades counted", () => {
+    const { input } = planInput();
+    expect(Object.fromEntries(clipSegments(input))).toEqual({
+      b: 4500 + 4000 - 1000,
+      c: 4000,
+      a: 4000,
+    });
+    expect(clipSegments({ ...input, config: Config.parse({}) }).size).toBe(0);
+  });
+
+  it("fit cut: names each voice-over on its item's frame and keeps the clip's timing", async () => {
+    const silent = await framesOf(planInput().input);
+    const voiced = await framesOf(
+      planInput({
+        config: voiceConfig({ fit: "cut" }),
+        voiceOver: [{ itemId: "c", path: "video/voice/c.mp3", durationMs: 20_000 }],
+      }).input,
+    );
+    expect(voiced.map((frame) => frame.durationMs)).toEqual(
+      silent.map((frame) => frame.durationMs),
+    );
+    expect(voiced.filter((frame) => frame.voice !== undefined)).toEqual([
+      expect.objectContaining({ voice: "video/voice/c.mp3", voiceMs: 4000 }),
+    ]);
+  });
+
+  it("fit lengthen: holds the item's frame until its part covers the voice-over", async () => {
+    const voiced = await framesOf(
+      planInput({
+        config: voiceConfig({ fit: "lengthen" }),
+        voiceOver: [{ itemId: "c", path: "video/voice/c.mp3", durationMs: 9000 }],
+      }).input,
+    );
+    const frame = voiced.find((candidate) => candidate.voice !== undefined);
+    expect(frame?.durationMs).toBe(9000 + 250 + 500);
+    expect(frame?.voiceMs).toBe(9000 + 250);
+  });
+
+  it("fit lengthen: an item that no longer fits max_seconds is left out, the first kept", async () => {
+    const voiced = await framesOf(
+      planInput({
+        config: voiceConfig({ fit: "lengthen" }),
+        voiceOver: [{ itemId: "b", path: "video/voice/b.mp3", durationMs: 25_000 }],
+      }).input,
+    );
+    const drawn = voiced.filter((frame) => frame.image.startsWith("video/frames/"));
+    // The title, item b with its screenshot, and the outro: c and a no longer fit 30 s, and
+    // b is held only as long as the clip allows, so its voice-over is cut there.
+    expect(drawn).toHaveLength(3);
+    expect(totalMs(voiced)).toBe(30_000);
+    expect(voiced.find((frame) => frame.voice !== undefined)?.voiceMs).toBe(24_500);
+  });
+
+  it("names no voice-over whose path is not one the tool makes", async () => {
+    const voiced = await framesOf(
+      planInput({
+        config: voiceConfig(),
+        voiceOver: [{ itemId: "c", path: "video/voice/../c.mp3", durationMs: 1000 }],
+      }).input,
+    );
+    expect(voiced.some((frame) => frame.voice !== undefined)).toBe(false);
+  });
+
   it("plans nothing while video is off", async () => {
     const { input } = planInput({ config: Config.parse({}) });
     expect(await planClips(input)).toEqual({ frames: [], sidecars: {}, clips: [] });
@@ -314,20 +402,12 @@ describe("makeClips", () => {
     ]);
   });
 
-  it("with voice-over on: one warning for the run, and the clips made without it", async () => {
+  it("with voice-over set but none made: the clips are made silent and nothing is said here", async () => {
     const { plan, frames } = await planned();
     const video = fakeVideo();
     const warnings: string[] = [];
     const made = await makeClips({
-      config: Config.parse({
-        app: { name: "Pebble", site: "https://pebble.example.com" },
-        outputs: {
-          video: {
-            enabled: true,
-            voice_over: { plugin: "pebble-voice", settings: { api_key_env: "PEBBLE_VOICE_KEY" } },
-          },
-        },
-      }),
+      config: voiceConfig(),
       clips: plan.clips,
       sidecars: plan.sidecars,
       pending: frames,
@@ -336,10 +416,99 @@ describe("makeClips", () => {
       ctx,
       warn: (message) => warnings.push(message),
     });
-    expect(plan.clips.length).toBeGreaterThan(1);
-    expect(warnings).toEqual([VOICE_OVER_UNAVAILABLE]);
+    expect(warnings).toEqual([]);
     expect(Object.keys(made)).toEqual(["video/release-vertical.mp4", "video/release-square.mp4"]);
-    expect(video.requests).toHaveLength(plan.clips.length);
+    expect(video.requests.flatMap((req) => req.frames).some((frame) => "voice" in frame)).toBe(
+      false,
+    );
+  });
+
+  it("lays each item's voice-over under its frame, checked, from this run's files", async () => {
+    const { input } = planInput({
+      config: voiceConfig({ format: "wav" }),
+      voiceOver: [{ itemId: "b", path: "video/voice/b.wav", durationMs: 1200 }],
+    });
+    const plan = await planClips(input);
+    const frames = await drawFrames({
+      frames: plan.frames,
+      sidecars: plan.sidecars,
+      renderer: { plugin: fakeRenderer().plugin },
+      config: videoOn,
+      ctx,
+      warn: () => {},
+    });
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    await makeClips({
+      config: voiceConfig({ format: "wav" }),
+      clips: plan.clips,
+      sidecars: plan.sidecars,
+      pending: { ...frames, "video/voice/b.wav": wavPayload(1200) },
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings).toEqual([]);
+    const [vertical] = video.requests;
+    const voiced = vertical?.frames.flatMap((frame, index) =>
+      "voice" in frame && frame.voice !== undefined ? [{ index, voice: frame.voice }] : [],
+    );
+    expect(voiced).toHaveLength(1);
+    expect(voiced?.[0]?.index).toBe(1);
+    expect(voiced?.[0]?.voice.format).toBe("wav");
+    // The item and its screenshot, less the two crossfades.
+    expect(voiced?.[0]?.voice.maxMs).toBe(4500 + 4000 - 1000);
+  });
+
+  it("a voice-over missing, of the wrong container or off its path: one warning each, the clips made", async () => {
+    const config = voiceConfig();
+    const { input } = planInput({
+      config,
+      voiceOver: [
+        { itemId: "b", path: "video/voice/b.mp3", durationMs: 1200 },
+        { itemId: "a", path: "video/voice/a.mp3", durationMs: 1200 },
+      ],
+    });
+    const plan = await planClips(input);
+    const sidecar = JSON.parse(plan.sidecars["video/release-vertical.json"] ?? "") as ClipSidecar;
+    const c = sidecar.frames.findIndex((frame) => frame.image.endsWith("-04.png"));
+    // A sidecar anyone can edit may name any path: only `video/voice/<slug>.mp3|wav` is read.
+    (sidecar.frames[c] as { voice?: string }).voice = "../../etc/passwd.mp3";
+    const sidecars = {
+      ...plan.sidecars,
+      "video/release-vertical.json": `${JSON.stringify(sidecar, null, 2)}\n`,
+    };
+    const frames = await drawFrames({
+      frames: plan.frames,
+      sidecars,
+      renderer: { plugin: fakeRenderer().plugin },
+      config,
+      ctx,
+      warn: () => {},
+    });
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    const made = await makeClips({
+      config,
+      clips: plan.clips,
+      sidecars,
+      // A WAV under an .mp3 name is not the container its name says.
+      pending: { ...frames, "video/voice/a.mp3": wavPayload(500) },
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings).toEqual([
+      "The voice-over video/voice/b.mp3 is not in the bundle, so the clips go without it.",
+      "The voice-over ../../etc/passwd.mp3 is not in the bundle, so the clips go without it.",
+      "The voice-over video/voice/a.mp3 is not in the bundle, so the clips go without it.",
+    ]);
+    expect(Object.keys(made)).toHaveLength(2);
+    expect(video.requests.flatMap((req) => req.frames).some((frame) => "voice" in frame)).toBe(
+      false,
+    );
   });
 
   it("missing ffmpeg: one warning, no clip, and no second try", async () => {

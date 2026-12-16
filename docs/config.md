@@ -505,6 +505,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.video.voice_over` | object | | |
 | `outputs.video.voice_over.plugin` | string | | required; not empty |
 | `outputs.video.voice_over.settings` | map of string to any | `{}` | |
+| `outputs.video.voice_over.max_characters` | integer | `300` | 20 to 2000 |
+| `outputs.video.voice_over.format` | string | `"mp3"` | `mp3`, `wav` |
+| `outputs.video.voice_over.fit` | string | `"cut"` | `cut`, `lengthen` |
 | `outputs.demos` | object | | |
 | `outputs.demos.flows` | list of object | `[]` | |
 | `outputs.demos.flows[].id` | string | | required; matches `^[a-z0-9][a-z0-9-]{0,39}$` |
@@ -558,6 +561,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
 - `credits` says where contributors are thanked.
   - `credits.maintainers_only`: `skip` (the default) leaves the Release body's credits line out when everyone it would thank is a known owner or maintainer of the repository; `always` keeps it. Only the `github` source says who is a maintainer; an author whose role is unknown is thanked either way. See [Forge releases](targets.md#forge-releases).
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
+- `video.voice_over` (off unless set) reads each item a clip shows aloud with a `voice` plugin (`plugin`: a first-party id or an npm package name; `settings`: the plugin's own, its key by env var name, voice, model, speed) and mixes it under the item's part of each clip. The tool's own settings: `max_characters` (default 300, 20 to 2000) is the most of one item's text sent; `format` (`mp3`, the default, or `wav`) is the one container accepted back; `fit` is `cut` (the default: the clip keeps its timing, only as much text as fits its part is sent, about 15 characters a second, and the audio is cut at the part's end) or `lengthen` (up to `max_characters` is sent and the item's frame is held to fit it, within `max_seconds`). A security, embargoed or excluded item is never sent. A dry run says what a real run sends and its price when the plugin gives one. See [Voice-over](outputs.md#voice-over).
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
 - `docs` (off by default) drafts edits to the pages of your own docs that the release affects, as one draft pull request: `paths` is the docs folder (Markdown and MDX, default `docs`), `target` the id of the `pull-request` target that opens it (required when on), `max_pages` the most pages edited in one run. Needs a model. See [Docs updates](outputs.md#docs-updates).
 - `learn_from_engagement` (off by default) gives the writing and art-direction model a short summary of how earlier releases' posts did, from their `engagement.json` (see "How the posts did" in [Targets](targets.md)): averages of views, likes, shares, replies and clicks per channel, per image template, and for shorter against longer posts, from the 10 newest other bundles that have numbers. It is built from numbers, channel names and template ids only, the model is told never to quote it, and with it off no engagement number reaches a prompt.

@@ -11,6 +11,14 @@ import {
   MAX_BRANCH_BACKDROPS_BYTES,
   readBackdrop,
 } from "../generate/backdrops";
+import {
+  isVoiceAudio,
+  MAX_BRANCH_VOICE_BYTES,
+  MAX_BRANCH_VOICES_BYTES,
+  readVoiceFile,
+  VOICE_PATH,
+  voiceFormatOf,
+} from "../generate/voice-over";
 import type { GitRunner } from "./git";
 import { remoteGit } from "./git-errors";
 
@@ -18,7 +26,8 @@ const BRANCH_PREFIX = "justshipped/";
 const RELEASE_JSON = "release.json";
 /**
  * The bundle's text files. Of binary files only the pictures behind the words
- * (`images/backdrops/<slug>.png`) qualify; rendered images, screenshots and the zip never do.
+ * (`images/backdrops/<slug>.png`) and the voice-overs (`video/voice/<slug>.mp3|wav`) qualify;
+ * rendered images, screenshots, recordings, clips and the zip never do.
  */
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
 /** `justshipped engagement`'s snapshot: the owner's own numbers, kept on the machine. */
@@ -63,7 +72,7 @@ export interface PushBundleResult {
   changed: boolean;
   /** Paths committed, relative to the repository root. */
   files: string[];
-  /** Pictures behind the words left off the branch for their size, relative to the bundle. */
+  /** Pictures behind the words and voice-overs left off the branch for their size, relative to the bundle. */
   leftOff: string[];
 }
 
@@ -95,9 +104,10 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
   const names = listed.text;
   if (names.length === 0) throw new Error("The bundle folder has no text files to commit.");
   const pictures = await branchBackdrops(dir, listed.backdrops, options.warn);
-  names.push(...pictures.kept);
+  const voices = await branchVoices(dir, listed.voices, options.warn);
+  names.push(...pictures.kept, ...voices.kept);
   names.sort();
-  const { leftOff } = pictures;
+  const leftOff = [...pictures.leftOff, ...voices.leftOff];
 
   const ref = `refs/heads/${branch}`;
   const tip = await remoteTip(git, remote, ref);
@@ -254,15 +264,19 @@ export async function remoteTip(
 }
 
 /**
- * Text files and backdrop-shaped files under `dir`, as sorted `/`-separated relative paths.
- * Symlinks are not followed.
+ * Text files, backdrop-shaped files and voice-over-shaped files under `dir`, as sorted
+ * `/`-separated relative paths. Symlinks are not followed.
  */
 export async function bundleFiles(
   dir: string,
   reviews: boolean,
   prefix = "",
-  found: { text: string[]; backdrops: string[] } = { text: [], backdrops: [] },
-): Promise<{ text: string[]; backdrops: string[] }> {
+  found: { text: string[]; backdrops: string[]; voices: string[] } = {
+    text: [],
+    backdrops: [],
+    voices: [],
+  },
+): Promise<{ text: string[]; backdrops: string[]; voices: string[] }> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
     // The team's own files never go on the branch, which may be public; nor, checked twice,
@@ -278,11 +292,46 @@ export async function bundleFiles(
       found.text.push(name);
     } else if (entry.isFile() && isBackdropPath(name)) {
       found.backdrops.push(name);
+    } else if (entry.isFile() && VOICE_PATH.test(name)) {
+      found.voices.push(name);
     }
   }
   found.text.sort();
   found.backdrops.sort();
+  found.voices.sort();
   return found;
+}
+
+/**
+ * The voice-overs the branch carries: each one read as `readVoiceFile` reads it (the path
+ * shape, no symlink on the way, inside the bundle) and of the container its name says, at most
+ * `MAX_BRANCH_VOICE_BYTES` each and `MAX_BRANCH_VOICES_BYTES` together, in name order. One over
+ * a cap is left off with a warning; a clip made from the branch then goes without it.
+ */
+export async function branchVoices(
+  dir: string,
+  names: readonly string[],
+  warn: ((message: string) => void) | undefined,
+): Promise<{ kept: string[]; leftOff: string[] }> {
+  const kept: string[] = [];
+  const leftOff: string[] = [];
+  let total = 0;
+  for (const name of names) {
+    const size = (await lstat(join(dir, ...name.split("/")))).size;
+    if (size > MAX_BRANCH_VOICE_BYTES || total + size > MAX_BRANCH_VOICES_BYTES) {
+      warn?.(
+        `The voice-over ${name} is over the bundle branch's size cap (${MAX_BRANCH_VOICE_BYTES / 1024 / 1024} MiB each, ${MAX_BRANCH_VOICES_BYTES / 1024 / 1024} MiB together), so it was left off the branch and clips made from there go without it.`,
+      );
+      leftOff.push(name);
+      continue;
+    }
+    const format = voiceFormatOf(name);
+    const bytes = await readVoiceFile(dir, name);
+    if (format === undefined || bytes === undefined || !isVoiceAudio(bytes, format)) continue;
+    total += size;
+    kept.push(name);
+  }
+  return { kept, leftOff };
 }
 
 /**
