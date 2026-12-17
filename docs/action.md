@@ -180,6 +180,25 @@ With `launch-kit: true`, the action builds the newest release bundle into a read
 
 Other CI systems run `justshipped kit --out <dir>` and keep the folder however they keep artifacts: see [In CI](kit.md#in-ci).
 
+## Monorepo
+
+With an [`apps:`](config.md#apps) list in the config, one step handles every app: no job or step per app.
+
+```yaml
+      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+        with:
+          args: generate # every app; or generate --app pebble-web
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+- Each app's bundle goes to its own folder (`releases/pebble-web/1.1.0/`, `releases/pebble-mobile/2.1.0/`), so one app's files never overwrite another's.
+- The step adds a table to the job's summary page: one row per app with its version, bundle folder and result. A config with no `apps:` adds nothing, as before. The action has no outputs, with or without apps.
+- One app failing does not stop the others. The step fails when any app failed, with the first failed app's exit code, and the log and the summary say which. An app whose tags do not reach `HEAD` fails with "Cannot tell the version": on a release of one app, pass `--app <id>` in `args` (with `--to <tag>` if `HEAD` is past it).
+- `model.max_estimated_cost` holds each app's run on its own.
+- `args: check` checks each app's newest bundle the same way.
+- `preview` and `ship` (and `launch-kit`, which runs `kit`) still take one app per config: they refuse a config with `apps:`. Run them as one step per app with `args: preview --config apps/web/justshipped.config.yaml`, and `launch-kit-args: --config apps/web/justshipped.config.yaml`.
+
 ## Without a personal token
 
 When the release tool runs with the workflow's own `GITHUB_TOKEN`, the `pull_request` runs for its pull request wait for someone to approve them, each time it is updated. A `workflow_run` workflow is started by the release workflow finishing, not by the pull request, so it needs no other token. This one previews a release-please pull request; `workflows` names the workflow that runs the release tool:

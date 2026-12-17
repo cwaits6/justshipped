@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+import { appendFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import {
   ConfigError,
   CostLimitError,
+  configApps,
   EDITED_FILES_MODES,
   type EditedFilesMode,
   ExitCode,
@@ -115,6 +117,7 @@ const OPTIONS = {
   to: { type: "string" },
   version: { type: "string" },
   config: { type: "string" },
+  app: { type: "string", multiple: true },
   "dry-run": { type: "boolean" },
   "max-estimated-cost": { type: "string" },
   "no-ai": { type: "boolean" },
@@ -142,6 +145,10 @@ Options:
   --to <ref>         Where the release ends (default: HEAD)
   --version <v>      The release version (default: from the tag or config)
   --config <path>    Config file (default: justshipped.config.yaml if present)
+  --app <id>         With an apps: list in the config, run only this app (give
+                     it again for more). Default: every app, one after another,
+                     each with its own bundle folder. A range, --from, --to and
+                     --version need exactly one --app
   --dry-run[=estimate|full]
                      Show what would be written, and write nothing. With a
                      model, "estimate" calls it for classify and group only
@@ -151,7 +158,8 @@ Options:
   --max-estimated-cost <usd>
                      Refuse the run, before any write call, when the high end
                      of its estimated cost is over this many US dollars
-                     (default: model.max_estimated_cost, off when unset)
+                     (default: model.max_estimated_cost, off when unset).
+                     With apps, each app's run is held to it on its own
   --no-ai            Use rules only: no AI model is called
   --allow-rules-fallback
                      When a model call fails, write by rules what the model
@@ -194,7 +202,7 @@ export async function generateCommand(
   } catch (error) {
     return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
   }
-  const { values, range } = parsed;
+  const { values } = parsed;
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
 
   let editedFiles: EditedFilesMode | undefined;
@@ -211,6 +219,229 @@ export async function generateCommand(
     return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
   }
 
+  const modes = { editedFiles, itemRenames, unchangedPieces };
+  let apps: string[] | undefined;
+  try {
+    apps = await configApps({
+      cwd: env.cwd,
+      ...(values.config === undefined ? {} : { path: values.config }),
+    });
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    // A config that cannot be read is reported by the run itself, as it always was, with or
+    // without --app: "--app needs an apps: list" would hide the real problem.
+    return (await runOne(parsed, modes, env)).command;
+  }
+  const picked = values.app ?? [];
+  if (apps === undefined) {
+    if (picked.length > 0) {
+      return failure(
+        ExitCode.ConfigInvalid,
+        "--app needs a config with an apps: list. This config is for one app: run without --app.",
+      );
+    }
+    return (await runOne(parsed, modes, env)).command;
+  }
+  return runApps(parsed, modes, env, apps, picked);
+}
+
+type Parsed = ReturnType<typeof parse>;
+type Modes = {
+  editedFiles: EditedFilesMode | undefined;
+  itemRenames: ItemRenamesMode | undefined;
+  unchangedPieces: UnchangedPiecesMode | undefined;
+};
+
+/** One app's run in a run over several apps. */
+interface AppRun {
+  id: string;
+  command: CommandResult;
+  result?: GenerateResult;
+  error?: string;
+}
+
+/**
+ * Every picked app of a config with an `apps:` list, one after another. One app failing does
+ * not stop the others; the exit code is the first failed app's.
+ */
+async function runApps(
+  parsed: Parsed,
+  modes: Modes,
+  env: GenerateEnv,
+  apps: readonly string[],
+  picked: readonly string[],
+): Promise<CommandResult> {
+  const { values, range } = parsed;
+  const unknown = picked.filter((id) => !apps.includes(id));
+  if (unknown.length > 0) {
+    return failure(
+      ExitCode.ConfigInvalid,
+      `no app ${unknown.map((id) => JSON.stringify(printable(id).slice(0, 64))).join(", ")} in the config; its apps are ${apps.join(", ")}`,
+    );
+  }
+  const ids = picked.length === 0 ? [...apps] : apps.filter((id) => picked.includes(id));
+  const oneRelease =
+    range !== undefined ||
+    values.from !== undefined ||
+    values.to !== undefined ||
+    values.version !== undefined;
+  if (oneRelease && ids.length !== 1) {
+    return failure(
+      ExitCode.Unexpected,
+      "a range, --from, --to and --version name one app's release: pick that app with one --app <id>.",
+    );
+  }
+  const runs: AppRun[] = [];
+  for (const id of ids) {
+    const run = await runOne(parsed, modes, env, id);
+    runs.push({ id, ...run });
+  }
+  const failed = runs.filter((run) => run.command.code !== ExitCode.Ok);
+  const code = failed[0]?.command.code ?? ExitCode.Ok;
+  // A failed app's message may suggest a command; with apps it also needs the app picked.
+  const stderr = runs
+    .map((run) =>
+      run.command.stderr === ""
+        ? ""
+        : `[${run.id}]\n${run.command.stderr}${run.command.code === ExitCode.Ok ? "" : `To run this app alone, add --app ${run.id}.\n`}`,
+    )
+    .join("");
+  const summaryError = await writeStepSummary(
+    env,
+    stepSummaryTable(
+      "generate",
+      runs.map((run) => ({
+        id: run.id,
+        code: run.command.code,
+        version: run.result?.bundle.version,
+        folder: run.result === undefined ? undefined : shownPath(env.cwd, run.result.dir),
+        ok: run.result?.written === false ? "dry run" : "ok",
+      })),
+    ),
+  );
+  if (values.json === true) {
+    const apps = runs.map((run) => ({
+      id: run.id,
+      ok: run.command.code === ExitCode.Ok,
+      code: run.command.code,
+      ...(run.command.code === ExitCode.Ok
+        ? { result: JSON.parse(run.command.stdout) as unknown }
+        : { error: run.error ?? "" }),
+    }));
+    return {
+      code,
+      stdout: `${JSON.stringify({ apps, failed: failed.map((run) => run.id) })}\n`,
+      stderr: stderr + summaryError,
+    };
+  }
+  const sections = runs.map(
+    (run) =>
+      `── ${run.id} ──\n${run.command.code === ExitCode.Ok ? run.command.stdout : `Failed (exit ${run.command.code}): see standard error.\n`}`,
+  );
+  const total = estimateTotalLine(runs);
+  const stdout = [
+    ...sections,
+    `${[total, appsSummaryLine(runs)].filter((line) => line !== "").join("\n")}\n`,
+  ].join("\n");
+  return { code, stdout, stderr: stderr + summaryError };
+}
+
+/** `2 apps: pebble-web ok, pebble-mobile failed (exit 4)`. */
+export function appsSummaryLine(runs: readonly Pick<AppRun, "id" | "command">[]): string {
+  const parts = runs.map((run) =>
+    run.command.code === ExitCode.Ok
+      ? `${run.id} ok`
+      : `${run.id} failed (exit ${run.command.code})`,
+  );
+  return `${runs.length} ${runs.length === 1 ? "app" : "apps"}: ${parts.join(", ")}`;
+}
+
+/**
+ * On an estimate, what every app's estimate comes to together; the cost limit still holds
+ * each app on its own. Unknown when any app's is.
+ */
+function estimateTotalLine(runs: readonly AppRun[]): string {
+  const estimates = runs.flatMap((run) =>
+    run.result?.dryRunMode === "estimate" && run.result.estimate !== undefined
+      ? [{ estimate: run.result.estimate, voice: run.result.voiceOver?.costUsd ?? 0 }]
+      : [],
+  );
+  if (estimates.length === 0) return "";
+  const count = `${estimates.length} ${estimates.length === 1 ? "app" : "apps"}`;
+  if (estimates.some(({ estimate }) => estimate.calls > 0 && estimate.cost === null)) {
+    return `Estimated cost of the rest, for ${count}: unknown (a model has no known price)`;
+  }
+  const low = estimates.reduce(
+    (sum, { estimate, voice }) => sum + (estimate.cost?.low ?? 0) + voice,
+    0,
+  );
+  const high = estimates.reduce(
+    (sum, { estimate, voice }) => sum + (estimate.cost?.high ?? 0) + voice,
+    0,
+  );
+  return `Estimated cost of the rest, for ${count}: ${formatCostRange(low, high)} (each app is held to its own cost limit)`;
+}
+
+/**
+ * A Markdown cell: one line, with every character that Markdown or HTML reads as markup
+ * (a pipe that would end the cell, `<`, `[`, `*`, `` ` ``, ...) escaped to stand for itself.
+ */
+function cell(text: string): string {
+  return printable(text)
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\\`*_{}[\]()<>#!|~&]/g, "\\$&");
+}
+
+/** One row of the step summary of a run over apps. */
+export interface SummaryRow {
+  id: string;
+  code: ExitCode;
+  version?: string | undefined;
+  folder?: string | undefined;
+  /** What the app's row says when it passed (default "ok"). */
+  ok?: string | undefined;
+}
+
+/**
+ * The GitHub step summary of a run over apps: one row per app. Ids and folders come from the
+ * config and versions from the release range; no collected text goes in.
+ */
+export function stepSummaryTable(command: string, rows: readonly SummaryRow[]): string {
+  return [
+    `### justshipped ${command}`,
+    "",
+    "| App | Version | Bundle | Result |",
+    "| --- | --- | --- | --- |",
+    ...rows.map((row) => {
+      const result = row.code === ExitCode.Ok ? (row.ok ?? "ok") : `failed (exit ${row.code})`;
+      return `| ${cell(row.id)} | ${cell(row.version ?? "-")} | ${cell(row.folder ?? "-")} | ${result} |`;
+    }),
+    "",
+    "",
+  ].join("\n");
+}
+
+/** Appends to the GitHub step summary when the run has one; a warning line when it fails. */
+export async function writeStepSummary(env: GenerateEnv, text: string): Promise<string> {
+  const file = env.getEnv("GITHUB_STEP_SUMMARY");
+  if (file === undefined || file === "") return "";
+  try {
+    await appendFile(resolve(env.cwd, file), text);
+    return "";
+  } catch (error) {
+    return `warning: the step summary could not be written: ${messageOf(error)}\n`;
+  }
+}
+
+/** One run of one app (or of a config with no `apps:`), as the command has always run. */
+async function runOne(
+  parsed: Parsed,
+  { editedFiles, itemRenames, unchangedPieces }: Modes,
+  env: GenerateEnv,
+  app?: string,
+): Promise<Omit<AppRun, "id">> {
+  const { values, range } = parsed;
   const showing = values["show-prompts"] === true;
   const prompts: ModelRequestEvent[] = [];
   let diagnostics: Diagnostics;
@@ -218,10 +449,11 @@ export async function generateCommand(
     diagnostics = await openDiagnostics("generate", env, {
       configPath: values.config,
       json: values.json === true,
+      ...(app === undefined ? {} : { app }),
       ...(showing ? { capture: (event: ModelRequestEvent) => prompts.push(event) } : {}),
     });
   } catch (error) {
-    return failure(ExitCode.Unexpected, messageOf(error));
+    return { command: failure(ExitCode.Unexpected, messageOf(error)), error: messageOf(error) };
   }
 
   let stderr = "";
@@ -237,6 +469,7 @@ export async function generateCommand(
     result = await generate({
       cwd: env.cwd,
       configPath: values.config,
+      ...(app === undefined ? {} : { app }),
       range,
       from: values.from,
       to: values.to,
@@ -278,22 +511,28 @@ export async function generateCommand(
       const stdout = values.json
         ? `${JSON.stringify({ retried: [], message: error.message })}\n`
         : `${error.message}\n`;
-      return { code: ExitCode.Ok, stdout, stderr };
+      return { command: { code: ExitCode.Ok, stdout, stderr } };
     }
     const failed = failure(exitCodeOf(error), messageOf(error));
-    return { ...failed, stderr: stderr + diagnostics.close(failed.code) + failed.stderr };
+    return {
+      command: { ...failed, stderr: stderr + diagnostics.close(failed.code) + failed.stderr },
+      error: messageOf(error),
+    };
   }
   stderr += diagnostics.close(ExitCode.Ok);
   if (showing) {
     return {
-      code: ExitCode.Ok,
-      stdout: showPrompts(prompts, {
-        json: values.json === true,
-        redactor: diagnostics.redactor,
-        heading: `${printable(result.bundle.app)} ${printable(result.bundle.version)}`,
-        model: result.bundle.model !== null,
-      }),
-      stderr: stderr + (prompts.length > 0 ? SHOW_PROMPTS_NOTE : ""),
+      command: {
+        code: ExitCode.Ok,
+        stdout: showPrompts(prompts, {
+          json: values.json === true,
+          redactor: diagnostics.redactor,
+          heading: `${printable(result.bundle.app)} ${printable(result.bundle.version)}`,
+          model: result.bundle.model !== null,
+        }),
+        stderr: stderr + (prompts.length > 0 ? SHOW_PROMPTS_NOTE : ""),
+      },
+      result,
     };
   }
 
@@ -303,7 +542,7 @@ export async function generateCommand(
   const stdout = values.json
     ? `${JSON.stringify(toJson(result, rows, shown))}\n`
     : report(result, rows, shown, style(env));
-  return { code: ExitCode.Ok, stdout, stderr };
+  return { command: { code: ExitCode.Ok, stdout, stderr }, result };
 }
 
 /** The value of `--edited-files`: absent leaves the choice to `review.edited_files`. */
@@ -835,7 +1074,7 @@ export function unchangedLines(
 export async function openDiagnostics(
   command: string,
   env: GenerateEnv,
-  options: Pick<Parameters<typeof createDiagnostics>[0], "configPath" | "json" | "capture">,
+  options: Pick<Parameters<typeof createDiagnostics>[0], "configPath" | "app" | "json" | "capture">,
 ): Promise<Diagnostics> {
   try {
     return await createDiagnostics({

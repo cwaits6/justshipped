@@ -279,7 +279,7 @@ justshipped generate --version 2.0.0      # name the version yourself
 
 - When `HEAD` has commits after the last release tag and you name neither, the run stops with "Cannot tell the version", names that tag and prints both commands: `--to <tag>` for the last release, `--version <next>` for the unreleased work.
 - A stable release starts at the previous stable tag; a pre-release at the previous tag of any kind. A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.
-- In a monorepo, set `release.tag_pattern` (`web@*`) and `release.paths` (`[apps/web]`) so only that app's tags and changes count.
+- In a monorepo, set `release.tag_pattern` (`web@*`) and `release.paths` (`[apps/web]`) so only that app's tags and changes count. Each app finds its own previous release by its own pattern, past the other apps' tags, and a commit that touches two apps counts for both. Either list the apps in one config under [`apps:`](config.md#apps), each with its own `tag_pattern` and `paths`, so one `generate` runs every app into its own folder (`--app <id>` picks some); or give each app a config of its own and pass it with `--config`. `preview` and `ship` need the second way for now: their bundle branch (`justshipped/<version>`), pull request comment and kept folder are named by version only, so they refuse a config with `apps:`.
 - Squash-merge and merge-commit histories both work. When a pull request and its commits are both collected, the pull request is what is listed.
 
 ### A preview's version from its commits

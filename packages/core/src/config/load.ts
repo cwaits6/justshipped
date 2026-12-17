@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { Config } from "@justshipped/sdk";
 import { type Document, type ErrorCode, isNode, LineCounter, parseDocument } from "yaml";
+import { appDocument, bundleDirProblems, rawApps } from "./apps";
 import { ConfigError } from "./errors";
 import { applyInference, type InferredValue } from "./infer";
 
@@ -17,6 +18,19 @@ export interface LoadConfigOptions {
   cwd: string;
   /** An explicit config file (`--config <path>`), relative to `cwd`. It must exist. */
   path?: string;
+  /**
+   * For a config with an `apps:` list, the id of the app to load: its overrides merged into
+   * the top level. Without it such a config is refused, so a command that runs one app at a
+   * time never quietly runs the top level in place of an app. Ignored for a config with no
+   * `apps:`, where it is an error to give one (the command says so).
+   */
+  app?: string;
+  /**
+   * `top` loads the top level of a config with an `apps:` list, without any app's overrides:
+   * for commands that read settings every app shares (`doctor`, `plugins`, the run's log and
+   * redaction). The default, `refuse`, refuses such a config when no `app` is given.
+   */
+  apps?: "refuse" | "top";
 }
 
 export interface LoadedConfig {
@@ -26,13 +40,37 @@ export interface LoadedConfig {
   /** Every value the config didn't set and inference filled, with where it came from. */
   inferred: InferredValue[];
   warnings: string[];
+  /** The ids of the config's `apps:` list, in order. Absent for a config with no `apps:`. */
+  apps?: string[];
+  /** The app loaded, when the config has an `apps:` list and one was picked. */
+  app?: string;
 }
 
 export async function loadConfig(options: LoadConfigOptions): Promise<LoadedConfig> {
   const found = await findConfigFile(options);
-  const config = found ? parseConfig(found.file, found.text) : Config.parse({});
+  const parsed = found ? parseConfig(found.file, found.text, options) : undefined;
+  const config = parsed?.config ?? Config.parse({});
   const { inferred, warnings } = await applyInference(config, options.cwd);
-  return { config, ...(found ? { file: found.file } : {}), inferred, warnings };
+  return {
+    config,
+    ...(found ? { file: found.file } : {}),
+    inferred,
+    warnings,
+    ...(parsed?.apps === undefined ? {} : { apps: parsed.apps }),
+    ...(parsed?.app === undefined ? {} : { app: parsed.app }),
+  };
+}
+
+/**
+ * The ids of a config's `apps:` list, or undefined for a config with none (or with no file).
+ * The config is checked as `loadConfig` checks it.
+ */
+export async function configApps(
+  options: Pick<LoadConfigOptions, "cwd" | "path">,
+): Promise<string[] | undefined> {
+  const found = await findConfigFile(options);
+  if (!found) return undefined;
+  return parseConfig(found.file, found.text, { ...options, apps: "top" }).apps;
 }
 
 async function findConfigFile({
@@ -58,7 +96,13 @@ async function readIfExists(file: string): Promise<string | undefined> {
   }
 }
 
-function parseConfig(file: string, text: string): Config {
+interface Parsed {
+  config: Config;
+  apps?: string[];
+  app?: string;
+}
+
+function parseConfig(file: string, text: string, options: LoadConfigOptions): Parsed {
   if (basename(file).toLowerCase().endsWith(".json")) {
     try {
       JSON.parse(text);
@@ -88,14 +132,71 @@ function parseConfig(file: string, text: string): Config {
 
   // Only an empty document (no content, or comments only) means "all defaults"; an explicit
   // `null` goes to the schema and is rejected.
-  const result = Config.safeParse(doc.contents === null ? {} : toPlain(file, doc));
-  if (result.success) return result.data;
-  throw new ConfigError(
-    file,
-    result.error.issues.map((issue) =>
-      problem(issue.path, issue.message, offsetOf(doc, issue.path)),
-    ),
-  );
+  const raw = doc.contents === null ? {} : toPlain(file, doc);
+  const result = Config.safeParse(raw);
+  if (!result.success) {
+    throw new ConfigError(
+      file,
+      result.error.issues.map((issue) =>
+        problem(issue.path, issue.message, offsetOf(doc, issue.path)),
+      ),
+    );
+  }
+  const entries = rawApps(raw);
+  // A config with no `apps:` is used exactly as parsed, as it was before apps existed.
+  if (entries === undefined) return { config: result.data };
+  const top = raw as Record<string, unknown>;
+  const ids = entries.map((entry) => String(entry.id));
+  const folders = bundleDirProblems(top, options.cwd);
+  if (folders.length > 0) {
+    throw new ConfigError(
+      file,
+      folders.map((message) => {
+        const index = Number(/^apps\[(\d+)\]/.exec(message)?.[1]);
+        return `${message}${where(lines, offsetOf(doc, ["apps", index]))}`;
+      }),
+    );
+  }
+  // Each app is checked whatever is picked, so a broken entry is found on any run.
+  const configs = entries.map((_, index) => {
+    const own = Config.safeParse(appDocument(top, index));
+    if (own.success) return own.data;
+    throw new ConfigError(
+      file,
+      own.error.issues.map((issue) => {
+        // A problem with a key the entry set is shown at the entry; others at the top level.
+        const inEntry = ["apps", index, ...issue.path];
+        const path = doc.hasIn(inEntry) ? inEntry : issue.path;
+        return problem(path, `${issue.message} (in app ${ids[index]})`, offsetOf(doc, path));
+      }),
+    );
+  });
+  if (options.app !== undefined) {
+    const index = ids.indexOf(options.app);
+    if (index < 0) {
+      throw new ConfigError(file, [
+        `apps: no app ${JSON.stringify(printableId(options.app))} in this config; its apps are ${ids.join(", ")}`,
+      ]);
+    }
+    return { config: configs[index] as Config, apps: ids, app: options.app };
+  }
+  if (options.apps === "top") {
+    const { apps: _apps, ...rest } = result.data;
+    return { config: rest as Config, apps: ids };
+  }
+  throw new ConfigError(file, [
+    `apps: this config lists ${ids.length === 1 ? "an app" : `${ids.length} apps`} (${ids.join(", ")}), and this command runs on one config for one app. generate and check take --app <id>; for the others, use a config for one app with --config.`,
+  ]);
+}
+
+function where(lines: LineCounter, offset: number | undefined): string {
+  const pos = offset === undefined ? undefined : lines.linePos(offset);
+  return pos ? ` (line ${pos.line}, column ${pos.col})` : "";
+}
+
+/** An id from the command line, shown back: only its first 64 printable characters. */
+function printableId(id: string): string {
+  return id.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ").slice(0, 64);
 }
 
 /**

@@ -425,7 +425,11 @@ export async function pluginsCommand(
 
   let loaded: LoadedConfig;
   try {
-    loaded = await loadConfig({ cwd: env.cwd, ...(values.config ? { path: values.config } : {}) });
+    loaded = await loadConfig({
+      cwd: env.cwd,
+      ...(values.config ? { path: values.config } : {}),
+      apps: "top",
+    });
   } catch (error) {
     if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
     return fail(ExitCode.Unexpected, messageOf(error));

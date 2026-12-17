@@ -72,3 +72,15 @@ export const ReportedModelId = z
   .string()
   .regex(MODEL_ID_SHAPE)
   .refine((value) => reportedModelId(value) !== undefined, "must be shaped like a model id");
+
+/**
+ * The id of one app in a config's `apps:` list (`pebble-web`). It names the app's bundle folder
+ * and is meant to name a branch later, so it is lowercase letters, digits, `-` and `_`, starting
+ * with a letter or digit: no separator, no `.`, no `..`, no leading dot.
+ */
+export const AppId = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9_-]{0,63}$/,
+    "must be an app id of lowercase letters, digits, - and _ such as pebble-web (at most 64 characters, starting with a letter or digit)",
+  );

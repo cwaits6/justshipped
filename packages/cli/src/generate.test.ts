@@ -57,6 +57,10 @@ const CASES: Record<FixtureName, { config?: string; args?: string[] }> = {
     config: "release:\n  tag_pattern: web@*\n  paths: [apps/web]\n",
     args: ["--to", "web@1.1.0"],
   },
+  "monorepo-apps": {
+    config: "release:\n  tag_pattern: pebble-web@*\n  paths: [apps/web]\n",
+    args: ["--to", "pebble-web@1.1.0"],
+  },
   prerelease: {},
   untagged: {},
   "build-numbers": { config: "release:\n  version_source: build_number\n" },

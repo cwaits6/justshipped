@@ -63,6 +63,26 @@ async function doctor(setup: Setup = {}, args: string[] = []) {
 }
 
 describe("doctor", () => {
+  it("lists the apps of an apps: list, and reports a broken app entry at the entry", async () => {
+    const apps =
+      "apps:\n  - id: pebble-web\n    release: { tag_pattern: pebble-web@* }\n  - id: pebble-mobile\n";
+    const listed = await doctor({ config: apps });
+    expect(listed.of("config").map((check) => [check.status, check.message])).toEqual([
+      ["ok", "the config file is valid"],
+      [
+        "ok",
+        "apps: pebble-web, pebble-mobile (generate and check run each; the checks below read the top level)",
+      ],
+    ]);
+    const broken = await doctor({
+      config: `${apps}    release: { infer_version: { first: soon } }\n`,
+    });
+    expect(broken.of("config")[0]?.status).toBe("fail");
+    expect(broken.of("config")[0]?.message).toMatch(
+      /^apps\[1\]\.release\.infer_version\.first: release\.infer_version\.first must be a plain version such as 1\.0\.0 \(line 5, column 40\)$/,
+    );
+  });
+
   it("passes every check in a ready repository", async () => {
     const { code, checks } = await doctor({ vars: { ANTHROPIC_API_KEY: SENTINEL } });
     expect(code).toBe(ExitCode.Ok);

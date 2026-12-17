@@ -259,10 +259,16 @@ async function runInit(args: readonly string[], env: InitEnv): Promise<CommandRe
 
   let loaded: LoadedConfig;
   try {
-    loaded = await loadConfig({ cwd: env.cwd });
+    loaded = await loadConfig({ cwd: env.cwd, apps: "top" });
   } catch (error) {
     if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
     return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  if (loaded.apps !== undefined) {
+    return fail(
+      ExitCode.ConfigInvalid,
+      `the config here lists apps (${loaded.apps.join(", ")}), and init writes a config for one app. Nothing written: edit the apps: list by hand.`,
+    );
   }
 
   let existing: unknown;
@@ -612,10 +618,16 @@ async function writeSiteWorkflow(
 ): Promise<CommandResult> {
   let loaded: LoadedConfig;
   try {
-    loaded = await loadConfig({ cwd: env.cwd });
+    loaded = await loadConfig({ cwd: env.cwd, apps: "top" });
   } catch (error) {
     if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
     return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  if (loaded.apps !== undefined) {
+    return fail(
+      ExitCode.ConfigInvalid,
+      `the config here lists apps (${loaded.apps.join(", ")}), and the changelog site takes one app per config for now. Nothing written: give each app a config of its own and run "justshipped site --config <file>".`,
+    );
   }
   if ((await detectHost(env)) !== "github") {
     return {
@@ -656,7 +668,8 @@ async function writeSiteWorkflow(
 async function writePrTemplate(force: boolean, yes: boolean, env: InitEnv): Promise<CommandResult> {
   let loaded: LoadedConfig;
   try {
-    loaded = await loadConfig({ cwd: env.cwd });
+    // The author note's settings (`rules`) are the top level's, shared by every app.
+    loaded = await loadConfig({ cwd: env.cwd, apps: "top" });
   } catch (error) {
     if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
     return fail(ExitCode.Unexpected, messageOf(error));
