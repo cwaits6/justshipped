@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Clip voice-over, read aloud by your own Kokoro server",
-    "summary": "Choose the new kokoro voice plugin in your video settings, then set the voice, model and speed.",
+    "title": "Failed model runs now fail loudly",
+    "summary": "If a model produces nothing usable, the run stops and shows why. Nothing is written, so your bundle stays as it was.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Kokoro voice plugin for clip voice-over",
-    "item2": "Read-only launch kit page",
-    "item3": "Alt text, threads, draft links and more engagement data",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,43 +14,43 @@
   "variation": 0,
   "variations": [
     {
+      "template": "feature-card",
+      "fields": {
+        "title": "Failed model runs now fail loudly",
+        "summary": "If a model produces nothing usable, the run stops and shows why. Nothing is written, so your bundle stays as it was.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:228"
+    },
+    {
       "template": "release-summary",
       "fields": {
-        "title": "Clip voice-over, read aloud by your own Kokoro server",
-        "summary": "Choose the new kokoro voice plugin in your video settings, then set the voice, model and speed.",
+        "title": "One config for every app in a monorepo",
+        "summary": "Generate and check each app in turn, or only the ones you name. One failing app doesn't stop the rest.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Kokoro voice plugin for clip voice-over",
-        "item2": "Read-only launch kit page",
-        "item3": "Alt text, threads, draft links and more engagement data",
+        "item1": "One config for every app in a monorepo",
+        "item2": "Failed model runs now fail loudly",
+        "item3": "Voice-over for clips with a Kokoro server",
         "variant": "spotlight",
-        "emphasis": "bold"
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:263"
+      "itemId": "item:pr:github:264"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "See every piece before it goes out",
-        "summary": "A read-only launch kit page shows each piece, its images, the readiness findings and the launch checklist.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:259"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Alt text for every image, and threads as one draft",
-        "summary": "Alt text is written by rules, editable in the studio, and sent to schedulers that have a field for it.",
+        "title": "Voice-over for your clips",
+        "summary": "Clips can read each item aloud and mix it in, using a Kokoro server you run yourself.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "minimal",
-        "emphasis": "quiet"
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:257"
+      "itemId": "item:pr:github:263"
     }
   ]
 }
