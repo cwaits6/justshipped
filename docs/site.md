@@ -181,7 +181,8 @@ It shows a "What's new" button with a dot when there is a release the person has
 | `href` | the folder of `src` | Where that link goes. |
 | `max` | `3` | How many releases the panel shows (1 to 20). |
 | `areas` | | The parts of the app this person uses, as ids separated by spaces or commas. See below. |
-| `only` | | With `areas`, show only the news about them. |
+| `reader-role` | | This person's role, one id from the `roles` of [`app.areas`](config.md#app). See below. |
+| `only` | | With `areas` or `reader-role`, show only the news about them. |
 
 The element is keyboard friendly: the button says whether the panel is open (`aria-expanded`), opening moves focus into the panel, and Escape or a click outside closes it. It follows `prefers-color-scheme`. Style it with the custom properties `--jsw-ink`, `--jsw-paper` and `--jsw-accent`, the parts `button`, `dot`, `panel` and `all` (`justshipped-whats-new::part(button)`), and the `unread` attribute, which is set while the dot shows.
 
@@ -202,20 +203,34 @@ Each item in `whats-new.json` lists the parts of the app it touches, from [`app.
 WhatsNew.mount(document.getElementById("whats-new"), {
   src: "https://pebble.example.com/changelog/whats-new.json",
   areas: ["streaks", "reminders"], // what this person uses, from your app
+  role: "coach",                   // who this person is, from your app (optional)
   only: false,                     // true: hide the news about the other parts
 });
 ```
 
 Call it from a script file of your own, as above, so a strict Content Security Policy with no `'unsafe-inline'` still allows it; an inline `<script>` needs a nonce or hash in `script-src`.
 
-`WhatsNew.mount(element, options)` puts a widget inside `element` and returns it. The options are the attributes above (`src`, `label`, `allLabel`, `href`, `max`) plus `areas` and `only`. Given a widget it returned (or any `<justshipped-whats-new>` element), it sets only that widget's `areas` and `only`. `WhatsNew` is defined on `window` unless your page already uses that name; the element's class carries the same `mount` (`customElements.get("justshipped-whats-new").mount`). The same works as attributes: `<justshipped-whats-new src="..." areas="streaks reminders" only>`. Change the areas later (mount again, or set the attribute) and the widget sorts the feed it already read again.
+`WhatsNew.mount(element, options)` puts a widget inside `element` and returns it. The options are the attributes above (`src`, `label`, `allLabel`, `href`, `max`) plus `areas`, `role` and `only`. Given a widget it returned (or any `<justshipped-whats-new>` element), it sets only that widget's `areas`, `role` and `only`. `WhatsNew` is defined on `window` unless your page already uses that name; the element's class carries the same `mount` (`customElements.get("justshipped-whats-new").mount`). The same works as attributes: `<justshipped-whats-new src="..." areas="streaks reminders" reader-role="coach" only>` (the attribute is `reader-role` because `role` on an element is its ARIA role). Change the areas or the role later (mount again, or set the attribute) and the widget sorts the feed it already read again.
 
-- Within each release, the items about the given areas come first, in their order, then the rest. With `only`, the rest are left out, and so is a release with nothing about them; with nothing left at all, the widget stays hidden. With no areas given, `only` does nothing and every item shows.
+- Within each release, the items about this person come first, in their order, then the rest. An item is about them when it touches one of the given areas or carries the given role. With `only`, the rest are left out, and so is a release with nothing about them; with nothing left at all, the widget stays hidden. With no areas and no role given, `only` does nothing and every item shows.
 - The unread dot is for the newest release this person is shown, so with `only` they are not told about news they will not see.
-- The widget reads `whats-new.json` versions 1 and 2, and a later version too, using only the fields it knows, so a newer feed never hides the widget on a page still serving an older copy of the script.
-- An item with no areas (a `whats-new.json` from before areas, or an item touching none) is never about the given areas: it comes after them, or is left out with `only`.
+- The widget reads `whats-new.json` versions 1, 2 and 3, and a later version too, using only the fields it knows, so a newer feed never hides the widget on a page still serving an older copy of the script.
+- An item with no areas (a `whats-new.json` from before areas, or an item touching none) is never about the given areas: it comes after them, or is left out with `only`. Likewise an item with no roles never matches a role.
 
-All of this happens on the person's device. There is no tracking and no server: the areas are never sent anywhere, the widget makes no request but reading the one `whats-new.json`, and it keeps nothing but the last version seen, as before. The changelog site's pages and `feed.xml` do not use areas.
+### By role
+
+Some news is for one kind of person: Pebble's team check-ins matter to coaches, not to everyone tracking a habit. Give an area the `roles` of the people who use it in [`app.areas`](config.md#app):
+
+```yaml
+app:
+  areas:
+    teams: { name: Teams, paths: [app/teams], roles: [coach] }
+    streaks: { name: Streaks, paths: [app/streaks], roles: [member, coach] }
+```
+
+Each item in `whats-new.json` then carries the roles of the areas it touches (`"roles": ["coach"]`), and `WhatsNew.mount(element, { src, role: "coach" })` puts the news for coaches first (with `only`, shows only that). Roles come from your config each time the feed is written, so earlier releases in the feed get them too. The feed still holds public items only: a role only orders and filters what everyone can already read, and is never a way to publish news meant for some people only.
+
+All of this happens on the person's device. There is no tracking and no server: the areas and the role are never sent anywhere, the widget makes no request but reading the one `whats-new.json`, and it keeps nothing but the last version seen, as before. The changelog site's pages and `feed.xml` do not use areas or roles.
 
 ## Publish to GitHub Pages
 

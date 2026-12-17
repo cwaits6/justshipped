@@ -407,12 +407,22 @@ describe("app.areas", () => {
       app: { areas: { streaks: { name: "Streaks", paths: ["app/streaks/**"] }, billing: {} } },
     });
     expect(config.app.areas).toEqual({
-      streaks: { name: "Streaks", paths: ["app/streaks/**"], labels: [], events: [] },
-      billing: { paths: [], labels: [], events: [] },
+      streaks: { name: "Streaks", paths: ["app/streaks/**"], labels: [], events: [], roles: [] },
+      billing: { paths: [], labels: [], events: [], roles: [] },
     });
     expect(Config.parse({}).app.areas).toEqual({});
     for (const id of ["Streaks", "a b", "_x", "-x", "x".repeat(41)]) {
       expect(Config.safeParse({ app: { areas: { [id]: {} } } }).success, id).toBe(false);
+    }
+  });
+
+  it("takes the roles of the people who use an area, as short ids", () => {
+    const config = Config.parse({ app: { areas: { teams: { roles: ["coach", "team_lead"] } } } });
+    expect(config.app.areas.teams?.roles).toEqual(["coach", "team_lead"]);
+    for (const role of ["Coach", "a b", "-x", "", "x".repeat(41), "<script>"]) {
+      expect(Config.safeParse({ app: { areas: { teams: { roles: [role] } } } }).success, role).toBe(
+        false,
+      );
     }
   });
 
@@ -447,7 +457,20 @@ describe("WhatsNew", () => {
       ],
     };
     expect(WhatsNew.parse(file)).toEqual(file);
-    expect(WhatsNew.safeParse({ ...file, schemaVersion: 3 }).success).toBe(false);
+  });
+
+  it("carries roles per item in version 3, and reads no later version", () => {
+    const item = { title: "Team check-ins", summary: "", kind: "new", areas: ["teams"] };
+    const file = {
+      schemaVersion: 3,
+      entries: [{ ...entry, items: [{ ...item, roles: ["coach"] }] }],
+    };
+    expect(WhatsNew.parse(file)).toEqual(file);
+    expect(WhatsNew.safeParse({ ...file, schemaVersion: 4 }).success).toBe(false);
+    for (const roles of [[], ["Coach"], ["a b"]]) {
+      const bad = { schemaVersion: 3, entries: [{ ...entry, items: [{ ...item, roles }] }] };
+      expect(WhatsNew.safeParse(bad).success, String(roles)).toBe(false);
+    }
   });
 });
 

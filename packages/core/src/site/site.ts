@@ -31,7 +31,7 @@ import { loadConfig } from "../config";
 import { createGitRunner, type GitRunner } from "../flow/git";
 import { restoreKeptBundles } from "../flow/keep";
 import { FEED_LENGTH } from "../generate/feed";
-import { renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
+import { type AreaRoles, renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
 import { publicImagePaths, siteImagePath } from "../outputs/public-images";
 import { oneLine } from "../outputs/text";
 import {
@@ -246,7 +246,9 @@ async function build(options: SiteOptions, scratch: string[]): Promise<SiteResul
       shown.set(source.bundle.version, [...(shown.get(source.bundle.version) ?? []), lang.tag]);
     }
     files.set(`${lang.prefix}index.html`, indexPage(ctx, releases));
-    const entries = releases.slice(0, FEED_LENGTH).map((release) => entryOf(release, lang, url));
+    const entries = releases
+      .slice(0, FEED_LENGTH)
+      .map((release) => entryOf(release, lang, url, config.app.areas));
     files.set(`${lang.prefix}whats-new.json`, renderWhatsNewJson(entries));
     files.set(
       `${lang.prefix}feed.xml`,
@@ -607,12 +609,18 @@ async function copyPublicImages(
   }
 }
 
-function entryOf(release: PageRelease, lang: PageLanguage, url: string | undefined): WhatsNewEntry {
+function entryOf(
+  release: PageRelease,
+  lang: PageLanguage,
+  url: string | undefined,
+  areas: AreaRoles,
+): WhatsNewEntry {
   return {
     version: release.version,
     date: release.date,
     title: oneLine(`${release.app} ${release.version}`),
-    items: release.items.map(whatsNewItem),
+    // Roles come from the config now, so every release listed gets them (#220).
+    items: release.items.map((item) => whatsNewItem(item, areas)),
     ...(url === undefined
       ? {}
       : { url: `${url}${lang.prefix}releases/${encodeURIComponent(release.folder)}/` }),

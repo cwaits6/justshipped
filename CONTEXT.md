@@ -18,6 +18,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Requester**: a person a ticket source says asked for a change (a Linear customer, a Jira reporter, someone who opened or reacted to a GitHub issue), with a name, a handle, or an email only when the source gives one. Personal data: kept in memory and in the bundle's `internal/requesters/` only, never public. Not a "customer" or "user".
 - **Requester note**: the short personal note for one requester that an item they asked for shipped, written from the item's own text with a greeting the tool adds; a person sends it. Not a "notification".
 - **Area**: a part of the app an item touches (`streaks`, `reminders`, `billing`), by a short id from `app.areas`. Found from the paths and labels of the item's changes, or named by the model from that list only. The widget uses it to show each person the news about what they use, on their device. Not a "feature" (that is `rules.features`, for feature usage) or a "category".
+- **Role**: a kind of person who uses the app (`coach`, `member`), by a short id listed on an area in `app.areas.<id>.roles`. An item in `whats-new.json` carries the roles of its areas, so the widget can put each person's news first by their role, on their device. Not an **audience** (`app.audiences`, which decides whether a change is public at all).
 - **Decided by**: what settled a change's classification: `human`, `label`, `rule`, or `ai`. Every decision carries a one-sentence reason.
 
 ## Bundle

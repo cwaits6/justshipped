@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { ReleaseBundle, WhatsNewEntry } from "@justshipped/sdk";
 import { readBundle } from "../bundle";
-import { whatsNewItem } from "../outputs/feed";
+import { type AreaRoles, whatsNewItem } from "../outputs/feed";
 import { oneLine } from "../outputs/text";
 
 /** How many releases the feed carries. */
@@ -17,6 +17,11 @@ export interface FeedOptions {
    * and one written without it is left out of this language's feed.
    */
   language?: string | undefined;
+  /**
+   * `app.areas` from the config: each item carries the roles of the areas it touches, earlier
+   * bundles too, since roles are read from the config now rather than from `release.json`.
+   */
+  areas?: AreaRoles | undefined;
 }
 
 type FeedBundle = Pick<ReleaseBundle, "app" | "version" | "generatedAt" | "items">;
@@ -31,12 +36,16 @@ function linkOf(site: string | undefined): string | undefined {
   }
 }
 
-function toEntry(bundle: FeedBundle, url: string | undefined): WhatsNewEntry {
+function toEntry(
+  bundle: FeedBundle,
+  url: string | undefined,
+  areas: AreaRoles | undefined,
+): WhatsNewEntry {
   return {
     version: bundle.version,
     date: bundle.generatedAt.slice(0, 10),
     title: oneLine(`${bundle.app} ${bundle.version}`),
-    items: bundle.items.map(whatsNewItem),
+    items: bundle.items.map((item) => whatsNewItem(item, areas)),
     ...(url === undefined ? {} : { url }),
   };
 }
@@ -51,7 +60,7 @@ export async function feedEntries(
   bundleDir: string,
   currentDir: string,
   current: FeedBundle,
-  { site, language }: FeedOptions = {},
+  { site, language, areas }: FeedOptions = {},
 ): Promise<WhatsNewEntry[]> {
   const bundles: FeedBundle[] = [current];
   const names = await readdir(bundleDir, { withFileTypes: true }).catch(() => []);
@@ -74,7 +83,7 @@ export async function feedEntries(
     .map((bundle, index) => ({ bundle, index, at: Date.parse(bundle.generatedAt) }))
     .sort((a, b) => b.at - a.at || a.index - b.index)
     .slice(0, FEED_LENGTH)
-    .map(({ bundle }) => toEntry(bundle, url));
+    .map(({ bundle }) => toEntry(bundle, url, areas));
 }
 
 /** A bundle with its items in `language`, or `undefined` when it was not written in it. */

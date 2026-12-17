@@ -9,6 +9,7 @@ import {
   Importance,
   LanguageTag,
   LocaleCode,
+  RoleId,
 } from "./common.js";
 import { DemoFlow } from "./demo.js";
 
@@ -43,6 +44,12 @@ export const AreaConfig = z.object({
    * file that `outputs.learn_from_engagement` ranks with. None by default.
    */
   events: z.array(AnalyticsEventName).default([]),
+  /**
+   * The roles of the people who use the area (`coach`). An item touching the area carries
+   * them in `whats-new.json`, so a host page can pass a person's role to the What's new widget,
+   * which puts that news first on the device. Trusted config only; none by default.
+   */
+  roles: z.array(RoleId).default([]),
 });
 
 export const AppConfig = z.object({

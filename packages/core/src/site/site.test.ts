@@ -641,6 +641,49 @@ describe("buildSite", () => {
     expect(await allSiteText()).not.toContain("Other thing");
   });
 
+  it("tags whats-new.json items with their areas' roles from the config, and nothing else", async () => {
+    const release = {
+      version: "2.1.0",
+      generatedAt: "2026-10-02T10:00:00.000Z",
+      changes: [change("c:t", "feat: team check-ins"), change("c:s", "feat: streak freeze")],
+      items: [
+        { ...item("i1", "Team check-ins", ["c:t"]), areas: ["teams"] },
+        { ...item("i2", "Streak freeze", ["c:s"]), areas: ["streaks", "teams"] },
+      ],
+      changelog: "## New\n\n- Team check-ins\n- Streak freeze\n",
+    };
+    const app = { name: "Pebble", site: "https://pebble.example.com" };
+    await config({ app: { ...app, areas: { teams: {}, streaks: {} } } });
+    await writeRelease(bundleDir, release);
+    await buildSite(options());
+    const before = {
+      feed: await read("feed.xml"),
+      index: await read("index.html"),
+      page: await read("releases/2.1.0/index.html"),
+    };
+    expect((await read("whats-new.json")).includes('"roles"')).toBe(false);
+
+    await config({
+      app: {
+        ...app,
+        areas: { teams: { roles: ["coach"] }, streaks: { roles: ["member", "coach"] } },
+      },
+    });
+    await buildSite(options());
+    const feed = WhatsNew.parse(JSON.parse(await read("whats-new.json")));
+    expect(feed.schemaVersion).toBe(3);
+    expect(feed.entries[0]?.items.map(({ title, roles }) => ({ title, roles }))).toEqual([
+      { title: "Team check-ins", roles: ["coach"] },
+      { title: "Streak freeze", roles: ["coach", "member"] },
+    ]);
+    // A release without areas carries no roles.
+    expect(feed.entries.at(-1)?.items.some((entry) => entry.roles !== undefined)).toBe(false);
+    // The pages and feed.xml do not read roles.
+    expect(await read("feed.xml")).toBe(before.feed);
+    expect(await read("index.html")).toBe(before.index);
+    expect(await read("releases/2.1.0/index.html")).toBe(before.page);
+  });
+
   describe("outputs.site.search", () => {
     const SCRIPT = "// SPDX-License-Identifier: Apache-2.0\n// the search\n";
     const PLAIN_CSP =

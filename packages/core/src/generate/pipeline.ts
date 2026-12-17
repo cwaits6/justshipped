@@ -934,7 +934,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
       bundleDir,
       dir,
       { app, version: range.version, generatedAt, items },
-      { site: config.app.site },
+      { site: config.app.site, areas: config.app.areas },
     );
     if (json) generated[FEED_JSON] = renderWhatsNewJson(entries);
     if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });

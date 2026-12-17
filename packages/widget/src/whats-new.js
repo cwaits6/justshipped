@@ -7,8 +7,9 @@
 // device to show an unread dot; nothing is sent anywhere.
 // The host page may say which parts of the app this person uses, and the widget puts the news
 // about them first (or shows only that) on this device:
-//   WhatsNew.mount(el, { areas: ["streaks"], only: true })
-// or <justshipped-whats-new areas="streaks reminders" only>. The areas are not sent anywhere.
+//   WhatsNew.mount(el, { areas: ["streaks"], role: "coach", only: true })
+// or <justshipped-whats-new areas="streaks reminders" reader-role="coach" only>. The areas and
+// the role are not sent anywhere.
 (() => {
   const NAME = "justshipped-whats-new";
   if (typeof customElements === "undefined" || customElements.get(NAME)) return;
@@ -74,16 +75,17 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
   // @include areas.js
 
   /**
-   * The entries of a `whats-new.json` (version 1, before items had areas, 2, or a later one: only
-   * the fields read here are used, so a later version that adds fields still shows), or null when
-   * it is not one. With `areas`, each entry's items about them come first; with `only` too, the
+   * The entries of a `whats-new.json` (version 1, before items had areas, 2, before they had
+   * roles, 3, or a later one: only the fields read here are used, so a later version that adds
+   * fields still shows), or null when it is not one. With `areas` or a `role`, each entry's items
+   * about them (touching one of the areas or carrying the role) come first; with `only` too, the
    * rest are left out, and so is an entry left with none.
    */
-  function entriesOf(data, max, areas, only) {
+  function entriesOf(data, max, areas, role, only) {
     const version = data?.schemaVersion;
     if (!Number.isInteger(version) || version < 1 || !Array.isArray(data.entries)) return null;
     const wanted = new Set(areas);
-    const mine = (item) => touches(item, wanted);
+    const mine = (item) => touches(item, wanted) || (role !== "" && item.roles.includes(role));
     let entries = data.entries
       .filter((entry) => entry && typeof entry.version === "string" && entry.version !== "")
       .map((entry) => ({
@@ -97,9 +99,10 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
             title: item.title,
             summary: text(item.summary),
             areas: listOf(Array.isArray(item.areas) ? item.areas : []),
+            roles: listOf(Array.isArray(item.roles) ? item.roles : []),
           })),
       }));
-    if (wanted.size > 0) {
+    if (wanted.size > 0 || role !== "") {
       entries = entries.map((entry) => ({
         ...entry,
         items: [
@@ -130,7 +133,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
 
   class WhatsNew extends HTMLElement {
     static get observedAttributes() {
-      return ["areas", "only"];
+      return ["areas", "reader-role", "only"];
     }
 
     /** The areas this person uses, from `mount` or the `areas` attribute. */
@@ -143,7 +146,21 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
       this.render();
     }
 
-    /** Whether to leave out the news about other areas. */
+    /**
+     * This person's role (`coach`), from `mount` or the `reader-role` attribute (`role` on the
+     * element is its ARIA role), or "" for none.
+     */
+    get role() {
+      return this.readerRole ?? listOf(this.getAttribute("reader-role") || "")[0] ?? "";
+    }
+
+    set role(value) {
+      this.readerRole =
+        value === undefined || value === null ? undefined : (listOf(String(value))[0] ?? "");
+      this.render();
+    }
+
+    /** Whether to leave out the news about other areas and roles. */
     get only() {
       return this.onlyMine ?? this.hasAttribute("only");
     }
@@ -250,14 +267,14 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
       this.render();
     }
 
-    /** Shows the feed read last for the areas given now: no new request. */
+    /** Shows the feed read last for the areas and role given now: no new request. */
     render() {
       if (!this.feed || !this.list) return;
       const max = Math.min(
         20,
         Math.max(1, Number.parseInt(this.getAttribute("max") || "3", 10) || 3),
       );
-      const entries = entriesOf(this.feed, max, this.areas, this.only);
+      const entries = entriesOf(this.feed, max, this.areas, this.role, this.only);
       if (!entries || entries.length === 0) {
         this.toggle(false);
         this.hidden = true;
@@ -332,7 +349,8 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
   /**
    * Shows the widget in `target` (or sets up `target` when it is the widget) with `options`:
    * `src`, `label`, `allLabel`, `href` and `max` as the attributes, and `areas` (the ids of the
-   * parts of the app this person uses) and `only`. Everything stays on this device.
+   * parts of the app this person uses), `role` (this person's role) and `only`. Everything stays
+   * on this device.
    */
   function mount(target, options) {
     const given = options || {};
@@ -351,6 +369,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
       }
     }
     if (given.areas !== undefined) node.areas = given.areas;
+    if (given.role !== undefined) node.role = given.role;
     if (given.only !== undefined) node.only = given.only;
     if (!own) target.append(node);
     return node;

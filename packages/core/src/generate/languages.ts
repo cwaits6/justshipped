@@ -214,7 +214,7 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
             return known === undefined ? [] : [{ ...known, ...item }];
           }),
         },
-        { site: config.app.site, language },
+        { site: config.app.site, language, areas: config.app.areas },
       );
       if (json) generated[at(FEED_JSON)] = renderWhatsNewJson(entries);
       if (rss)

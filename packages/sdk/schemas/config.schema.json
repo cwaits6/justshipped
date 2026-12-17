@@ -71,6 +71,14 @@
                   "type": "string",
                   "pattern": "^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$"
                 }
+              },
+              "roles": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                }
               }
             }
           }
@@ -1866,6 +1874,14 @@
                       "items": {
                         "type": "string",
                         "pattern": "^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$"
+                      }
+                    },
+                    "roles": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
                       }
                     }
                   }

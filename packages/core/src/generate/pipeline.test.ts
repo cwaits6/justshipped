@@ -993,7 +993,7 @@ describe("generate with app areas", () => {
       "Streak levels": ["streaks"],
       "Share a habit with a friend": undefined,
     });
-    expect(feed.schemaVersion).toBe(2);
+    expect(feed.schemaVersion).toBe(3);
     const items = feed.entries[0].items;
     expect(items.find((i: { title: string }) => i.title === "Streak levels")?.areas).toEqual([
       "streaks",
