@@ -1,0 +1,18 @@
+{
+  "name": "@justshipped/plugin-voice-kokoro",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Voice plugin that reads a clip's voice-over aloud with a Kokoro text-to-speech server you run yourself.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

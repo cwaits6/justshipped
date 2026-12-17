@@ -137,7 +137,7 @@ describe("justshipped studio", () => {
       kind: string;
     }[];
     expect(new Set(plugins.map((plugin) => plugin.kind))).toEqual(
-      new Set(["source", "model", "renderer", "target", "image", "video"]),
+      new Set(["source", "model", "renderer", "target", "image", "video", "voice"]),
     );
 
     const again = await w.generate();
