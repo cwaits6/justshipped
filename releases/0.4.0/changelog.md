@@ -6,111 +6,100 @@ date: 2026-12-17
 
 ## New
 
-- One config for every app in a monorepo
+- Run a monorepo from one config
 
-  An optional list of apps in one config lets you cover several apps. Each app can override its own name and site, its release settings, its bundle folder and its cost limit. generate and check run every app, or only the ones you name with a repeatable --app flag. One failing app does not stop the others.
-- Kokoro voice plugin for clip voice-over
+  One config can now cover many apps through an optional apps list. The generate and check commands run every app in turn, or only the ones you name with a repeatable --app option. Each app gets its own bundle folder, and one failing app does not stop the rest. Commands like preview, ship, publish, studio, kit, site, roundup and mcp refuse when apps is set, and ask you to use --config per app.
+- Voice-over for clips with a Kokoro server
 
-  A new first-party voice plugin, kokoro, reads item summaries through a Kokoro server you host yourself. Choose it as the voice-over plugin in the video outputs settings. Clips now mix in a voice plugin's audio, and new settings set the text length, the audio format and how audio fits. With no plugin configured, you get one warning and clips without voice-over.
+  With voice-over turned on under outputs.video and a voice plugin set, each shown item's summary is read aloud and mixed into its part of the clip. The new first-party kokoro plugin talks to a Kokoro-FastAPI server you run yourself. Audio is cached in the bundle, so a second run of the same release makes no call. If voice-over is on with no plugin, you get one warning and clips without voice-over.
 - Read-only launch kit page
 
-  The new kit command builds a release bundle into a static, read-only page. It shows every piece as it will go out, its images, the readiness findings and the launch checklist. The GitHub Action gets a launch-kit input that uploads the page as an artifact.
-- Alt text, threads, draft links and more engagement data
+  The new kit command builds a release bundle into a static, read-only folder. It shows every piece, its images, the readiness findings and the launch checklist, with copy buttons. The GitHub Action gets a launch-kit input (off by default) that uploads the page as an artifact and links to it from the preview comment.
+- Alt text, threads, draft links and Loops engagement
 
-  Images now get alt text written by rules. It is on by default and has a setting to turn it off. Social channels can write threads, which go out as one draft where the service allows it. Each scheduler records a link to its draft, and Loops can report engagement.
-- Start releases in the studio and run more from the CLI
+  Images now get alt text written by rules. It is on by default, with an on/off switch under outputs.images, and you can edit it in the studio. The threads setting under outputs.social lets a channel post a thread, and each scheduler records a link to its draft in published.json. Engagement can now be read from Loops campaign metrics.
+- Start releases and add targets in the studio
 
-  The studio can start a new release, showing the estimated cost first. In Settings you can add a source or target. The CLI gains change list and change move, plus image list, image design and image words.
+  The studio has a New release button that validates the version and range, shows the estimated cost first, and reports progress. Settings can add a source or target from first-party plugins, and edit languages, team notes, review gate and plain video values. From the CLI, change list and change move, plus image list, image design and image words, do what the studio does.
+- Preview works out the next version
+
+  With no version given or detected, preview now works out the next version from conventional commits since the last semver tag. Turn this off with the infer version switch under release, or pass --no-infer-version. In the preview comment's table, commits and tickets covered by a pull request are nested under it. Set the change table option under review to flat to keep the old table.
 - Changelog file and fastlane targets
 
-  Two new targets write files into your working tree. changelog-file keeps a rolling changelog in an existing docs site, and a re-run replaces that version's entry. fastlane writes store text into fastlane folders and checks store limits before it writes anything.
-- Readiness can block a ship, and approvals work from the pull request
+  Two new targets write files into your working tree and make no network call. The changelog-file target keeps a rolling changelog in a docs site, replacing an entry in place when you re-run the same version. The fastlane target writes store text into the release notes file for each locale and into Android changelog files, and fails before writing if any text is over a store limit.
+- Readiness can block a ship, and approve from the PR
 
-  ship --check and publish --check stop with exit 7 when readiness finds problems. A config setting does the same, with off, errors and warnings as values. Reviewers can approve pieces with a pull request review or a /justshipped approve comment. Both are off by default. The README now says which command to use when.
-- Keep unchanged pieces and retry only rule fallbacks
+  ship --check and publish --check stop on readiness findings and exit 7 before anything is sent. A config setting accepts off, errors or warnings. You can also approve pieces from a pull request review or with a /justshipped approve comment naming the pieces, both off by default. The README now says which command to use when.
+- Use the author's release note from the PR
 
-  A re-run keeps a piece's text when its inputs have not changed. A review setting (keep or rewrite) controls this, and generate --unchanged-pieces overrides it for one run. generate --retry-fallbacks calls the model only for files that rules wrote. The new rewrite command redoes single pieces, with an optional --instruction.
-- Cost estimate and a cheaper dry run
+  A "Release note" or "Release notes" section in a pull or merge request body is now used as the starting text for that change. A note that is only a skip word like none or internal keeps the change out of the public notes. Settings live in the author note block under rules, and init can offer a pull request template snippet.
+- Filter What's new by role
 
-  With a model, generate --dry-run now stops after sorting and grouping and prints an estimate for the write stages. Pass --dry-run=full for the old full run. Cost and model reported by the Claude and Codex CLIs are recorded and shown. When the cost is unknown, it prints "unknown".
-- Use the release note written in the pull request
+  The What's new widget now takes a role when you mount it, and orders items by role on the device. With the only option it leaves out the rest. Areas can list roles under app.areas.<id>.roles, and whats-new.json now carries them (schema version 3). Without a role, nothing changes.
+- Edit diff limits in Settings and point the writer at visible text
 
-  A "Release note" or "Release notes" section in a pull or merge request body is now the starting text for that change. A note that is only a skip word, such as none, keeps the change out of the public notes. The settings sit in the author note block under rules. init can offer a pull request template snippet.
-- Checklist of what still needs a person
+  Settings → Model now has a "Diff limits" group for per file, per change and per run. When sending diffs is on, the writer also gets a short list of user-visible text from each diff, such as button labels and routes. Turn the list on or off and cap its length with the visible text settings under model.
+- Search and filter the changelog site
 
-  publish and ship now say "Shared as drafts" or "Drafts created", with one line per target and its link. They also print a launch checklist and store it in the bundle. With --strict, they exit 7 when anything is left out. A re-run after a partial failure creates only what is missing.
-- Keep shipped bundles on a branch
-
-  The outputs.keep setting can keep each shipped bundle on a branch or in a pull request. site --from-releases builds the site from bundle zips on Releases. site now fails when it finds no bundles, unless you pass --allow-empty.
-- List scheduler channels from the CLI
-
-  The new channels command, run as channels <target>, uses your configured key to list the channels or accounts it can see. It prints YAML to paste. With --write it adds the ids to your config. It works for Buffer, Mixpost, Postiz, Publer and Typefully.
-- Preview can work out the next version
-
-  With no version given or detected, preview infers one from conventional commits since the last semver tag. Turn this off with --no-infer-version or the infer version setting under release. The preview comment's table now nests the changes a pull request covers. Set the review setting for the change table to flat for the old table.
-- Search and filter on the changelog site
-
-  The changelog site's index pages get a search box and filters for area, version and month. They run in the browser and are on by default. Turn them off with --no-search or the outputs.site.search setting.
+  The changelog site's index pages now have a search box and area, version and month filters that run in the browser. Turn them off with outputs.site.search.enabled or --no-search, and pick filters with outputs.site.search.filters. Index pages now allow their own script, so their content security policy is slightly looser.
 - Progress, verbose output and a log file
 
-  generate, preview, ship and roundup print one line per stage on standard error. New global flags are --verbose, --quiet, --no-progress, --log <file> and --log-prompts. generate --show-prompts prints what would go to the model without calling it.
-- Request changes from the CLI and approve the Site feed
+  The generate, preview, ship and roundup commands print one line per stage on standard error. New global flags are --verbose, --quiet, --no-progress, --log <file> and --log-prompts, and a log environment variable can also name the log file. generate --show-prompts prints what would be sent to the model without calling it. All output is redacted.
+- Request changes from the CLI and approve a whole kit
 
-  review request-changes records a change request the same way the studio does. The studio kit can approve every piece that has no open findings. A review setting for the feed makes the Site feed follow the changelog, have its own approval, or never be held back. New MCP review tools arrive, and another review setting can make them read-only.
+  review request-changes records a change request for one or more pieces, like the studio does. The studio kit can approve all pieces with no open findings. MCP gains review tools, and review.mcp is set to full or read-only. The feed approval option under review decides whether the Site feed follows the changelog, has its own approval, or is never held back.
 - Rehearse preview and ship locally
 
-  preview --local writes the comment to a file and posts nothing. ship --plan shows what every target would do without sending anything. The new pull command and studio --from-branch fetch a version's bundle branch for local work. A missing git remote now gets one plain message.
-- Rename an item once for every piece
+  preview --local writes the comment to a file and posts nothing. ship --plan shows what every target would do without sending anything. The pull command fetches a bundle branch for a version, and studio --from-branch fetches it and opens the studio. A missing git remote now gets one plain message.
+- Rename an item once, everywhere
 
-  item list and item edit set a title or summary that all pieces use. item edit takes --title, --summary and --clear. The studio gets a Rename button. A review setting for item renames chooses whether affected files are rewritten or only marked.
+  item list and item edit let you set a title or summary that every piece then uses. Edit takes --title, --summary and --clear. The studio has a Rename button too. The item renames option under review (rewrite or mark) controls whether affected files are rewritten or only marked.
 - Public addresses for release images
 
-  The outputs.images.public setting can be none, release or site. With release, the Release targets upload images as assets and pass the addresses to later targets. With site, the site command copies the images and targets use your site URL. doctor and check warn when a target needs an image address and none is set.
-- Warning when an edited file misses new changes
+  The outputs.images.public setting (none, release or site) says where images get a public address. With release, the Release targets upload images as assets. With site, the site command copies them. The doctor and check commands warn when a target needs an image address and none exists.
+- See what was left out and what is unsure
 
-  check now warns with edited-file-missing-items when a kept, hand-edited file does not mention items in the release. Set the review setting for edited files to append to have new items added without rewording your text. The default stays keep.
+  The preview comment, studio review screen and bundle now list changes left out of the public notes, with reasons, and close calls marked unsure. The check command gets an unsure-entries warning that never blocks. Settings control whether each list shows and how many rows appear.
+- A launch checklist after drafts are created
+
+  publish and ship now say "Shared as drafts" or "Drafts created", with one line per target and its link. They print and store a launch checklist of drafts, copy-only pieces, store steps and held-back pieces. --strict exits 7 when anything is left out. A re-run after a partial failure creates only what is missing, and GitHub and Gitea Release targets get an opt-in setting to create a draft Release.
+- Warn when an edited file misses new changes
+
+  check now warns with edited-file-missing-items when a file you edited doesn't mention newer items, and the studio Refine screen lists them. Setting the edited files option under review to append adds new items in the file's own format without rewording your text. The default stays keep.
 
 ## Improved
 
-- Diff limits in studio Settings and visible text for the writer
+- Keep unchanged pieces and rewrite one piece
 
-  Settings → Model now has a "Diff limits" group for the three diff limit values. When diffs are sent to the model, the writer also gets a short list of changed UI strings, routes and setting names. Settings for visible text under model control this.
-- Studio picks up config edits and previews rewrites
+  A re-run now keeps a piece whose inputs haven't changed. Set the unchanged pieces option under review, or pass --unchanged-pieces to generate; --fresh still rewrites everything. generate --retry-fallbacks calls the model only for files written by rules, and the new rewrite command redoes single pieces, with an optional --instruction. Text slightly over a hard limit is now trimmed by rule, and the trim over limit option under outputs sets the margin.
+- Cost estimate and a cheaper dry run
 
-  The studio now reads the config from disk on each request and shows a notice when the file changed. Each card shows one state. A rewrite is a proposal with old and new text side by side, and nothing is written until you choose Keep. After you turn on a platform in Settings, the kit offers "Write it now" for it.
-- Cleaner merged Release body and safer asset replacement
+  With a model, generate --dry-run now stops after classify and group and prints a cost estimate for the write stages. Use --dry-run=full, or set the dry run option under model to full, for the old full run. You can also set a limit that refuses a run whose estimate is over it. Cost and model reported by the Claude and Codex CLIs are now recorded and shown, and "unknown" replaces "$0.00" when none was reported.
+- Cleaner merged Release body and safer asset upload
 
-  The Release targets take a merge layout setting: append (the default), collapse, or a layout that puts public notes first. A credits setting under outputs can drop the credits line when only maintainers are credited. The GitHub Release target now uploads a replacement asset before it deletes the old one, so a failed upload keeps the old asset.
-- Init asks what to set up
+  Release targets take a merge layout option (append, collapse or public first) and a title for the developer notes block. A maintainers-only option under outputs.credits can drop the credits line when every author is a maintainer. The GitHub Release target uploads a replacement asset before deleting the old one, so a failed upload keeps the earlier asset.
+- init asks what to set up
 
-  init now asks about platforms, scheduler, model and where bundles live. Each question has a flag, and --yes takes the defaults. It adds the forge source for GitHub, GitLab or Gitea/Forgejo origins. It also detects claude and codex on your PATH.
+  init now asks about platforms, scheduler, model and bundle choice, and writes them. Each question has a flag, and --yes takes the defaults. It adds a forge source for GitHub, GitLab or Gitea/Forgejo origins, and detects claude and codex on your PATH. Without a terminal and without --yes, it stops and tells you.
 - Cleaner rules-only notes
 
-  Rules-only drafts drop trailing pull request numbers from item text. Junk commits such as wip are folded away. A commit and its revert cancel out. generate prints a "Rules-only draft" note when no model was used.
-- Doctor catches silent CI and target set-up problems
-
-  doctor warns when a release tool opens its pull request or release with the default GitHub token, so your Just Shipped workflow never starts. The generated workflows no longer cancel release runs. doctor and publish --plan now check target settings the same way.
-- Clearer error when the version is unknown
-
-  "Cannot tell the version" now names the last tag and prints two commands to copy: generate --to with the last tag, and generate --version with the next one. With no tags, it says so. The docs now say a release tag is not required.
+  Rules-only drafts drop trailing pull request numbers in parentheses and fold junk commits such as wip. A commit and its revert cancel out, and a revert of something outside the range reads as Removed with a description. generate prints a "Rules-only draft" note when no model was used.
 
 ## Fixed
 
-- Run fails when the model produces nothing
+- Studio reads config changes and previews rewrites
 
-  If a configured model gives nothing usable, the run now exits 5 and prints the redacted cause. It no longer exits 0 and writes commit subjects as public text. Nothing is written, so the bundle stays as it was. To let rules write the pieces that have no text yet, pass --allow-rules-fallback or turn on the matching setting in the model block of your config.
-- Doctor flags unshared approvals and a model CLI that is not ready
+  The studio now reads the config from disk on every plan and publish request, and shows a notice when the file changed. The kit offers "Write it now" for a platform with no piece. Each card shows one state, and a rewrite is a proposal you Keep or Discard. Set studio.rewrite to choose propose or write.
+- Real plugin versions and small setup fixes
 
-  doctor and check now report when approvals are required, CI runs ship, and approvals are not shared on the branch. In that case CI would send nothing. Workflows written by init now have a manual run trigger, so you can re-run by hand. doctor also checks that the agent CLI model is installed and signed in.
-- Postiz thread re-runs rewrite later posts
+  The plugins command now shows real versions. roundup places releases by tag date, and --place-by bundle keeps the old rule. voice learn now waits until you have enough edits (default 5; change it with --min-edits or the voice setting), and the workflow init writes now uses the key variable your config names. Typing "voice learn" as one word gets a suggestion to use the spaced form.
+- Fewer false alarms in the claim check
 
-  A re-run to a Postiz thread draft now sends the whole thread and replaces the later posts instead of leaving them beside new ones. If no usable group is listed, only the opening post is updated, with a warning.
-- Fewer false alarms from the claim check
+  The claim check now knows your app name, version, description and site, and no longer flags questions, greetings or calls to action. A sentence keeps its verdict while unchanged, and an accepted-claims file remembers sentences you approve. review approve records the approval for a piece. Claim strictness can be standard, off or strict.
+- Postiz thread re-runs replace later posts
 
-  The claim check no longer flags questions, greetings or calls to action. A sentence keeps its earlier verdict while its text is unchanged. You can remember accepted sentences in an accepted-claims file, and review approve <piece> records an approval. A strictness setting offers off, standard and strict.
-- Real plugin versions and several small fixes
-
-  plugins shows real versions for bundled and separately installed plugins. roundup dates releases by tag date, and --place-by bundle keeps the old rule. voice learn skips when there are too few edits, set by --min-edits or a voice setting. The workflow init writes now binds the key variable your config names.
+  A re-run to a recorded Postiz thread draft now sends the whole thread and replaces the later posts instead of leaving them beside the new ones. If no usable group is found, it updates only the opening post and warns.
 - Tidier init output and clearer target errors
 
-  init no longer writes the sample feature card template unless you pass --template. publish --plan reports an invalid target next to the valid plans, and --skip-invalid sends the rest. A settings key nested in a target now gets a message saying to move its contents up. A new app.description key holds the app description, separate from app.audience.
+  init no longer writes the feature card template file unless you pass --template. publish --plan reports an invalid target inline beside the valid plans, and --skip-invalid sends the valid ones. A settings key nested inside a target now gets a message saying to move it. The new app.description key holds your README paragraph, separate from app.audience.
+- Bug fixes and performance improvements.

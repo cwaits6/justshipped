@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Runs now fail when the model produces nothing",
-    "summary": "No more quiet success with filler text. Nothing is written, so your bundle stays exactly as it was.",
+    "title": "Run a monorepo from one config",
+    "summary": "One config now covers many apps. Generate and check run each app in turn, and one failing app doesn't stop the rest.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Run fails when the model produces nothing",
-    "item2": "One config for every app in a monorepo",
-    "item3": "Kokoro voice plugin for clip voice-over",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,37 +14,37 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Runs now fail when the model produces nothing",
-        "summary": "No more quiet success with filler text. Nothing is written, so your bundle stays exactly as it was.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Run fails when the model produces nothing",
-        "item2": "One config for every app in a monorepo",
-        "item3": "Kokoro voice plugin for clip voice-over",
-        "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:228"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "One config for every app in a monorepo",
-        "summary": "Each app can have its own name, site, release settings and cost limit. One failing app does not stop the others.",
+        "title": "Run a monorepo from one config",
+        "summary": "One config now covers many apps. Generate and check run each app in turn, and one failing app doesn't stop the rest.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "quiet"
+        "variant": "poster",
+        "emphasis": "bold"
       },
       "itemId": "item:pr:github:264"
     },
     {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.4.0 is here",
+        "summary": "Voice-over for clips, a read-only launch kit page, alt text for images and more.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Voice-over for clips with a Kokoro server",
+        "item2": "Run a monorepo from one config",
+        "item3": "Read-only launch kit page",
+        "variant": "cards",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:263"
+    },
+    {
       "template": "feature-card",
       "fields": {
-        "title": "A read-only launch kit page",
-        "summary": "See every piece as it will go out, with its images, the readiness findings and the launch checklist.",
+        "title": "Share a read-only launch kit page",
+        "summary": "The new kit command shows every piece, its images, readiness findings and the launch checklist, with copy buttons.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
