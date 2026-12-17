@@ -96,10 +96,21 @@ const THREAD_NETWORKS: ReadonlySet<string> = new Set(["x", "threads", "bluesky",
 const ALT_NETWORKS: ReadonlySet<string> = new Set(["bluesky", "mastodon"]);
 const ALT_TEXT_MAX = 1000;
 const Created = z.array(z.object({ postId: z.string(), integration: z.string() }));
-/** `GET /posts` lists posts in a date window; only each post's id and state are read. */
+/**
+ * `GET /posts` lists the opening posts in a date window; only each post's id, state and group
+ * are read. The group ties a draft to its later posts (its thread's replies).
+ */
 const PostList = z.object({
-  posts: z.array(z.object({ id: z.string(), state: z.string().nullish() })),
+  posts: z.array(
+    z.object({ id: z.string(), state: z.string().nullish(), group: z.string().nullish() }),
+  ),
 });
+
+/** A listed post as `publish` reads it. `group` is set only when it is safe to send back. */
+interface Listed {
+  state: string;
+  group?: string;
+}
 
 /**
  * How far either side of now the status read looks. Postiz documents no read for a single
@@ -159,14 +170,17 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
   }
 
   /**
-   * Each listed post's state by id, from one `GET /posts` over a window around now. The dates
-   * are the only query values; nothing collected reaches the address.
+   * Each listed post's state and group by id, from one `GET /posts` over a window around now.
+   * The dates are the only query values; nothing collected reaches the address.
+   *
+   * Sending a draft's group back has Postiz delete every post still in that group, so a group is
+   * kept only when it looks like an id and no other listed post shares it.
    */
   async function readStates(
     ctx: Ctx,
     settings: PostizSettings,
     key: string,
-  ): Promise<Map<string, string>> {
+  ): Promise<Map<string, Listed>> {
     const day = 24 * 60 * 60 * 1000;
     const at = now().getTime();
     const query = new URLSearchParams({
@@ -174,7 +188,20 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       endDate: new Date(at + STATE_WINDOW_DAYS * day).toISOString(),
     });
     const list = await call(ctx, settings, key, PostList, `/posts?${query}`, { method: "GET" });
-    return new Map(list.posts.map((post) => [post.id, post.state ?? ""]));
+    const holders = new Map<string, Set<string>>();
+    for (const post of list.posts) {
+      if (!post.group) continue;
+      const ids = holders.get(post.group) ?? new Set<string>();
+      ids.add(post.id);
+      holders.set(post.group, ids);
+    }
+    return new Map(
+      list.posts.map((post) => {
+        const group = post.group ?? "";
+        const safe = PLAIN_POST_ID.test(group) && holders.get(group)?.size === 1;
+        return [post.id, { state: post.state ?? "", ...(safe ? { group } : {}) }];
+      }),
+    );
   }
 
   return defineTargetPlugin({
@@ -229,19 +256,23 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       // Only a post confirmed to be a draft is updated: an update to one someone has since
       // scheduled or published would put unreviewed words on it.
       const ids: Record<string, string> = {};
-      const update = new Map<string, string>();
+      const update = new Map<string, { id: string; group?: string }>();
       if (posts.some((post) => settings.existing[post.channel] !== undefined)) {
         const states = await readStates(ctx, settings, key);
         for (const post of posts) {
           const existing = settings.existing[post.channel];
           if (existing === undefined) continue;
-          const state = states.get(existing);
-          if (state === undefined) {
+          const listed = states.get(existing);
+          const state = listed?.state;
+          if (listed === undefined || state === undefined) {
             ctx.logger.warn(
               `Postiz post ${existing} for ${post.channel} was not found within ${STATE_WINDOW_DAYS} days of now; creating a new draft and leaving that one as it is`,
             );
           } else if (state.toUpperCase() === "DRAFT") {
-            update.set(post.channel, existing);
+            update.set(post.channel, {
+              id: existing,
+              ...(listed.group === undefined ? {} : { group: listed.group }),
+            });
           } else {
             ctx.logger.warn(
               `Postiz post ${existing} for ${post.channel} is ${describeState(state)}, not a draft, so it is left as it is`,
@@ -286,7 +317,8 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
               `Postiz has no integration ${integrationId}, which settings map to ${post.channel}`,
             );
           }
-          const existing = update.get(post.channel);
+          const recorded = update.get(post.channel);
+          const existing = recorded?.id;
           const network = CHANNEL_OF[integration.identifier] ?? integration.identifier;
           const images = post.images.map((image) => {
             const uploaded = uploads.get(image);
@@ -301,14 +333,13 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
             // the thread's opening post is written from it, so an edit made only there still counts.
             if (!THREAD_NETWORKS.has(network)) {
               pending.push(`Postiz takes no thread for ${post.channel}: the single post was sent.`);
-            } else if (existing === undefined) {
+            } else if (existing === undefined || recorded?.group !== undefined) {
               texts = [post.text, ...post.thread.slice(1)];
             } else {
-              // A reply sent without its own id would be added beside the old one, and no
-              // recorded response shows the reply ids or the group that would replace it. So a
-              // re-run updates the opening post only, and the later posts stay as they are.
+              // Without the draft's group a reply sent without an id would be added beside the
+              // old one, so only the opening post is updated.
               ctx.logger.warn(
-                `Postiz draft ${existing} for ${post.channel}: only its opening post was updated, and the later posts of its thread were not changed. To have them rewritten, delete the draft in Postiz and run again.`,
+                `Postiz listed no usable group for draft ${existing} for ${post.channel}, so only its opening post was updated and the later posts of its thread were not changed.`,
               );
             }
           }
@@ -320,6 +351,10 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           }));
           return {
             integration: { id: integrationId },
+            // Postiz saves the draft under a new group, then deletes every post still in the
+            // group sent: the old later posts. The opening post keeps its id. Sent for a single
+            // post too, so replies left from an earlier thread go.
+            ...(recorded?.group === undefined ? {} : { group: recorded.group }),
             value,
             settings: {
               __type: integration.identifier,
@@ -348,7 +383,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           const integrationId = settings.channels[post.channel];
           const id =
             created.find((entry) => entry.integration === integrationId)?.postId ??
-            update.get(post.channel);
+            update.get(post.channel)?.id;
           if (id === undefined) throw new Error(`Postiz returned no ${post.channel} draft`);
           ids[post.channel] = id;
         }
@@ -358,7 +393,10 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       } catch (error) {
         // Every draft goes in one request, so a failure leaves only the drafts already known
         // to report: the ones an earlier run made and this run found.
-        const known = { ...Object.fromEntries(update), ...ids };
+        const known = {
+          ...Object.fromEntries([...update].map(([channel, { id }]) => [channel, id])),
+          ...ids,
+        };
         if (Object.keys(known).length === 0) throw error;
         throw new PartlyPublishedError(
           error instanceof Error ? error.message : String(error),
