@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Failed model runs now fail loudly",
-    "summary": "If a model produces nothing usable, the run stops and shows why. Nothing is written, so your bundle stays as it was.",
+    "title": "Runs now fail when the model produces nothing",
+    "summary": "No more quiet success with filler text. Nothing is written, so your bundle stays exactly as it was.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Run fails when the model produces nothing",
+    "item2": "One config for every app in a monorepo",
+    "item3": "Kokoro voice plugin for clip voice-over",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,28 +17,28 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Failed model runs now fail loudly",
-        "summary": "If a model produces nothing usable, the run stops and shows why. Nothing is written, so your bundle stays as it was.",
+        "title": "Runs now fail when the model produces nothing",
+        "summary": "No more quiet success with filler text. Nothing is written, so your bundle stays exactly as it was.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "item1": "Run fails when the model produces nothing",
+        "item2": "One config for every app in a monorepo",
+        "item3": "Kokoro voice plugin for clip voice-over",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:228"
     },
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
         "title": "One config for every app in a monorepo",
-        "summary": "Generate and check each app in turn, or only the ones you name. One failing app doesn't stop the rest.",
+        "summary": "Each app can have its own name, site, release settings and cost limit. One failing app does not stop the others.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "One config for every app in a monorepo",
-        "item2": "Failed model runs now fail loudly",
-        "item3": "Voice-over for clips with a Kokoro server",
-        "variant": "spotlight",
+        "variant": "minimal",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:264"
@@ -43,14 +46,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Voice-over for your clips",
-        "summary": "Clips can read each item aloud and mix it in, using a Kokoro server you run yourself.",
+        "title": "A read-only launch kit page",
+        "summary": "See every piece as it will go out, with its images, the readiness findings and the launch checklist.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:263"
+      "itemId": "item:pr:github:259"
     }
   ]
 }
