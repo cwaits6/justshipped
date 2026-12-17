@@ -273,10 +273,10 @@ Built against each service's published API documentation (December 2026) and **n
 | Typefully | `posts[]` of the platform, for X, Threads, Bluesky and Mastodon | LinkedIn (not documented as a thread) |
 | Buffer | `metadata.<network>.thread[]`, the first entry the post's own text, for X, Bluesky, Threads and Mastodon | every other network |
 | Mixpost | One `content[]` block per post, for X, Threads, Bluesky and Mastodon | every other network (Mixpost makes a later block a comment, or drops it) |
-| Postiz | One `value[]` item per post, for X, Threads, Bluesky and Mastodon; a re-run updates the opening post only (see below) | every other network |
+| Postiz | One `value[]` item per post, for X, Threads, Bluesky and Mastodon; a re-run replaces the later posts through the draft's `group` (see below) | every other network |
 | Publer | No thread documented | every network |
 
-On a re-run, Buffer, Typefully and Mixpost send the whole thread again as one field of the draft, so the old thread is replaced. Postiz keeps each later post of a thread as a post of its own, and a later post sent without its id is added beside the old one. So when Postiz already holds a draft for the channel, a re-run updates only the opening post and says, in a warning, that the later posts were not changed. To have them rewritten, delete the draft in Postiz and run again: a recorded draft Postiz no longer lists is made again in full.
+On a re-run, Buffer, Typefully and Mixpost send the whole thread again as one field of the draft, so the old thread is replaced. Postiz keeps each later post of a thread as a post of its own, tied to the opening post by a `group`. When Postiz already holds a draft for the channel, a re-run sends the whole thread with the opening post's id and the draft's `group`, read from the same `GET /posts` as its state: Postiz updates the opening post in place, saves the later posts under a new group, and deletes the posts left in the old one, so one copy of each post remains. If Postiz lists no group for the draft, or one another listed post shares, only the opening post is updated, with a warning that the later posts were not changed. A recorded draft Postiz no longer lists is made again in full.
 
 **Review links.** Each scheduler records, per draft, the best link its service offers, in `published.json` only:
 

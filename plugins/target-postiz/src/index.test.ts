@@ -25,6 +25,7 @@ interface DraftBody {
   tags: unknown[];
   posts: {
     integration: { id: string };
+    group?: string;
     value: { content: string; id?: string; image: { id: string; path: string }[] }[];
     settings: Record<string, unknown>;
   }[];
@@ -172,6 +173,103 @@ async function writePebble(): Promise<void> {
 }
 
 const channels = { x: "int-x", linkedin: "int-li" };
+
+interface Row {
+  id: string;
+  integration: string;
+  group: string;
+  parent: string | null;
+  content: string;
+  deleted: boolean;
+}
+
+/**
+ * A small model of how Postiz saves and lists posts, after gitroomhq/postiz-app at
+ * 1a298a3f (see `__fixtures__/README.md`). `POST /posts` (`createOrUpdatePost` with no
+ * `keepGroup`): each `posts[]` item gets a fresh group, each `value[]` item is upserted by its
+ * id (a new id when it has none) and chained to the one before, then every post still in the
+ * group sent is soft-deleted. `GET /posts` (`getPosts`): opening posts not deleted, with their
+ * group. The answers take the shapes of the fixtures.
+ */
+function fakePostiz(known: unknown[]) {
+  const rows: Row[] = [];
+  let made = 0;
+  const live = (integration: string) =>
+    rows.filter((row) => !row.deleted && row.integration === integration);
+  const roots = (integration: string) =>
+    live(integration)
+      .filter((row) => row.parent === null)
+      .map((row) => row.id);
+  /** Each live thread of an integration, opening post first, in the order the roots were made. */
+  const threads = (integration: string) =>
+    roots(integration).map((root) => {
+      const texts: string[] = [];
+      let at: string | undefined = root;
+      while (at !== undefined) {
+        const row = rows.find((candidate) => candidate.id === at) as Row;
+        texts.push(row.content);
+        const id: string = row.id;
+        at = live(integration).find((candidate) => candidate.parent === id)?.id;
+      }
+      return texts;
+    });
+  const respond: Responder = (request) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/integrations")) return json(known);
+    if (path.endsWith("/upload")) {
+      return json({ id: "media-1", path: "https://uploads.pebble.example.com/hero.png" });
+    }
+    if (request.method === "GET") {
+      return json({
+        posts: rows
+          .filter((row) => !row.deleted && row.parent === null)
+          .map((row) => ({
+            id: row.id,
+            content: row.content,
+            publishDate: "2026-12-01T09:00:00.000Z",
+            releaseURL: null,
+            state: "DRAFT",
+            group: row.group,
+            integration: { id: row.integration },
+          })),
+      });
+    }
+    const body = request.body as DraftBody;
+    return json(
+      body.posts.map((post) => {
+        const group = `group-${++made}`;
+        let parent: string | null = null;
+        let first: string | undefined;
+        for (const value of post.value) {
+          const id = value.id ?? `post-${++made}`;
+          const row = rows.find((candidate) => candidate.id === id);
+          const saved = {
+            id,
+            integration: post.integration.id,
+            group,
+            parent,
+            content: value.content,
+            deleted: false,
+          };
+          if (row === undefined) rows.push(saved);
+          else Object.assign(row, saved);
+          first ??= id;
+          parent = id;
+        }
+        if (post.group !== undefined) {
+          for (const row of rows) {
+            if (row.group === post.group && !row.deleted) {
+              row.deleted = true;
+              row.parent = null;
+            }
+          }
+        }
+        return { postId: first, integration: post.integration.id };
+      }),
+    );
+  };
+  return { rows, respond, roots, threads };
+}
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "justshipped-postiz-"));
@@ -593,7 +691,7 @@ describe("postiz alt text, threads and app link", () => {
     ]);
   });
 
-  it("updates only a thread draft's opening post on a re-run, and says the later posts stayed", async () => {
+  it("rewrites a thread draft's later posts on a re-run, through the draft's group", async () => {
     await writeThreads();
     const { ctx, requests, logs, target } = harness(answering);
     const result = await target.publish(
@@ -602,23 +700,110 @@ describe("postiz alt text, threads and app link", () => {
       target.settings.parse({ channels: threadChannels, existing: { x: "post-draft-x" } }),
     );
     assertDraftOnly(requests);
-    const posts = drafts(requests)[0]?.posts ?? [];
-    const x = posts.find((post) => post.integration.id === channels.x);
-    // One value with the recorded id: a reply sent without its own id would be added beside the old one.
+    // X sends its group, its opening post's id and the later posts without ids; Bluesky has no
+    // recorded draft, so its whole thread is made as on a first run.
+    expect(drafts(requests)[0]?.posts).toEqual(fixture("posts-thread-update-request"));
+    expect(logs.join("\n")).not.toContain("delete the draft");
+    expect(logs.join("\n")).not.toContain("later posts of its thread");
+    expect(result.ids.x).toBe("post-draft-x");
+  });
+
+  it("updates only the opening post, and says so, when Postiz lists no group", async () => {
+    await writeThreads();
+    const listed = postsList as { posts: Record<string, unknown>[] };
+    const noGroup = { posts: listed.posts.map(({ group: _group, ...post }) => post) };
+    const { ctx, requests, logs, target } = harness((request) =>
+      request.method === "GET" && new URL(request.url).pathname.endsWith("/posts")
+        ? json(noGroup)
+        : answering(request, 0),
+    );
+    await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels: threadChannels, existing: { x: "post-draft-x" } }),
+    );
+    assertDraftOnly(requests);
+    const x = drafts(requests)[0]?.posts.find((post) => post.integration.id === channels.x);
+    expect(x?.group).toBeUndefined();
     expect(x?.value.map((value) => ({ id: value.id, content: value.content }))).toEqual([
       { id: "post-draft-x", content: THREAD[0] },
     ]);
-    // Bluesky has no recorded draft, so its whole thread is still made.
-    const bluesky = posts.find((post) => post.integration.id === "int-bsky");
-    expect(bluesky?.value.map((value) => value.content)).toEqual([
-      "Pebble 1.2.0 is out on Bluesky.",
-      "Two.",
+    expect(logs.filter((line) => line.includes("later posts of its thread"))).toEqual([
+      "Postiz listed no usable group for draft post-draft-x for x, so only its opening post was updated and the later posts of its thread were not changed.",
     ]);
-    const warned = logs.filter((line) => line.includes("later posts of its thread"));
-    expect(warned).toEqual([
-      "Postiz draft post-draft-x for x: only its opening post was updated, and the later posts of its thread were not changed. To have them rewritten, delete the draft in Postiz and run again.",
-    ]);
-    expect(result.ids.x).toBe("post-draft-x");
+    expect(logs.join("\n")).not.toContain("delete the draft");
+  });
+
+  it("never sends a group another listed post shares, or one that does not look like an id", async () => {
+    for (const group of ["shared-group", "../not an id"]) {
+      await writeThreads();
+      const listed = postsList as { posts: Record<string, unknown>[] };
+      const odd = {
+        posts: listed.posts.map((post) =>
+          post.id === "post-draft-x" || (group === "shared-group" && post.id === "post-queued-x")
+            ? { ...post, group }
+            : post,
+        ),
+      };
+      const { ctx, requests, logs, target } = harness((request) =>
+        request.method === "GET" && new URL(request.url).pathname.endsWith("/posts")
+          ? json(odd)
+          : answering(request, 0),
+      );
+      await target.publish(
+        ctx,
+        { dir },
+        target.settings.parse({ channels: threadChannels, existing: { x: "post-draft-x" } }),
+      );
+      const x = drafts(requests)[0]?.posts.find((post) => post.integration.id === channels.x);
+      expect(x?.group).toBeUndefined();
+      expect(x?.value).toHaveLength(1);
+      expect(logs.join("\n")).toContain("Postiz listed no usable group for draft post-draft-x");
+    }
+  });
+
+  it("leaves exactly one copy of each post after re-runs of an edited thread", async () => {
+    await writeThreads();
+    const postiz = fakePostiz(withBluesky);
+    // A post of someone else's, in its own group, that no re-run may touch.
+    postiz.rows.push({
+      id: "post-other",
+      integration: "int-x",
+      group: "group-other",
+      parent: null,
+      content: "Something else.",
+      deleted: false,
+    });
+    const run = async (existing: Record<string, string>) => {
+      const { ctx, requests, target } = harness(postiz.respond);
+      const result = await target.publish(
+        ctx,
+        { dir },
+        target.settings.parse({ channels: threadChannels, existing }),
+      );
+      assertDraftOnly(requests);
+      return result.ids;
+    };
+
+    const first = await run({});
+    expect(postiz.threads("int-x")).toEqual([["Something else."], THREAD]);
+
+    // The middle post is edited and the last one dropped.
+    const edited = [THREAD[0] as string, "Streak reminders: a nudge an hour before."];
+    await writeFile(join(dir, "social/x.thread.md"), `${edited.join("\n\n---\n\n")}\n`);
+    const second = await run(first);
+    expect(second).toEqual(first);
+    expect(postiz.threads("int-x")).toEqual([["Something else."], edited]);
+    expect(postiz.roots("int-x")).toEqual(["post-other", first.x]);
+    expect(postiz.threads("int-li")).toEqual([["Pebble 1.2.0 is out."]]);
+    expect(postiz.threads("int-bsky")).toEqual([["Pebble 1.2.0 is out on Bluesky.", "Two."]]);
+
+    // Run again with nothing edited: still one copy of each.
+    expect(await run(second)).toEqual(first);
+    expect(postiz.threads("int-x")).toEqual([["Something else."], edited]);
+    expect(postiz.threads("int-li")).toEqual([["Pebble 1.2.0 is out."]]);
+    expect(postiz.threads("int-bsky")).toEqual([["Pebble 1.2.0 is out on Bluesky.", "Two."]]);
+    expect(postiz.rows.filter((row) => !row.deleted)).toHaveLength(6);
   });
 
   it("makes the whole thread again when the recorded draft was deleted in Postiz", async () => {

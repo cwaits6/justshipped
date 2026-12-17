@@ -6,6 +6,7 @@
       "publishDate": "2026-12-01T09:00:00.000Z",
       "releaseURL": null,
       "state": "DRAFT",
+      "group": "5f0c2a9e-1b7d-4c3a-9e21-7a4d0b6c8e11",
       "integration": { "id": "int-x", "providerIdentifier": "x", "name": "Pebble", "picture": null }
     },
     {
@@ -14,6 +15,7 @@
       "publishDate": "2026-12-01T09:00:00.000Z",
       "releaseURL": null,
       "state": "DRAFT",
+      "group": "8a3e6d42-9c15-4b7f-a0d8-2e5f1c7b9d23",
       "integration": {
         "id": "int-li",
         "providerIdentifier": "linkedin-page",
@@ -27,6 +29,7 @@
       "publishDate": "2026-12-03T15:00:00.000Z",
       "releaseURL": null,
       "state": "QUEUE",
+      "group": "c41b7e08-3d6a-4f92-b5c1-9e0a8d2f6b34",
       "integration": { "id": "int-x", "providerIdentifier": "x", "name": "Pebble", "picture": null }
     },
     {
@@ -35,6 +38,7 @@
       "publishDate": "2026-12-01T15:00:00.000Z",
       "releaseURL": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001",
       "state": "PUBLISHED",
+      "group": "e92d5f17-6b4c-4a08-8d3e-1f7c0a5b2e45",
       "integration": {
         "id": "int-li",
         "providerIdentifier": "linkedin-page",
