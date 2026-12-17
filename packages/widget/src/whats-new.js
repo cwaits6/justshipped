@@ -148,14 +148,14 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
 
     /**
      * This person's role (`coach`), from `mount` or the `reader-role` attribute (`role` on the
-     * element is its ARIA role), or "" for none.
+     * element is its ARIA role, left alone, so this property is `readerRole`), or "" for none.
      */
-    get role() {
-      return this.readerRole ?? listOf(this.getAttribute("reader-role") || "")[0] ?? "";
+    get readerRole() {
+      return this.givenRole ?? listOf(this.getAttribute("reader-role") || "")[0] ?? "";
     }
 
-    set role(value) {
-      this.readerRole =
+    set readerRole(value) {
+      this.givenRole =
         value === undefined || value === null ? undefined : (listOf(String(value))[0] ?? "");
       this.render();
     }
@@ -274,7 +274,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
         20,
         Math.max(1, Number.parseInt(this.getAttribute("max") || "3", 10) || 3),
       );
-      const entries = entriesOf(this.feed, max, this.areas, this.role, this.only);
+      const entries = entriesOf(this.feed, max, this.areas, this.readerRole, this.only);
       if (!entries || entries.length === 0) {
         this.toggle(false);
         this.hidden = true;
@@ -369,7 +369,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
       }
     }
     if (given.areas !== undefined) node.areas = given.areas;
-    if (given.role !== undefined) node.role = given.role;
+    if (given.role !== undefined) node.readerRole = given.role;
     if (given.only !== undefined) node.only = given.only;
     if (!own) target.append(node);
     return node;

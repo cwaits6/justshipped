@@ -619,6 +619,23 @@ describe("each person's news by role", () => {
     ]);
   });
 
+  it("leaves the element's ARIA role alone, keeping the reader's role as readerRole", async () => {
+    const { widget, panel } = await mounted({ role: "coach", only: true });
+    const element = widget as HTMLElement & { readerRole: string };
+    expect(Object.getOwnPropertyDescriptor(Object.getPrototypeOf(widget), "role")).toBeUndefined();
+    expect(element.readerRole).toBe("coach");
+    expect(widget.getAttribute("role")).toBeNull();
+    // A framework setting `role` as a property or attribute sets the ARIA role, not the filter.
+    widget.setAttribute("role", "region");
+    (widget as unknown as { role: string }).role = "region";
+    expect(widget.getAttribute("role")).toBe("region");
+    expect(element.readerRole).toBe("coach");
+    expect(shown(panel)).toEqual([["Team check-ins", "Streak freeze"], ["Coach notes"]]);
+    element.readerRole = "member";
+    expect(shown(panel)).toEqual([["Streak freeze"]]);
+    expect(widget.getAttribute("role")).toBe("region");
+  });
+
   it("never matches an item without roles, as in a version 2 file", async () => {
     feed = AREAS_FEED;
     const { widget } = await mounted({ role: "coach", only: true });
