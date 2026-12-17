@@ -471,8 +471,193 @@ describe("each person's news", () => {
   });
 
   it("still shows a later version's file, reading only the fields it knows", async () => {
-    feed = { ...AREAS_FEED, schemaVersion: 3 };
+    feed = { ...AREAS_FEED, schemaVersion: 4 };
     const { panel } = await mounted({ areas: ["streaks"], only: true });
     expect(shown(panel)).toEqual([["Streak freeze"], ["Streak levels"]]);
+  });
+});
+
+const ROLES_FEED = {
+  schemaVersion: 3,
+  entries: [
+    {
+      version: "2.2.0",
+      date: "2026-07-01",
+      title: "Pebble 2.2.0",
+      items: [
+        { title: "Family plan", summary: "", kind: "new", areas: ["billing"] },
+        {
+          title: "Team check-ins",
+          summary: "",
+          kind: "new",
+          areas: ["teams"],
+          roles: ["coach"],
+        },
+        { title: "Faster start", summary: "", kind: "improved" },
+        {
+          title: "Streak freeze",
+          summary: "",
+          kind: "new",
+          areas: ["streaks", "teams"],
+          roles: ["member", "coach"],
+        },
+      ],
+    },
+    {
+      version: "2.1.0",
+      date: "2026-06-01",
+      title: "Pebble 2.1.0",
+      items: [{ title: "Invoices by email", summary: "", kind: "new", areas: ["billing"] }],
+    },
+    {
+      version: "2.0.0",
+      date: "2026-05-04",
+      title: "Pebble 2.0.0",
+      items: [
+        { title: "Streak levels", summary: "", kind: "new", areas: ["streaks"] },
+        { title: "Coach notes", summary: "", kind: "new", roles: ["coach"] },
+      ],
+    },
+  ],
+};
+
+describe("each person's news by role", () => {
+  const sent: string[] = [];
+  const realXhr = globalThis.XMLHttpRequest;
+  const realBeacon = navigator.sendBeacon;
+  const realWebSocket = globalThis.WebSocket;
+  const realImageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  type Api = { WhatsNew: { mount: (el: Element, o: object) => HTMLElement } };
+  const api = () => (window as unknown as Api).WhatsNew;
+
+  beforeEach(() => {
+    feed = ROLES_FEED;
+    sent.length = 0;
+    // Every other way a page can send something is a trap that records it.
+    globalThis.XMLHttpRequest = class {
+      constructor() {
+        sent.push("XMLHttpRequest");
+      }
+    } as unknown as typeof XMLHttpRequest;
+    navigator.sendBeacon = () => {
+      sent.push("sendBeacon");
+      return true;
+    };
+    globalThis.WebSocket = class {
+      constructor() {
+        sent.push("WebSocket");
+      }
+    } as unknown as typeof WebSocket;
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      set: () => void sent.push("img"),
+      get: () => "",
+    });
+  });
+
+  afterEach(() => {
+    globalThis.XMLHttpRequest = realXhr;
+    navigator.sendBeacon = realBeacon;
+    globalThis.WebSocket = realWebSocket;
+    if (realImageSrc) Object.defineProperty(HTMLImageElement.prototype, "src", realImageSrc);
+  });
+
+  async function settle() {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  async function mounted(options: Record<string, unknown>) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const widget = api().mount(host, { src: SRC, ...options });
+    await settle();
+    const root = widget.shadowRoot as ShadowRoot;
+    (root.querySelector("button") as HTMLButtonElement).click();
+    return { widget, panel: root.querySelector(".panel") as HTMLElement };
+  }
+
+  it("puts the news for the given role first, keeping the rest in order", async () => {
+    const { panel } = await mounted({ role: "coach" });
+    expect(shown(panel)).toEqual([
+      ["Team check-ins", "Streak freeze", "Family plan", "Faster start"],
+      ["Invoices by email"],
+      ["Coach notes", "Streak levels"],
+    ]);
+  });
+
+  it("shows only that news with only, leaving out a release with none", async () => {
+    const { panel } = await mounted({ role: "member", only: true });
+    expect(shown(panel)).toEqual([["Streak freeze"]]);
+  });
+
+  it("matches an item touching the areas or carrying the role", async () => {
+    const { panel } = await mounted({ areas: ["billing"], role: "member", only: true });
+    expect(shown(panel)).toEqual([["Family plan", "Streak freeze"], ["Invoices by email"]]);
+  });
+
+  it("reads the role from the reader-role attribute, and shows everything with none", async () => {
+    const { panel, host, button } = await mount({ src: SRC, "reader-role": "coach", only: "" });
+    expect(host.getAttribute("role")).toBeNull();
+    button.click();
+    expect(shown(panel)).toEqual([["Team check-ins", "Streak freeze"], ["Coach notes"]]);
+    host.removeAttribute("reader-role");
+    host.removeAttribute("only");
+    expect(shown(panel)).toEqual([
+      ["Family plan", "Team check-ins", "Faster start", "Streak freeze"],
+      ["Invoices by email"],
+      ["Streak levels", "Coach notes"],
+    ]);
+  });
+
+  it("keeps the feed's order with no role, and an empty role is none", async () => {
+    const { panel } = await mounted({ role: "" });
+    expect(shown(panel)[0]).toEqual([
+      "Family plan",
+      "Team check-ins",
+      "Faster start",
+      "Streak freeze",
+    ]);
+  });
+
+  it("leaves the element's ARIA role alone, keeping the reader's role as readerRole", async () => {
+    const { widget, panel } = await mounted({ role: "coach", only: true });
+    const element = widget as HTMLElement & { readerRole: string };
+    expect(Object.getOwnPropertyDescriptor(Object.getPrototypeOf(widget), "role")).toBeUndefined();
+    expect(element.readerRole).toBe("coach");
+    expect(widget.getAttribute("role")).toBeNull();
+    // A framework setting `role` as a property or attribute sets the ARIA role, not the filter.
+    widget.setAttribute("role", "region");
+    (widget as unknown as { role: string }).role = "region";
+    expect(widget.getAttribute("role")).toBe("region");
+    expect(element.readerRole).toBe("coach");
+    expect(shown(panel)).toEqual([["Team check-ins", "Streak freeze"], ["Coach notes"]]);
+    element.readerRole = "member";
+    expect(shown(panel)).toEqual([["Streak freeze"]]);
+    expect(widget.getAttribute("role")).toBe("region");
+  });
+
+  it("never matches an item without roles, as in a version 2 file", async () => {
+    feed = AREAS_FEED;
+    const { widget } = await mounted({ role: "coach", only: true });
+    expect(widget.hidden).toBe(true);
+  });
+
+  it("makes no request beyond the one feed read, whatever the role", async () => {
+    const { widget } = await mounted({ role: "coach", only: true });
+    expect(requests).toEqual([
+      { url: SRC, init: { credentials: "omit", referrerPolicy: "no-referrer" } },
+    ]);
+    expect(requests[0]?.url).not.toContain("coach");
+    // Changing the role sorts again from the feed already read.
+    api().mount(widget, { role: "member" });
+    widget.setAttribute("reader-role", "coach");
+    await settle();
+    expect(shown(widget.shadowRoot?.querySelector(".panel") as HTMLElement)).toEqual([
+      ["Streak freeze"],
+    ]);
+    expect(requests).toHaveLength(1);
+    expect(sent).toEqual([]);
+    // Nothing about the person is kept either: only the last version seen, as before.
+    expect(Object.keys(localStorage)).toEqual([KEY]);
   });
 });

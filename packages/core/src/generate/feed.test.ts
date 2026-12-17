@@ -86,6 +86,59 @@ describe("feedEntries", () => {
     expect(entries[0]).not.toHaveProperty("url");
   });
 
+  it("carries each item's roles from the config's areas, earlier bundles too", async () => {
+    const withAreas = (version: string, day: number, areas: string[]) => {
+      const b = bundle(version, day);
+      return { ...b, items: b.items.map((item) => ({ ...item, areas })) };
+    };
+    await save(withAreas("1.0.0", 1, ["streaks"]));
+    await save(withAreas("1.1.0", 2, ["billing"]));
+    const current = withAreas("1.2.0", 3, ["streaks", "teams"]);
+    const areas = {
+      teams: { roles: ["coach"] },
+      streaks: { roles: ["member", "coach"] },
+      billing: { roles: [] },
+    };
+
+    const entries = await feedEntries(root, join(root, "1.2.0"), current, { areas });
+
+    expect(entries.map((entry) => entry.items)).toEqual([
+      [
+        {
+          title: "Habit tags in 1.2.0",
+          summary: "",
+          kind: "new",
+          areas: ["streaks", "teams"],
+          roles: ["coach", "member"],
+        },
+      ],
+      [{ title: "Habit tags in 1.1.0", summary: "", kind: "new", areas: ["billing"] }],
+      [
+        {
+          title: "Habit tags in 1.0.0",
+          summary: "",
+          kind: "new",
+          areas: ["streaks"],
+          roles: ["member", "coach"],
+        },
+      ],
+    ]);
+    // Without the config's areas, no item carries roles.
+    const plain = await feedEntries(root, join(root, "1.2.0"), current);
+    expect(plain.flatMap((entry) => entry.items).some((item) => "roles" in item)).toBe(false);
+  });
+
+  it("lists the same items with roles as without them", async () => {
+    await save(bundle("1.0.0", 1));
+    const current = bundle("1.1.0", 2);
+    const areas = { internal: { roles: ["admin"] } };
+    const titles = async (options: Parameters<typeof feedEntries>[3]) =>
+      (await feedEntries(root, join(root, "1.1.0"), current, options)).map((entry) =>
+        entry.items.map((item) => item.title),
+      );
+    expect(await titles({ areas })).toEqual(await titles({}));
+  });
+
   it("is only this release when the bundle folder does not exist", async () => {
     const entries = await feedEntries(
       join(root, "none"),

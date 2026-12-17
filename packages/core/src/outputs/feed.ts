@@ -112,19 +112,50 @@ export function renderAtom(entries: readonly FeedEntry[], options: AtomOptions):
   return `${lines.join("\n")}\n`;
 }
 
-/** An item as `whats-new.json` carries it: its words, kind and areas, nothing else. */
-export function whatsNewItem({
-  title,
-  summary,
-  kind,
-  areas,
-}: Pick<Item, "title" | "summary" | "kind"> & {
-  areas?: readonly string[] | undefined;
-}): WhatsNewItem {
+/** Each `app.areas` id and the roles of the people who use it, as the config gives them. */
+export type AreaRoles = Readonly<
+  Record<string, { readonly roles?: readonly string[] | undefined }>
+>;
+
+/**
+ * The roles an item touching `areas` is about: the union of those areas' roles in the config's
+ * order (areas, then each area's roles), each once. Only trusted config is read.
+ */
+export function rolesOf(
+  areas: readonly string[] | undefined,
+  config: AreaRoles | undefined,
+): string[] {
+  if (areas === undefined || areas.length === 0 || config === undefined) return [];
+  const touched = new Set(areas);
+  const roles = new Set<string>();
+  for (const [id, area] of Object.entries(config)) {
+    if (!touched.has(id)) continue;
+    for (const role of area.roles ?? []) roles.add(role);
+  }
+  return [...roles];
+}
+
+/**
+ * An item as `whats-new.json` carries it: its words, kind, areas and, with the config's
+ * `areaRoles`, the roles its areas are used by; nothing else.
+ */
+export function whatsNewItem(
+  {
+    title,
+    summary,
+    kind,
+    areas,
+  }: Pick<Item, "title" | "summary" | "kind"> & {
+    areas?: readonly string[] | undefined;
+  },
+  areaRoles?: AreaRoles,
+): WhatsNewItem {
+  const roles = rolesOf(areas, areaRoles);
   return {
     title,
     summary,
     kind,
     ...(areas === undefined || areas.length === 0 ? {} : { areas: [...areas] }),
+    ...(roles.length === 0 ? {} : { roles }),
   };
 }

@@ -48,6 +48,18 @@ export const AreaId = z
     "must be an area id of lowercase letters, digits, - and _ (at most 40 characters)",
   );
 
+/**
+ * A short id for a kind of person who uses the app (`coach`, `member`), from
+ * `app.areas.<id>.roles`. It reaches `whats-new.json`, where a host page matches it, so it is
+ * kept to lowercase letters, digits, `-` and `_`, as an area id.
+ */
+export const RoleId = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9_-]{0,39}$/,
+    "must be a role id of lowercase letters, digits, - and _ (at most 40 characters)",
+  );
+
 /** The characters and length of a model id. `reportedModelId` checks more. */
 export const MODEL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,79}$/;
 const CREDENTIAL_START =

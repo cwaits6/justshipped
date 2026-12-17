@@ -2,7 +2,14 @@
 import { WhatsNew } from "@justshipped/sdk";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
-import { escapeXml, type FeedEntry, renderAtom, renderWhatsNewJson } from "./feed";
+import {
+  escapeXml,
+  type FeedEntry,
+  renderAtom,
+  renderWhatsNewJson,
+  rolesOf,
+  whatsNewItem,
+} from "./feed";
 
 const TRICKY = `Fix <b>bold</b> & "quotes" 'here' ]]> 👨‍👩‍👧‍👦`;
 
@@ -38,8 +45,8 @@ describe("renderWhatsNewJson", () => {
   it("writes the documented shape", () => {
     const json = renderWhatsNewJson(entries);
     expect(json.endsWith("}\n")).toBe(true);
-    expect(WhatsNew.parse(JSON.parse(json))).toEqual({ schemaVersion: 2, entries });
-    expect(JSON.parse(renderWhatsNewJson([]))).toEqual({ schemaVersion: 2, entries: [] });
+    expect(WhatsNew.parse(JSON.parse(json))).toEqual({ schemaVersion: 3, entries });
+    expect(JSON.parse(renderWhatsNewJson([]))).toEqual({ schemaVersion: 3, entries: [] });
   });
 
   it("rejects a link that is not http or https", () => {
@@ -50,6 +57,46 @@ describe("renderWhatsNewJson", () => {
 
   it("rejects a date that is not YYYY-MM-DD", () => {
     expect(() => renderWhatsNewJson([{ ...entries[1], date: "May 4" } as FeedEntry])).toThrow();
+  });
+});
+
+describe("whatsNewItem", () => {
+  const areas = {
+    billing: { roles: [] },
+    teams: { roles: ["coach"] },
+    streaks: { roles: ["member", "coach"] },
+  };
+
+  it("carries the roles of the item's areas, in config order, each once", () => {
+    const item = { title: "Streak freeze", summary: "", kind: "new" as const };
+    expect(whatsNewItem({ ...item, areas: ["streaks", "teams"] }, areas)).toEqual({
+      ...item,
+      areas: ["streaks", "teams"],
+      roles: ["coach", "member"],
+    });
+    expect(whatsNewItem({ ...item, areas: ["billing"] }, areas)).toEqual({
+      ...item,
+      areas: ["billing"],
+    });
+    expect(whatsNewItem({ ...item, areas: ["streaks"] })).toEqual({ ...item, areas: ["streaks"] });
+    expect(whatsNewItem(item, areas)).toEqual(item);
+  });
+
+  it("reads roles only from the config, never an area it does not list", () => {
+    expect(rolesOf(["unknown", "teams"], areas)).toEqual(["coach"]);
+    expect(rolesOf(["toString", "__proto__"], areas)).toEqual([]);
+    expect(rolesOf(undefined, areas)).toEqual([]);
+  });
+
+  it("writes the roles into whats-new.json", () => {
+    const item = whatsNewItem(
+      { title: "Team check-ins", summary: "", kind: "new", areas: ["teams"] },
+      areas,
+    );
+    const json = renderWhatsNewJson([
+      { version: "2.2.0", date: "2026-07-01", title: "Pebble 2.2.0", items: [item] },
+    ]);
+    expect(JSON.parse(json).entries[0].items[0].roles).toEqual(["coach"]);
   });
 });
 

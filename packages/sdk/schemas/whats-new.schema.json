@@ -11,6 +11,10 @@
         {
           "type": "number",
           "const": 2
+        },
+        {
+          "type": "number",
+          "const": 3
         }
       ]
     },
@@ -51,6 +55,14 @@
                   ]
                 },
                 "areas": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+                  }
+                },
+                "roles": {
                   "minItems": 1,
                   "type": "array",
                   "items": {
