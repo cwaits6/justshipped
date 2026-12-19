@@ -26,6 +26,10 @@ targets:
   - plugin: github-release
 
 outputs:
+  keep:
+    # Keep every shipped bundle on the justshipped/bundles branch, so the assets can be browsed
+    # in git and the changelog site and other features read more than the Release zip.
+    mode: branch
   site:
     # The changelog site is built by website.yml into the Pages site, under /changelog/.
     url: https://justshipped.codywaits.com/changelog/
