@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Run a monorepo from one config",
-    "summary": "One config now covers many apps. Generate and check run each app in turn, and one failing app doesn't stop the rest.",
+    "title": "Keep every shipped bundle, or build your site from releases",
+    "summary": "Save each shipped bundle to a branch so your site and roundup can still find it, or build the site straight from your Releases.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,35 +16,35 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Run a monorepo from one config",
-        "summary": "One config now covers many apps. Generate and check run each app in turn, and one failing app doesn't stop the rest.",
+        "title": "Keep every shipped bundle, or build your site from releases",
+        "summary": "Save each shipped bundle to a branch so your site and roundup can still find it, or build the site straight from your Releases.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:264"
+      "itemId": "item:pr:github:235"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0 is here",
-        "summary": "Voice-over for clips, a read-only launch kit page, alt text for images and more.",
+        "title": "Just Shipped 0.4.0: one config for every app",
+        "summary": "Cover several apps in a monorepo from a single config, each with its own overrides.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Voice-over for clips with a Kokoro server",
-        "item2": "Run a monorepo from one config",
-        "item3": "Read-only launch kit page",
-        "variant": "cards",
+        "item1": "Handle every app in a monorepo from one config",
+        "item2": "Keep shipped bundles on a branch, or build the site from releases",
+        "item3": "Voice plugin for a self-hosted Kokoro server",
+        "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:263"
+      "itemId": "item:pr:github:264"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Share a read-only launch kit page",
-        "summary": "The new kit command shows every piece, its images, readiness findings and the launch checklist, with copy buttons.",
+        "title": "See your whole launch on one page",
+        "summary": "Turn a release bundle into a static page that shows every piece as it will go out, plus images, readiness findings and the launch checklist.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
