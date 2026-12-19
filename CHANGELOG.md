@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.4.0](https://github.com/cwaits6/justshipped/compare/0.3.0...0.4.0) (2026-12-19)
+
+
+### Features
+
+* **cli:** build a read-only launch kit page from a release bundle ([#259](https://github.com/cwaits6/justshipped/issues/259)) ([59d3964](https://github.com/cwaits6/justshipped/commit/59d39649edccc6007b712a49e498f3a8d57ccb6d))
+* **cli:** let init ask what to set up and write the forge source, model and bundle choice ([#247](https://github.com/cwaits6/justshipped/issues/247)) ([8b6fbe2](https://github.com/cwaits6/justshipped/commit/8b6fbe2a56a089c68a441fe22f24b679f55198eb))
+* **cli:** let readiness block a ship, approve pieces from the pull request, and say which command finishes the job ([#252](https://github.com/cwaits6/justshipped/issues/252)) ([f47a30b](https://github.com/cwaits6/justshipped/commit/f47a30b2e69fe1057d987c2a29decf743588e6fe))
+* **cli:** list scheduler channels with the configured key ([#229](https://github.com/cwaits6/justshipped/issues/229)) ([4eef94f](https://github.com/cwaits6/justshipped/commit/4eef94f78e34880a0249937fc909620d3aa24806))
+* **cli:** list what still needs a person after drafts are created ([#236](https://github.com/cwaits6/justshipped/issues/236)) ([6bc33c4](https://github.com/cwaits6/justshipped/commit/6bc33c4d9a84ae4a8e720a6610a7961503e70083))
+* **cli:** rehearse preview and ship locally and open a preview's bundle in the studio ([#244](https://github.com/cwaits6/justshipped/issues/244)) ([499e5b3](https://github.com/cwaits6/justshipped/commit/499e5b3dc5757c82dc627643fd10745da19085c3))
+* **cli:** request changes from the CLI, approve a whole kit, and let the Site feed be approved ([#245](https://github.com/cwaits6/justshipped/issues/245)) ([f164b5b](https://github.com/cwaits6/justshipped/commit/f164b5bf023622e5812f722956103232d9f9526b))
+* **cli:** show progress while the model works and add verbose output and a log file ([#246](https://github.com/cwaits6/justshipped/issues/246)) ([5a63d49](https://github.com/cwaits6/justshipped/commit/5a63d49e523248e0b5c169a99c655ab563c13812))
+* **core:** carry a renamed item into every piece ([#239](https://github.com/cwaits6/justshipped/issues/239)) ([8a2f020](https://github.com/cwaits6/justshipped/commit/8a2f020b7015989f8889f9fa079cb1e09d2dabda))
+* **core:** edit the diff limits in studio Settings and point the writer at user-visible text in a diff ([#261](https://github.com/cwaits6/justshipped/issues/261)) ([d671412](https://github.com/cwaits6/justshipped/commit/d67141237c8b92a217c69749ebb8f43885938eb1))
+* **core:** estimate cost before a run and stop the dry run spending a full one ([#243](https://github.com/cwaits6/justshipped/issues/243)) ([0dfa177](https://github.com/cwaits6/justshipped/commit/0dfa17769fa2f7c22ec96ac82b0b56d27b080e92))
+* **core:** give release images a public address through the Release or the site ([#240](https://github.com/cwaits6/justshipped/issues/240)) ([824e404](https://github.com/cwaits6/justshipped/commit/824e40414fa6ca09ad4e27bd2cbb474a7b60b797))
+* **core:** handle every app in a monorepo from one config with an apps list ([#264](https://github.com/cwaits6/justshipped/issues/264)) ([75b6d04](https://github.com/cwaits6/justshipped/commit/75b6d04cdcfe58acc3f090b7bf7c2b0d65d6d4ba))
+* **core:** keep shipped bundles on a branch or build the site from releases ([#235](https://github.com/cwaits6/justshipped/issues/235)) ([8391942](https://github.com/cwaits6/justshipped/commit/8391942d784630c055c221bcdaedef76360d77c0))
+* **core:** keep unchanged pieces, retry only what fell back to rules, and rewrite one piece from the CLI ([#251](https://github.com/cwaits6/justshipped/issues/251)) ([a038866](https://github.com/cwaits6/justshipped/commit/a03886609c894e5a85e8df089e617e792375303c))
+* **core:** lay out the merged Release body without repeating it and keep an asset until its replacement uploads ([#250](https://github.com/cwaits6/justshipped/issues/250)) ([43fd05c](https://github.com/cwaits6/justshipped/commit/43fd05c48948e6fabf3c85592221226d0fd034c1))
+* **core:** let readers search and filter the changelog site ([#253](https://github.com/cwaits6/justshipped/issues/253)) ([31deb56](https://github.com/cwaits6/justshipped/commit/31deb56dabdf54fcda001271aff3b182ed7842f1))
+* **core:** say when an edited file misses new changes, and optionally append them ([#232](https://github.com/cwaits6/justshipped/issues/232)) ([c80fd38](https://github.com/cwaits6/justshipped/commit/c80fd38321ec392e1f959141bdad27d07c68f8b4))
+* **core:** show what was left out and what is unsure in the preview ([#238](https://github.com/cwaits6/justshipped/issues/238)) ([5be2062](https://github.com/cwaits6/justshipped/commit/5be2062e1ac78b11af491713618d5b645eb28cc4))
+* **core:** work out the next version for a preview and nest covered changes in its table ([#254](https://github.com/cwaits6/justshipped/issues/254)) ([add17e1](https://github.com/cwaits6/justshipped/commit/add17e1ab2d08252e37999a643a6fc71fe635b39))
+* **studio:** start a release and add targets in the studio, and move changes and edit images from the CLI ([#256](https://github.com/cwaits6/justshipped/issues/256)) ([5ab0674](https://github.com/cwaits6/justshipped/commit/5ab067416d728c275cc2f7694e01303d2e932ed9))
+* **targets:** keep a rolling changelog file in a docs site and write store text into fastlane folders ([#255](https://github.com/cwaits6/justshipped/issues/255)) ([d0ff435](https://github.com/cwaits6/justshipped/commit/d0ff4354db3bc65c8229d20d091bc68394999a63))
+* **targets:** write alt text and threads, link each draft, and read engagement from two more services ([#257](https://github.com/cwaits6/justshipped/issues/257)) ([75a8c75](https://github.com/cwaits6/justshipped/commit/75a8c758638af14d37d55e795cff66ee8c6c7ce9))
+* **video:** mix a voice plugin's voice-over into clips ([#262](https://github.com/cwaits6/justshipped/issues/262)) ([d37a64f](https://github.com/cwaits6/justshipped/commit/d37a64fdd67eccdd1413ca79d03288c9a7ff3a7d))
+* **voice-kokoro:** add a first-party voice plugin for a self-hosted Kokoro server ([#263](https://github.com/cwaits6/justshipped/issues/263)) ([97ee0ec](https://github.com/cwaits6/justshipped/commit/97ee0ec438b50607f9e36921734670d8412abb2f))
+* **widget:** filter What's new by role ([#266](https://github.com/cwaits6/justshipped/issues/266)) ([213bb3c](https://github.com/cwaits6/justshipped/commit/213bb3c0e6ab7c70b8dd1f98d404972ff2edb617))
+
+
+### Bug Fixes
+
+* **cli:** flag approvals that cannot reach CI and a model CLI that is not ready ([#234](https://github.com/cwaits6/justshipped/issues/234)) ([b119def](https://github.com/cwaits6/justshipped/commit/b119defd1fcbab0a71081b208e0c95c09940d074))
+* **cli:** make doctor catch silent CI and target set-up failures ([#227](https://github.com/cwaits6/justshipped/issues/227)) ([b42f7e4](https://github.com/cwaits6/justshipped/commit/b42f7e49879a6f274faea0737fb30eae575695f5))
+* **cli:** show real plugin versions, date roundups by release, and fix four small setup and voice gaps ([#249](https://github.com/cwaits6/justshipped/issues/249)) ([801ac84](https://github.com/cwaits6/justshipped/commit/801ac84d33d5aca8c0d399325673d3e39f4f39a6))
+* **cli:** tidy what init writes and explain target config errors ([#241](https://github.com/cwaits6/justshipped/issues/241)) ([15311d4](https://github.com/cwaits6/justshipped/commit/15311d4392511475fd0b6f7972f28125ade13612))
+* **core:** cut false alarms from the claim check and remember accepted sentences ([#233](https://github.com/cwaits6/justshipped/issues/233)) ([694e365](https://github.com/cwaits6/justshipped/commit/694e36536bf58d9fc5e86a3d06950bb3a19a8488))
+* **core:** fail the run when a configured model produces nothing ([#228](https://github.com/cwaits6/justshipped/issues/228)) ([10f3b67](https://github.com/cwaits6/justshipped/commit/10f3b676716339f807a933bf9bbb08bc25e4f5b8))
+* **core:** keep pull request numbers, junk commits and reverted changes out of rules-only notes ([#230](https://github.com/cwaits6/justshipped/issues/230)) ([1b7314d](https://github.com/cwaits6/justshipped/commit/1b7314dd5aa70767284b049980f1ba379fe2cff9))
+* **core:** name the last tag and the commands to run when the version is unknown ([#226](https://github.com/cwaits6/justshipped/issues/226)) ([5bd2ab6](https://github.com/cwaits6/justshipped/commit/5bd2ab6139501af16e1697def5a1a7072a01c5e2))
+* **studio:** read config changes at once, show one state per card, and preview a rewrite before it is kept ([#248](https://github.com/cwaits6/justshipped/issues/248)) ([3369b05](https://github.com/cwaits6/justshipped/commit/3369b050429e127c21b345f37e434c23020ce9b6))
+* **target-postiz:** rewrite a thread draft's later posts on a re-run ([#265](https://github.com/cwaits6/justshipped/issues/265)) ([7665600](https://github.com/cwaits6/justshipped/commit/76656008b77915931b973d01c83eacb2452e2539))
+
 ## [0.3.0](https://github.com/cwaits6/justshipped/compare/0.2.1...0.3.0) (2026-12-10)
 
 
