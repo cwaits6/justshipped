@@ -22,6 +22,59 @@ export const meta = {
   variants: ["panel", "poster", "minimal"],
 };
 
+// Text is cut at a whole word, with "…", when an estimate says it runs past its lines; Satori's
+// own `lineClamp` would cut the last line by character. The estimate is conservative (a letter
+// is `em` of the font size, CJK and emoji a full em, words wrap whole), and a height clip is the
+// backstop. Keep in step with src/word-clamp.ts.
+const BODY_EM = 0.56;
+const HEADING_EM = 0.62;
+function clampWords(text, size, width, lines, em) {
+  const source = String(text ?? "");
+  const room = Math.max(1, width / size);
+  const measure = (word) => {
+    let units = 0;
+    for (const letter of word) units += (letter.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : em;
+    return units;
+  };
+  const rows = (words) => {
+    let used = 0;
+    let x = 0;
+    for (const word of words) {
+      const w = measure(word);
+      if (used > 0 && x + em + w <= room) {
+        x += em + w;
+        continue;
+      }
+      const wraps = Math.max(1, Math.ceil(w / room));
+      used += wraps;
+      x = w - (wraps - 1) * room;
+    }
+    return used;
+  };
+  const words = source.split(/\s+/).filter(Boolean);
+  if (rows(words) <= lines) return source;
+  let low = 0;
+  let high = words.length - 1;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (rows([...words.slice(0, mid), "…"]) <= lines) low = mid;
+    else high = mid - 1;
+  }
+  if (low === 0) {
+    const first = Array.from(words[0] ?? "");
+    let keep = first.length;
+    while (keep > 1 && rows([`${first.slice(0, keep).join("")}…`]) > lines) keep--;
+    return `${first.slice(0, keep).join("")}…`;
+  }
+  return `${words
+    .slice(0, low)
+    .join(" ")
+    .replace(/[\s,;:.\-–—!?]+$/, "")}…`;
+}
+function clipLines(lines, size, lineHeight) {
+  return { maxHeight: Math.round(lines * size * lineHeight), overflow: "hidden" };
+}
+
 /** A hex color with an alpha, for tints of the brand's colors. */
 function tint(hex, alpha) {
   let digits = String(hex).replace("#", "");
@@ -297,6 +350,8 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
   const pad = Math.round((wide ? 64 : 80) * s);
   const titleBase = (wide ? 92 : tall ? 104 : 100) * s;
   const lines = wide ? 3 : 4;
+  // The words' column: when wide it sits beside the version panel (a third of the card).
+  const textWidth = wide ? (width - pad * 2) * 0.66 - pad : width - pad * 2;
 
   const header = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -353,7 +408,7 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
         style={{
           display: "block",
           width: "100%",
-          lineClamp: lines,
+          ...clipLines(lines, size, 1.08),
           wordBreak: "break-word",
           fontFamily: brand.fonts.heading,
           fontWeight: 700,
@@ -363,7 +418,7 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
           color: bold && !wide && !tall ? brand.colors.accent : undefined,
         }}
       >
-        {title}
+        {clampWords(title, size, textWidth, lines, HEADING_EM)}
       </div>
       {summary ? (
         <div
@@ -371,7 +426,7 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
           style={{
             display: "block",
             width: "100%",
-            lineClamp: wide ? 3 : 4,
+            ...clipLines(wide ? 3 : 4, (wide ? 28 : 32) * s, 1.45),
             wordBreak: "break-word",
             marginTop: 28 * s,
             fontSize: (wide ? 28 : 32) * s,
@@ -379,7 +434,7 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
             color: tint(brand.colors.paper, 0.72),
           }}
         >
-          {summary}
+          {clampWords(summary, (wide ? 28 : 32) * s, textWidth, wide ? 3 : 4, BODY_EM)}
         </div>
       ) : null}
     </div>
@@ -527,6 +582,8 @@ function Poster({ title, summary, app, version, brand, width, height, bold, back
   // Big: the headline is the image. Mono glyphs are wide, so the base allows for it.
   const base = (wide ? 116 : tall ? 140 : 132) * s;
   const size = titleSize(title, base);
+  // The words' column: the left 60% when wide, else the whole width inside the padding.
+  const textWidth = (width - pad * 2) * (wide ? 0.6 : 1);
   // The watermark fits the space it sits in: mono digits are about 0.6 of the size wide.
   const digits = Math.max([...version].length, 3);
   // Wide: the right third, beside a headline that keeps to the left. Otherwise: above the words.
@@ -616,7 +673,7 @@ function Poster({ title, summary, app, version, brand, width, height, bold, back
           style={{
             display: "block",
             width: "100%",
-            lineClamp: wide ? 3 : 5,
+            ...clipLines(wide ? 3 : 5, size, 1.02),
             wordBreak: "break-word",
             fontFamily: brand.fonts.heading,
             fontWeight: 700,
@@ -626,7 +683,7 @@ function Poster({ title, summary, app, version, brand, width, height, bold, back
             color: headline,
           }}
         >
-          {title}
+          {clampWords(title, size, textWidth, wide ? 3 : 5, HEADING_EM)}
         </div>
         {summary ? (
           <div
@@ -634,7 +691,7 @@ function Poster({ title, summary, app, version, brand, width, height, bold, back
             style={{
               display: "block",
               width: wide ? "88%" : "92%",
-              lineClamp: wide ? 2 : 3,
+              ...clipLines(wide ? 2 : 3, (wide ? 28 : 32) * s, 1.4),
               wordBreak: "break-word",
               marginTop: 32 * s,
               fontSize: (wide ? 28 : 32) * s,
@@ -642,7 +699,13 @@ function Poster({ title, summary, app, version, brand, width, height, bold, back
               color: tint(text, bold ? 0.82 : 0.72),
             }}
           >
-            {summary}
+            {clampWords(
+              summary,
+              (wide ? 28 : 32) * s,
+              textWidth * (wide ? 0.88 : 0.92),
+              wide ? 2 : 3,
+              BODY_EM,
+            )}
           </div>
         ) : null}
       </div>
@@ -663,6 +726,7 @@ function Minimal({ title, summary, app, version, brand, width, height, bold, bac
   const ink = brand.colors.ink;
   const base = (wide ? 80 : tall ? 104 : 96) * s;
   const size = titleSize(title, base);
+  const textWidth = (width - pad * 2) * (wide ? 0.62 : bold ? 0.86 : 0.92);
   const disc = wide ? height * 1.15 : width * (tall ? 0.95 : 0.8);
   return (
     <div
@@ -758,7 +822,7 @@ function Minimal({ title, summary, app, version, brand, width, height, bold, bac
           style={{
             display: "block",
             width: "100%",
-            lineClamp: tall ? 5 : 4,
+            ...clipLines(tall ? 5 : 4, size, 1.1),
             wordBreak: "break-word",
             fontFamily: brand.fonts.heading,
             fontWeight: 700,
@@ -767,7 +831,7 @@ function Minimal({ title, summary, app, version, brand, width, height, bold, bac
             letterSpacing: -size * 0.03,
           }}
         >
-          {title}
+          {clampWords(title, size, textWidth, tall ? 5 : 4, HEADING_EM)}
         </div>
         {summary ? (
           <div
@@ -775,7 +839,7 @@ function Minimal({ title, summary, app, version, brand, width, height, bold, bac
             style={{
               display: "block",
               width: "100%",
-              lineClamp: wide ? 3 : 4,
+              ...clipLines(wide ? 3 : 4, (wide ? 26 : 30) * s, 1.5),
               wordBreak: "break-word",
               marginTop: 28 * s,
               fontSize: (wide ? 26 : 30) * s,
@@ -783,7 +847,7 @@ function Minimal({ title, summary, app, version, brand, width, height, bold, bac
               color: tint(ink, 0.74),
             }}
           >
-            {summary}
+            {clampWords(summary, (wide ? 26 : 30) * s, textWidth, wide ? 3 : 4, BODY_EM)}
           </div>
         ) : null}
       </div>
@@ -968,6 +1032,19 @@ function Showcase({
 
   const titleBase = (wide ? 92 : tall ? 96 : 88) * s;
   const size = titleSize(title, titleBase);
+  // Wide and square: the words in a column, the device beside them on a disc that stops
+  // short of the words.
+  const deviceLeft = width - pad - deviceWidth + (portrait ? 0 : deviceWidth * 0.18);
+  const room = portrait ? width - pad * 3 - deviceWidth : width - pad * 3 - deviceWidth * 0.82;
+  // Wide: a large disc, and the words keep clear of it. Square: a halo no wider than the room
+  // between the words and the device's middle, so the words keep their whole column.
+  const middle = deviceLeft + deviceWidth / 2;
+  const disc = wide
+    ? Math.min(Math.max(deviceHeight, deviceWidth) * (portrait ? 1.05 : 0.95), height * 1.3)
+    : Math.min(deviceHeight * 0.9, (middle - pad - room - pad * 0.4) * 2.4);
+  const discLeft = wide ? middle - disc / 2 + disc * 0.12 : middle - disc * 0.42;
+  const column = wide ? Math.min(room, discLeft - pad * 1.4) : room;
+  const textWidth = stacked ? width - pad * 2 : column;
   const words = (
     <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
       {pill}
@@ -977,7 +1054,7 @@ function Showcase({
           display: "block",
           width: "100%",
           marginTop: Math.round(26 * s),
-          lineClamp: stacked ? 2 : 3,
+          ...clipLines(stacked ? 2 : 3, size, 1.04),
           wordBreak: "break-word",
           fontFamily: brand.fonts.heading,
           fontWeight: 700,
@@ -987,7 +1064,7 @@ function Showcase({
           color: headline,
         }}
       >
-        {title}
+        {clampWords(title, size, textWidth, stacked ? 2 : 3, HEADING_EM)}
       </div>
       {summary ? (
         <div
@@ -995,7 +1072,7 @@ function Showcase({
           style={{
             display: "block",
             width: "100%",
-            lineClamp: stacked ? 3 : wide ? 3 : 6,
+            ...clipLines(stacked ? 3 : wide ? 3 : 6, Math.round((wide ? 26 : 28) * s), 1.42),
             wordBreak: "break-word",
             marginTop: Math.round(22 * s),
             fontSize: Math.round((wide ? 26 : 28) * s),
@@ -1003,7 +1080,13 @@ function Showcase({
             color: soft,
           }}
         >
-          {summary}
+          {clampWords(
+            summary,
+            Math.round((wide ? 26 : 28) * s),
+            textWidth,
+            stacked ? 3 : wide ? 3 : 6,
+            BODY_EM,
+          )}
         </div>
       ) : null}
     </div>
@@ -1076,19 +1159,7 @@ function Showcase({
     );
   }
 
-  // Wide and square: the words in a column, the device beside them on a disc that stops
-  // short of the words.
-  const deviceLeft = width - pad - deviceWidth + (portrait ? 0 : deviceWidth * 0.18);
-  const room = portrait ? width - pad * 3 - deviceWidth : width - pad * 3 - deviceWidth * 0.82;
-  // Wide: a large disc, and the words keep clear of it. Square: a halo no wider than the room
-  // between the words and the device's middle, so the words keep their whole column.
-  const middle = deviceLeft + deviceWidth / 2;
-  const disc = wide
-    ? Math.min(Math.max(deviceHeight, deviceWidth) * (portrait ? 1.05 : 0.95), height * 1.3)
-    : Math.min(deviceHeight * 0.9, (middle - pad - room - pad * 0.4) * 2.4);
-  const discLeft = wide ? middle - disc / 2 + disc * 0.12 : middle - disc * 0.42;
   const discTop = wide ? height / 2 - disc / 2 + disc * 0.08 : height - disc * 0.86;
-  const column = wide ? Math.min(room, discLeft - pad * 1.4) : room;
   const deviceTop = portrait && !wide ? Math.round((height - deviceHeight) / 2) : pad;
   return (
     <div style={{ ...frame, flexDirection: "row", padding: pad }}>

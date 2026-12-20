@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { TemplateElement } from "./h";
 import { confinedPath } from "./paths";
 import type { Template, TemplateBrand, TemplateProps } from "./template";
+import { BODY_EM, clampWords, clipLines, HEADING_EM } from "./word-clamp";
 
 /** The largest spec file read: a spec is a few kilobytes. */
 const MAX_SPEC_BYTES = 256 * 1024;
@@ -231,6 +232,7 @@ function slotElement(
   brand: TemplateBrand,
   fields: Record<string, string>,
   s: number,
+  room: number,
 ): TemplateElement | null {
   const words = (slot.field === undefined ? slot.text : fields[slot.field]) ?? "";
   if (words.trim() === "") return null;
@@ -243,7 +245,7 @@ function slotElement(
       style: {
         display: "block",
         width: "100%",
-        lineClamp: slot.maxLines,
+        ...clipLines(slot.maxLines, size, heading ? 1.1 : 1.4),
         wordBreak: "break-word",
         fontFamily: brand.fonts[slot.font],
         fontWeight: slot.weight === "bold" ? 700 : 400,
@@ -256,7 +258,13 @@ function slotElement(
       },
     },
     // Drawn as text: Satori never reads markup or styles out of a string.
-    [...words].slice(0, MAX_SLOT_CHARS).join(""),
+    clampWords(
+      [...words].slice(0, MAX_SLOT_CHARS).join(""),
+      size,
+      room,
+      slot.maxLines,
+      heading ? HEADING_EM : BODY_EM,
+    ),
   );
 }
 
@@ -341,7 +349,7 @@ function drawSpec(
   const region = (name: TextSlot["region"]) =>
     layout.slots
       .filter((slot) => slot.region === name)
-      .map((slot) => slotElement(slot, layout, brand, fields, s))
+      .map((slot) => slotElement(slot, layout, brand, fields, s, width - pad * 2))
       .filter((slot) => slot !== null);
   const column = (children: unknown[], grow: boolean) =>
     el(
