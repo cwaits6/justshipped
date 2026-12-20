@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "app": "Just Shipped",
+  "version": "0.4.1",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "0.4.0",
+    "to": "482f979463bdc8b7b8d326a27543ba535e47e3b4"
+  },
+  "generatedAt": "2026-12-20T14:48:24.062Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "0.4.0"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 8093,
+      "output": 1489
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:06f714d36becf9dbc35e3ddd2533697d56cc9a1a",
+      "source": "git",
+      "title": "chore: release 0.4.1",
+      "labels": [],
+      "paths": [
+        ".release-please-manifest.json",
+        "CHANGELOG.md",
+        "package.json",
+        "packages/cli/package.json",
+        "packages/core/package.json",
+        "packages/sdk/package.json"
+      ],
+      "author": "cwaits6-release-bot[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:6758953735cf72ff6e349f6f04aaa67eb8a04561",
+      "source": "git",
+      "title": "docs: pin the action to 0.4.0",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/action.md",
+        "docs/release-flow.md",
+        "docs/site.md",
+        "examples/workflows/approve-on-pull-request.yml",
+        "examples/workflows/changelog-site.yml",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/merge-to-main.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "examples/workflows/workflow-dispatch.yml",
+        "packages/cli/src/init-assets.generated.ts",
+        "website/index.html"
+      ],
+      "author": "github-actions[bot]",
+      "type": "docs",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:2eb3f03ec8200032ad9ce1893626097897a5481e",
+      "source": "git",
+      "title": "chore: record the checksums of 0.4.0 for the action",
+      "labels": [],
+      "paths": [
+        "action/checksums/0.4.0.sha256"
+      ],
+      "author": "github-actions[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:268",
+      "source": "github",
+      "title": "fix(studio): show when an image has not been drawn yet and draw it on request",
+      "body": "Fixes JS-83\n\nA bundle pulled from a preview's branch (`studio --from-branch`, `pull`) holds image sidecars but no PNG, because `ship` draws them later. The studio showed a broken image.\n\n- `GET /api/bundles/:version` now lists `undrawn`: PNG paths of sidecars with no picture.\n- The studio shows **Not drawn yet** with a **Draw this image** button wherever an image is shown (social, blog and email headers, image frames). It calls the existing `POST /render` for that one path, which now also draws an image with a sidecar and no PNG. No AI call, no new route; the same template allow-list and bundle-path rules. Paths come from the bundle's own folder walk, never from request text.\n- docs/studio.md and docs/decisions.md updated.\n- Tests: server route test (sidecar with no PNG), UI test.\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Bundle previews now identify images that have details but no rendered picture. You can draw a selected image from the studio without using an AI model.\n  * Opening a bundle does not automatically draw missing images. To draw all images, use `justshipped render <bundle>`.\n* **Documentation**\n  * Updated studio guidance to explain the “Not drawn yet” state and available drawing options.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/268",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/studio.md",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/render.ts",
+        "packages/studio-server/src/targets.test.ts",
+        "packages/studio-ui/src/App.test.tsx",
+        "packages/studio-ui/src/App.tsx",
+        "packages/studio-ui/src/api.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/kit/Undrawn.tsx",
+        "packages/studio-ui/src/refine/ImageFrames.tsx"
+      ],
+      "author": "cwaits6",
+      "authorRole": "maintainer",
+      "type": "fix",
+      "scope": "studio",
+      "breaking": false,
+      "linked": [
+        "commit:18c04109b192275b1a5c5b007536758d712b2b55"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-83"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "The studio no longer shows a broken image for bundles that have image details but no picture yet, and it adds a button to draw that one image on request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:268",
+      "folded": false
+    },
+    {
+      "id": "commit:18c04109b192275b1a5c5b007536758d712b2b55",
+      "source": "git",
+      "title": "fix(studio): show when an image has not been drawn yet and draw it on request (#268)",
+      "body": "Fixes JS-83\n\nA bundle pulled from a preview's branch (`studio --from-branch`, `pull`)\nholds image sidecars but no PNG, because `ship` draws them later. The\nstudio showed a broken image.\n\n- `GET /api/bundles/:version` now lists `undrawn`: PNG paths of sidecars\nwith no picture.\n- The studio shows **Not drawn yet** with a **Draw this image** button\nwherever an image is shown (social, blog and email headers, image\nframes). It calls the existing `POST /render` for that one path, which\nnow also draws an image with a sidecar and no PNG. No AI call, no new\nroute; the same template allow-list and bundle-path rules. Paths come\nfrom the bundle's own folder walk, never from request text.\n- docs/studio.md and docs/decisions.md updated.\n- Tests: server route test (sidecar with no PNG), UI test.\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Bundle previews now identify images that have details but no rendered\npicture. You can draw a selected image from the studio without using an\nAI model.\n* Opening a bundle does not automatically draw missing images. To draw\nall images, use `justshipped render <bundle>`.\n* **Documentation**\n* Updated studio guidance to explain the “Not drawn yet” state and\navailable drawing options.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/studio.md",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/render.ts",
+        "packages/studio-server/src/targets.test.ts",
+        "packages/studio-ui/src/App.test.tsx",
+        "packages/studio-ui/src/App.tsx",
+        "packages/studio-ui/src/api.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/kit/Undrawn.tsx",
+        "packages/studio-ui/src/refine/ImageFrames.tsx"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "studio",
+      "breaking": false,
+      "linked": [
+        "pr:github:268"
+      ],
+      "hints": {
+        "prNumbers": [
+          268
+        ],
+        "ticketRefs": [
+          "JS-83"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:pr:github:268",
+      "title": "Studio shows images that are not drawn yet",
+      "summary": "A bundle pulled from a preview's branch can hold image details but no picture yet, and the studio used to show a broken image. Now it shows **Not drawn yet** with a **Draw this image** button, which draws that one image without an AI call. Opening a bundle does not draw missing images on its own; to draw them all, use the render command on the bundle.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:268"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "84749acf0c0d25eacb53e2f0fd7dda341a84d52e81e557fa10e7600a4f93d75e"
+  },
+  "overrides": [],
+  "writtenBy": {
+    "changelog.md": "ai"
+  },
+  "fingerprints": {
+    "files": {},
+    "items": {
+      "item:pr:github:268": "f08ab071bd4686c44b05d89541a2fb0c3d0db10d4c80a002996fe62612f7e5d0"
+    }
+  },
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 71,
+      "end": 113,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:268"
+      ],
+      "text": "Studio shows images that are not drawn yet",
+      "by": "model",
+      "basis": "3ea83df39e67c730"
+    },
+    {
+      "file": "changelog.md",
+      "start": 117,
+      "end": 243,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:268"
+      ],
+      "text": "A bundle pulled from a preview's branch can hold image details but no picture yet, and the studio used to show a broken image.",
+      "by": "model",
+      "basis": "3ea83df39e67c730"
+    },
+    {
+      "file": "changelog.md",
+      "start": 244,
+      "end": 356,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:268"
+      ],
+      "text": "Now it shows **Not drawn yet** with a **Draw this image** button, which draws that one image without an AI call.",
+      "by": "model",
+      "basis": "3ea83df39e67c730"
+    },
+    {
+      "file": "changelog.md",
+      "start": 357,
+      "end": 470,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:268"
+      ],
+      "text": "Opening a bundle does not draw missing images on its own; to draw them all, use the render command on the bundle.",
+      "by": "rule",
+      "basis": "3ea83df39e67c730"
+    }
+  ],
+  "claimsLevel": "standard",
+  "leftOut": [
+    {
+      "changeId": "commit:06f714d36becf9dbc35e3ddd2533697d56cc9a1a",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:6758953735cf72ff6e349f6f04aaa67eb8a04561",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:2eb3f03ec8200032ad9ce1893626097897a5481e",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    }
+  ],
+  "unsure": []
+}
