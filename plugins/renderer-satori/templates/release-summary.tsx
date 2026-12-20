@@ -19,6 +19,59 @@ export const meta = {
   variants: ["list", "spotlight", "cards"],
 };
 
+// Text is cut at a whole word, with "…", when an estimate says it runs past its lines; Satori's
+// own `lineClamp` would cut the last line by character. The estimate is conservative (a letter
+// is `em` of the font size, CJK and emoji a full em, words wrap whole), and a height clip is the
+// backstop. Keep in step with src/word-clamp.ts.
+const BODY_EM = 0.56;
+const HEADING_EM = 0.62;
+function clampWords(text, size, width, lines, em) {
+  const source = String(text ?? "");
+  const room = Math.max(1, width / size);
+  const measure = (word) => {
+    let units = 0;
+    for (const letter of word) units += (letter.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : em;
+    return units;
+  };
+  const rows = (words) => {
+    let used = 0;
+    let x = 0;
+    for (const word of words) {
+      const w = measure(word);
+      if (used > 0 && x + em + w <= room) {
+        x += em + w;
+        continue;
+      }
+      const wraps = Math.max(1, Math.ceil(w / room));
+      used += wraps;
+      x = w - (wraps - 1) * room;
+    }
+    return used;
+  };
+  const words = source.split(/\s+/).filter(Boolean);
+  if (rows(words) <= lines) return source;
+  let low = 0;
+  let high = words.length - 1;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (rows([...words.slice(0, mid), "…"]) <= lines) low = mid;
+    else high = mid - 1;
+  }
+  if (low === 0) {
+    const first = Array.from(words[0] ?? "");
+    let keep = first.length;
+    while (keep > 1 && rows([`${first.slice(0, keep).join("")}…`]) > lines) keep--;
+    return `${first.slice(0, keep).join("")}…`;
+  }
+  return `${words
+    .slice(0, low)
+    .join(" ")
+    .replace(/[\s,;:.\-–—!?]+$/, "")}…`;
+}
+function clipLines(lines, size, lineHeight) {
+  return { maxHeight: Math.round(lines * size * lineHeight), overflow: "hidden" };
+}
+
 /** A hex color with an alpha, for tints of the brand's colors. */
 function tint(hex, alpha) {
   let digits = String(hex).replace("#", "");
@@ -196,6 +249,10 @@ function List({ app, version, title, list, numbered, brand, width, height, bold,
     (wide ? 120 : ratio <= 0.9 ? 176 : 132) * s * Math.min(1, 6 / Math.max([...version].length, 1));
   // A headline over a numbered list sits under the version; with no items the list is the words.
   const headline = numbered && title ? title : "";
+  // The heading column is 42% of the card when wide; the rows take the rest after a divider.
+  const inner = width - pad * 2;
+  const headWidth = wide ? inner * 0.42 - pad : inner;
+  const rowWidth = wide ? inner * 0.58 - pad - Math.max(1, Math.round(1.5 * s)) : inner;
 
   const heading = (
     <div style={{ display: "flex", flexDirection: "column" }}>
@@ -232,14 +289,14 @@ function List({ app, version, title, list, numbered, brand, width, height, bold,
           data-field="title"
           style={{
             display: "block",
-            lineClamp: 2,
+            ...clipLines(2, (wide ? 26 : 30) * s, 1.35),
             marginTop: 24 * s,
             fontSize: (wide ? 26 : 30) * s,
             lineHeight: 1.35,
             color: tint(brand.colors.paper, 0.78),
           }}
         >
-          {headline}
+          {clampWords(headline, (wide ? 26 : 30) * s, headWidth, 2, BODY_EM)}
         </div>
       ) : null}
     </div>
@@ -289,7 +346,11 @@ function List({ app, version, title, list, numbered, brand, width, height, bold,
             style={{
               display: "block",
               flex: 1,
-              lineClamp: numbered ? 2 : index === 0 ? 3 : 5,
+              ...clipLines(
+                numbered ? 2 : index === 0 ? 3 : 5,
+                (numbered || index === 0 ? (ratio <= 0.9 ? 46 : 38) : ratio <= 0.9 ? 34 : 30) * s,
+                numbered || index === 0 ? 1.2 : 1.45,
+              ),
               wordBreak: "break-word",
               fontFamily: numbered || index === 0 ? brand.fonts.heading : brand.fonts.body,
               fontWeight: numbered || index === 0 ? 700 : 400,
@@ -299,7 +360,13 @@ function List({ app, version, title, list, numbered, brand, width, height, bold,
               color: numbered || index === 0 ? brand.colors.paper : tint(brand.colors.paper, 0.72),
             }}
           >
-            {entry.text}
+            {clampWords(
+              entry.text,
+              (numbered || index === 0 ? (ratio <= 0.9 ? 46 : 38) : ratio <= 0.9 ? 34 : 30) * s,
+              rowWidth - (numbered ? 64 * s : 0),
+              numbered ? 2 : index === 0 ? 3 : 5,
+              numbered || index === 0 ? HEADING_EM : BODY_EM,
+            )}
           </div>
         </div>
       ))}
@@ -389,6 +456,8 @@ function Spotlight({
   // The first item is the one the headline features; the others are listed under it.
   const others = entries.slice(1, 3);
   const size = fitted(lead, (wide ? 84 : tall ? 104 : 96) * s);
+  // The lead block's text width: the card inside its padding, and inside the bold accent block.
+  const leadWidth = width - pad * 2 - (bold ? 96 * s : 0);
   const ink = brand.colors.ink;
   const paper = brand.colors.paper;
   const leadBlock = (
@@ -420,7 +489,7 @@ function Spotlight({
         data-field={title ? "title" : entries[0]?.field}
         style={{
           display: "block",
-          lineClamp: wide ? 2 : 3,
+          ...clipLines(wide ? 2 : 3, size, 1.06),
           wordBreak: "break-word",
           fontFamily: brand.fonts.heading,
           fontWeight: 700,
@@ -429,14 +498,14 @@ function Spotlight({
           letterSpacing: -size * 0.035,
         }}
       >
-        {lead}
+        {clampWords(lead, size, leadWidth, wide ? 2 : 3, HEADING_EM)}
       </div>
       {summary ? (
         <div
           data-field="summary"
           style={{
             display: "block",
-            lineClamp: wide ? 2 : 3,
+            ...clipLines(wide ? 2 : 3, (wide ? 26 : 30) * s, 1.45),
             wordBreak: "break-word",
             marginTop: 24 * s,
             fontSize: (wide ? 26 : 30) * s,
@@ -444,11 +513,15 @@ function Spotlight({
             color: bold ? tint(ink, 0.8) : tint(paper, 0.72),
           }}
         >
-          {summary}
+          {clampWords(summary, (wide ? 26 : 30) * s, leadWidth, wide ? 2 : 3, BODY_EM)}
         </div>
       ) : null}
     </div>
   );
+  // An "Also new" item's room: the card's width, less the label and the other items when wide.
+  const alsoWidth =
+    (wide ? (width - pad * 2 - 200 * s) / Math.max(others.length, 1) - 24 * s : width - pad * 2) -
+    28 * s;
   const also =
     others.length === 0 ? null : (
       <div
@@ -505,14 +578,14 @@ function Spotlight({
                 data-field={item.field}
                 style={{
                   display: "block",
-                  lineClamp: 2,
+                  ...clipLines(2, (wide ? 26 : 32) * s, 1.3),
                   wordBreak: "break-word",
                   fontSize: (wide ? 26 : 32) * s,
                   lineHeight: 1.3,
                   color: paper,
                 }}
               >
-                {item.text}
+                {clampWords(item.text, (wide ? 26 : 32) * s, alsoWidth, 2, BODY_EM)}
               </div>
             </div>
           ))}
@@ -585,6 +658,12 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
   const headSize = fitted(heading, (wide ? 80 : tall ? 108 : 100) * s);
   const cards = list.slice(0, 3);
   const cardSize = (wide ? (cards.length > 2 ? 32 : 38) : tall ? 48 : 42) * s;
+  const inner = width - pad * 2;
+  // A card's text room: its share of the row when wide, less its padding and border.
+  const cardWidth =
+    (wide ? (inner - 20 * s * (cards.length - 1)) / Math.max(cards.length, 1) : inner) -
+    60 * s -
+    2 * Math.max(1, Math.round(1.5 * s));
   return (
     <div
       style={{
@@ -633,7 +712,7 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
           data-field={title && numbered ? "title" : undefined}
           style={{
             display: "block",
-            lineClamp: wide ? 3 : 4,
+            ...clipLines(wide ? 3 : 4, headSize, 1.08),
             wordBreak: "break-word",
             marginTop: (wide ? 28 : 56) * s,
             fontFamily: brand.fonts.heading,
@@ -643,7 +722,7 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
             letterSpacing: -headSize * 0.03,
           }}
         >
-          {heading}
+          {clampWords(heading, headSize, inner, wide ? 3 : 4, HEADING_EM)}
         </div>
       </div>
       <div
@@ -692,7 +771,11 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
                 data-field={entry.field}
                 style={{
                   display: "block",
-                  lineClamp: numbered || index === 0 ? 3 : 4,
+                  ...clipLines(
+                    numbered || index === 0 ? 3 : 4,
+                    numbered || index === 0 ? cardSize : cardSize * 0.78,
+                    1.25,
+                  ),
                   wordBreak: "break-word",
                   fontFamily: numbered || index === 0 ? brand.fonts.heading : brand.fonts.body,
                   fontWeight: numbered || index === 0 ? 700 : 400,
@@ -700,7 +783,13 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
                   lineHeight: 1.25,
                 }}
               >
-                {entry.text}
+                {clampWords(
+                  entry.text,
+                  numbered || index === 0 ? cardSize : cardSize * 0.78,
+                  cardWidth,
+                  numbered || index === 0 ? 3 : 4,
+                  numbered || index === 0 ? HEADING_EM : BODY_EM,
+                )}
               </div>
             </div>
           );
