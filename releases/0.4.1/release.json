@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.4.0",
-    "to": "482f979463bdc8b7b8d326a27543ba535e47e3b4"
+    "to": "04995a45d4db85a095d24bfd267ef799c3542bba"
   },
-  "generatedAt": "2026-12-20T14:48:24.062Z",
+  "generatedAt": "2026-12-20T14:55:26.397Z",
   "generator": {
     "name": "justshipped",
     "version": "0.4.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 8093,
-      "output": 1489
+      "input": 13235,
+      "output": 2632
     }
   },
   "changes": [
     {
-      "id": "commit:06f714d36becf9dbc35e3ddd2533697d56cc9a1a",
+      "id": "commit:088f539f9dc07b492067ca4512e859166aef64f3",
       "source": "git",
       "title": "chore: release 0.4.1",
       "labels": [],
@@ -131,6 +131,50 @@
       "folded": false
     },
     {
+      "id": "pr:github:269",
+      "source": "github",
+      "title": "fix(renderer-satori): end image text on a whole word",
+      "body": "Fixes JS-82\n\nBuilt-in image cards and custom specs clamped text with Satori's `lineClamp`, which cuts the last line by character (\"...build the site straigh...\").\n\n- Text that a conservative estimate says runs past its lines is now cut at a whole word and ends in an ellipsis (`clampWords`). Text that fits is untouched, so layouts and sizes do not change.\n- `lineClamp` is replaced by a whole-line height clip as a backstop (`clipLines`), so no word is ever cut in half.\n- Covers `feature-card` (panel, poster, minimal, and the screenshot layouts), `release-summary` (list, spotlight, cards) and custom specs. `screenshot-frame` already had no clamp. Version numbers keep a one-line clamp: they have no words to cut.\n- Helper in `plugins/renderer-satori/src/word-clamp.ts` (specs); each template carries its own copy, as templates must be self-contained. `assets.generated.ts` regenerated.\n- Decision recorded in `docs/decisions.md`.\n- New `word-clamp.test.ts` walks the compiled trees of every affected template, variant and size and checks the last word is whole.",
+      "url": "https://github.com/cwaits6/justshipped/pull/269",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "packages/cli/src/init-assets.generated.ts",
+        "plugins/renderer-satori/src/assets.generated.ts",
+        "plugins/renderer-satori/src/spec.ts",
+        "plugins/renderer-satori/src/word-clamp.test.ts",
+        "plugins/renderer-satori/src/word-clamp.ts",
+        "plugins/renderer-satori/templates/feature-card.tsx",
+        "plugins/renderer-satori/templates/release-summary.tsx"
+      ],
+      "author": "cwaits6",
+      "authorRole": "maintainer",
+      "type": "fix",
+      "scope": "renderer-satori",
+      "breaking": false,
+      "linked": [
+        "commit:2e27150053018a73b92fdd9a42d92f5b707423e5"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-82"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "ai",
+        "reason": "Generated image text now ends on a whole word instead of being cut mid-word, while layouts and sizes stay the same.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:269",
+      "folded": false
+    },
+    {
       "id": "pr:github:268",
       "source": "github",
       "title": "fix(studio): show when an image has not been drawn yet and draw it on request",
@@ -167,15 +211,59 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "fixed",
+        "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The studio no longer shows a broken image for bundles that have image details but no picture yet, and it adds a button to draw that one image on request.",
+        "reason": "The studio now marks images that have no picture yet and lets the user draw a selected image on request without an AI model.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
       "itemId": "item:pr:github:268",
+      "folded": false
+    },
+    {
+      "id": "commit:2e27150053018a73b92fdd9a42d92f5b707423e5",
+      "source": "git",
+      "title": "fix(renderer-satori): end image text on a whole word (#269)",
+      "body": "Fixes JS-82\n\nBuilt-in image cards and custom specs clamped text with Satori's\n`lineClamp`, which cuts the last line by character (\"...build the site\nstraigh...\").\n\n- Text that a conservative estimate says runs past its lines is now cut\nat a whole word and ends in an ellipsis (`clampWords`). Text that fits\nis untouched, so layouts and sizes do not change.\n- `lineClamp` is replaced by a whole-line height clip as a backstop\n(`clipLines`), so no word is ever cut in half.\n- Covers `feature-card` (panel, poster, minimal, and the screenshot\nlayouts), `release-summary` (list, spotlight, cards) and custom specs.\n`screenshot-frame` already had no clamp. Version numbers keep a one-line\nclamp: they have no words to cut.\n- Helper in `plugins/renderer-satori/src/word-clamp.ts` (specs); each\ntemplate carries its own copy, as templates must be self-contained.\n`assets.generated.ts` regenerated.\n- Decision recorded in `docs/decisions.md`.\n- New `word-clamp.test.ts` walks the compiled trees of every affected\ntemplate, variant and size and checks the last word is whole.",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "packages/cli/src/init-assets.generated.ts",
+        "plugins/renderer-satori/src/assets.generated.ts",
+        "plugins/renderer-satori/src/spec.ts",
+        "plugins/renderer-satori/src/word-clamp.test.ts",
+        "plugins/renderer-satori/src/word-clamp.ts",
+        "plugins/renderer-satori/templates/feature-card.tsx",
+        "plugins/renderer-satori/templates/release-summary.tsx"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "renderer-satori",
+      "breaking": false,
+      "linked": [
+        "pr:github:269"
+      ],
+      "hints": {
+        "prNumbers": [
+          269
+        ],
+        "ticketRefs": [
+          "JS-82"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
       "folded": false
     },
     {
@@ -230,13 +318,24 @@
   "items": [
     {
       "id": "item:pr:github:268",
-      "title": "Studio shows images that are not drawn yet",
-      "summary": "A bundle pulled from a preview's branch can hold image details but no picture yet, and the studio used to show a broken image. Now it shows **Not drawn yet** with a **Draw this image** button, which draws that one image without an AI call. Opening a bundle does not draw missing images on its own; to draw them all, use the render command on the bundle.",
-      "kind": "fixed",
+      "title": "Draw missing images from the studio",
+      "summary": "A bundle pulled from a preview's branch has image details but no picture yet, and the studio used to show a broken image. Now it shows **Not drawn yet** with a **Draw this image** button that draws that one image without an AI call. Opening a bundle does not draw anything on its own; to draw every image, use the render command on the bundle.",
+      "kind": "improved",
       "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:268"
+      ]
+    },
+    {
+      "id": "item:pr:github:269",
+      "title": "Image text now ends on a whole word",
+      "summary": "When text is too long for an image card, it is now cut at a whole word and ends in an ellipsis. Before, the last word could be chopped mid-word. Text that fits is unchanged, and this covers the built-in feature card and release summary images, plus custom specs.",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:269"
       ]
     }
   ],
@@ -250,7 +349,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "84749acf0c0d25eacb53e2f0fd7dda341a84d52e81e557fa10e7600a4f93d75e"
+    "changelog.md": "8f2623549feaad660304f7a5ec78eba5959b9525252deab440e7976a24349a26"
   },
   "overrides": [],
   "writtenBy": {
@@ -259,67 +358,120 @@
   "fingerprints": {
     "files": {},
     "items": {
-      "item:pr:github:268": "f08ab071bd4686c44b05d89541a2fb0c3d0db10d4c80a002996fe62612f7e5d0"
+      "item:pr:github:268": "681e371f8774d86b09fdfc2a9976e3a608bc3e29a2125da293d72ab26eaf6b37",
+      "item:pr:github:269": "ad1011a531bc23cec1afa3fce6ef65df6df5fcfcedbb3c38c903c2ed28d9149c"
     }
   },
   "claims": [
     {
       "file": "changelog.md",
-      "start": 71,
-      "end": 113,
+      "start": 74,
+      "end": 109,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:268"
       ],
-      "text": "Studio shows images that are not drawn yet",
+      "text": "Draw missing images from the studio",
       "by": "model",
       "basis": "3ea83df39e67c730"
     },
     {
       "file": "changelog.md",
-      "start": 117,
-      "end": 243,
+      "start": 113,
+      "end": 234,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:268"
       ],
-      "text": "A bundle pulled from a preview's branch can hold image details but no picture yet, and the studio used to show a broken image.",
+      "text": "A bundle pulled from a preview's branch has image details but no picture yet, and the studio used to show a broken image.",
       "by": "model",
       "basis": "3ea83df39e67c730"
     },
     {
       "file": "changelog.md",
-      "start": 244,
-      "end": 356,
+      "start": 235,
+      "end": 345,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:268"
       ],
-      "text": "Now it shows **Not drawn yet** with a **Draw this image** button, which draws that one image without an AI call.",
+      "text": "Now it shows **Not drawn yet** with a **Draw this image** button that draws that one image without an AI call.",
       "by": "model",
       "basis": "3ea83df39e67c730"
     },
     {
       "file": "changelog.md",
-      "start": 357,
-      "end": 470,
+      "start": 346,
+      "end": 456,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:268"
       ],
-      "text": "Opening a bundle does not draw missing images on its own; to draw them all, use the render command on the bundle.",
+      "text": "Opening a bundle does not draw anything on its own; to draw every image, use the render command on the bundle.",
       "by": "rule",
       "basis": "3ea83df39e67c730"
+    },
+    {
+      "file": "changelog.md",
+      "start": 470,
+      "end": 505,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:269"
+      ],
+      "text": "Image text now ends on a whole word",
+      "by": "model",
+      "basis": "fa7f7eeac2e16a2d"
+    },
+    {
+      "file": "changelog.md",
+      "start": 509,
+      "end": 604,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:269"
+      ],
+      "text": "When text is too long for an image card, it is now cut at a whole word and ends in an ellipsis.",
+      "by": "model",
+      "basis": "fa7f7eeac2e16a2d"
+    },
+    {
+      "file": "changelog.md",
+      "start": 605,
+      "end": 653,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:269"
+      ],
+      "text": "Before, the last word could be chopped mid-word.",
+      "by": "model",
+      "basis": "fa7f7eeac2e16a2d"
+    },
+    {
+      "file": "changelog.md",
+      "start": 654,
+      "end": 771,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:269"
+      ],
+      "text": "Text that fits is unchanged, and this covers the built-in feature card and release summary images, plus custom specs.",
+      "by": "model",
+      "basis": "fa7f7eeac2e16a2d"
     }
   ],
   "claimsLevel": "standard",
   "leftOut": [
     {
-      "changeId": "commit:06f714d36becf9dbc35e3ddd2533697d56cc9a1a",
+      "changeId": "commit:088f539f9dc07b492067ca4512e859166aef64f3",
       "kind": "internal",
       "reason": "Its commit type is configured as internal."
     },
@@ -334,5 +486,11 @@
       "reason": "Its commit type is configured as internal."
     }
   ],
-  "unsure": []
+  "unsure": [
+    {
+      "changeId": "pr:github:269",
+      "reason": "importance-at-threshold",
+      "by": "rule"
+    }
+  ]
 }
