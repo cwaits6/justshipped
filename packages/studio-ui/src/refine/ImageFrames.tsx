@@ -7,6 +7,7 @@ import type { ImagePreview } from "../api.js";
 import { channelName } from "../kit/channels.js";
 import { type AppInfo, Hotspots, imageSrc, siteHost } from "../kit/Previews.js";
 import type { Piece } from "../kit/pieces.js";
+import { NotDrawn, useUndrawn } from "../kit/Undrawn.js";
 import { titleAndLead } from "../markdown.js";
 
 export type FrameId = "post" | "whole" | "grid" | "link";
@@ -54,6 +55,8 @@ export function ImageFrame({
   live,
   onField,
 }: Props) {
+  const undrawn = useUndrawn(image);
+  if (undrawn && !live) return <NotDrawn image={image} />;
   const src = live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image]);
   const shape = live ? `${live.width} / ${live.height}` : undefined;
   const app = info.name ?? release.app;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Config } from "@justshipped/sdk";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type BundleDetail,
   type BundleSummary,
@@ -12,10 +12,12 @@ import {
   listRoundups,
   type Reviews,
   type RoundupSummary,
+  render,
 } from "./api.js";
 import { KitScreen } from "./kit/KitScreen.js";
 import type { AppInfo } from "./kit/Previews.js";
 import { editedPaths } from "./kit/pieces.js";
+import { UndrawnContext, type UndrawnState } from "./kit/Undrawn.js";
 import { NewRelease } from "./NewRelease.js";
 import { RefineScreen } from "./refine/RefineScreen.js";
 import { ReviewScreen } from "./review/ReviewScreen.js";
@@ -354,6 +356,18 @@ function ReleaseView({
     </p>
   );
 
+  // Images with details and no picture: shown as "Not drawn yet", with a button that draws one.
+  const undrawn = useMemo<UndrawnState>(
+    () => ({
+      paths: new Set(detail?.undrawn ?? []),
+      draw: async (path) => {
+        await render(version, [path]);
+        await reload();
+      },
+    }),
+    [detail, version, reload],
+  );
+
   if (!detail) {
     return (
       <div className="page">
@@ -365,7 +379,7 @@ function ReleaseView({
 
   const { release, files, roundup } = detail;
   return (
-    <>
+    <UndrawnContext.Provider value={undrawn}>
       {failed}
       {route.view === "review" && roundup === undefined ? (
         <ReviewScreen
@@ -413,6 +427,6 @@ function ReleaseView({
           announce={announce}
         />
       )}
-    </>
+    </UndrawnContext.Provider>
   );
 }

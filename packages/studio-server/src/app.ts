@@ -60,7 +60,7 @@ import {
 import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
-import { renderImages } from "./render";
+import { renderImages, undrawnImages } from "./render";
 import {
   ApproveAllRequest,
   addComment,
@@ -317,7 +317,11 @@ export function createStudioApp(options: StudioOptions): Hono {
         "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
       );
     }
-    return c.json({ release: bundle, files: await textFiles(dir) });
+    return c.json({
+      release: bundle,
+      files: await textFiles(dir),
+      undrawn: await undrawnImages(dir),
+    });
   });
 
   app.patch("/api/bundles/:version/overrides", async (c) => {

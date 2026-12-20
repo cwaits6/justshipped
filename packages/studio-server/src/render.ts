@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { chosenItemId, sidecarTemplateAllowed, withBackdrop, writeBundle } from "@justshipped/core";
 import type { Config, Ctx, RendererPlugin } from "@justshipped/sdk";
 import { z } from "zod";
-import { bundleFile, type LocatedBundle, walk } from "./bundles";
+import { bundleFile, holdsSecret, type LocatedBundle, walk } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -29,6 +29,37 @@ export async function renderImages(
   return renderImagesWith(drawingOf(studio), located, only);
 }
 
+/**
+ * The images a release bundle holds a sidecar for and no picture: a bundle pulled from a
+ * preview's branch has the sidecars, because `ship` draws the pictures later. Paths of the
+ * missing PNGs, sorted. A JSON file that is not an image's sidecar is not one.
+ */
+export async function undrawnImages(dir: string): Promise<string[]> {
+  const keys = new Set<string>();
+  await walk(dir, "", async (key) => {
+    keys.add(key);
+  });
+  const lower = new Set([...keys].map((key) => key.toLowerCase()));
+  const missing: string[] = [];
+  for (const key of keys) {
+    // Exactly `.json`: the drawing step looks the sidecar up by that name, so `card.JSON` is not one.
+    if (!key.endsWith(".json")) continue;
+    const png = `${key.slice(0, -".json".length)}.png`;
+    if (lower.has(png.toLowerCase())) continue;
+    const sidecar = await bundleFile(dir, key).catch(() => undefined);
+    if (!sidecar?.exists) continue;
+    let parsed = false;
+    try {
+      parsed = Sidecar.safeParse(JSON.parse(await readFile(sidecar.path, "utf8"))).success;
+    } catch {
+      // Not readable or not JSON: not an image's sidecar.
+    }
+    // A name shaped like a credential never reaches the browser, as in `textFiles`.
+    if (parsed && !holdsSecret(png)) missing.push(png);
+  }
+  return missing.sort();
+}
+
 /** What images are drawn with: the renderer, the config its brand and templates come from. */
 export interface ImageDrawing {
   renderer: RendererPlugin | undefined;
@@ -49,7 +80,9 @@ export async function renderImagesWith(
   { dir, bundle }: LocatedBundle,
   only?: readonly string[],
 ): Promise<string[]> {
-  const drawn = await drawImagesWith(drawing, dir, bundle, only);
+  // An image with a sidecar and no picture yet is drawn too: that is how a pulled bundle's
+  // pictures are made. Only paths of sidecars found in the bundle's own folder are drawn.
+  const drawn = await drawImagesWith(drawing, dir, bundle, only, await undrawnImages(dir));
   if (drawn === undefined) return [];
   const { files, images } = drawn;
   const updated = { ...bundle, outputs: { ...bundle.outputs, images } };
@@ -75,6 +108,7 @@ async function drawImagesWith<E extends { path: string; itemId?: string | undefi
   dir: string,
   bundle: { outputs: { images: readonly E[] }; items: readonly { id: string }[] },
   only?: readonly string[],
+  undrawn: readonly string[] = [],
 ): Promise<{ files: Record<string, Uint8Array<ArrayBuffer>>; images: E[] } | undefined> {
   const { renderer, config } = drawing;
   if (renderer === undefined) return undefined;
@@ -84,6 +118,9 @@ async function drawImagesWith<E extends { path: string; itemId?: string | undefi
     if (!key.toLowerCase().endsWith(".png")) return;
     if (wanted === undefined || wanted.has(key.toLowerCase())) images.push(key);
   });
+  for (const key of undrawn) {
+    if (wanted === undefined || wanted.has(key.toLowerCase())) images.push(key);
+  }
   // The first-party renderer takes the app's brand; a renderer with other settings gets none.
   const withBrand = renderer.settings.safeParse({ brand: config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});

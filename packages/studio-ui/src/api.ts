@@ -22,6 +22,8 @@ export interface BundleDetail {
   release: ReleaseBundle;
   /** Text files of the bundle, keyed by bundle-relative path. */
   files: Record<string, string>;
+  /** Images that have details and no picture yet, as a bundle pulled from a branch has. */
+  undrawn?: string[];
 }
 
 export interface RoundupSummary {
