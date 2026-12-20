@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/cwaits6/justshipped/compare/0.4.0...0.4.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **renderer-satori:** end image text on a whole word ([#269](https://github.com/cwaits6/justshipped/issues/269)) ([2e27150](https://github.com/cwaits6/justshipped/commit/2e27150053018a73b92fdd9a42d92f5b707423e5))
+* **studio:** show when an image has not been drawn yet and draw it on request ([#268](https://github.com/cwaits6/justshipped/issues/268)) ([18c0410](https://github.com/cwaits6/justshipped/commit/18c04109b192275b1a5c5b007536758d712b2b55))
+
 ## [0.4.0](https://github.com/cwaits6/justshipped/compare/0.3.0...0.4.0) (2026-12-19)
 
 
