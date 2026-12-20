@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { chosenItemId, sidecarTemplateAllowed, withBackdrop, writeBundle } from "@justshipped/core";
 import type { Config, Ctx, RendererPlugin } from "@justshipped/sdk";
 import { z } from "zod";
-import { bundleFile, type LocatedBundle, walk } from "./bundles";
+import { bundleFile, holdsSecret, type LocatedBundle, walk } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -42,16 +42,20 @@ export async function undrawnImages(dir: string): Promise<string[]> {
   const lower = new Set([...keys].map((key) => key.toLowerCase()));
   const missing: string[] = [];
   for (const key of keys) {
-    if (!key.toLowerCase().endsWith(".json")) continue;
+    // Exactly `.json`: the drawing step looks the sidecar up by that name, so `card.JSON` is not one.
+    if (!key.endsWith(".json")) continue;
     const png = `${key.slice(0, -".json".length)}.png`;
     if (lower.has(png.toLowerCase())) continue;
     const sidecar = await bundleFile(dir, key).catch(() => undefined);
     if (!sidecar?.exists) continue;
-    const parsed = await readFile(sidecar.path, "utf8").then(
-      (text) => Sidecar.safeParse(JSON.parse(text)).success,
-      () => false,
-    );
-    if (parsed) missing.push(png);
+    let parsed = false;
+    try {
+      parsed = Sidecar.safeParse(JSON.parse(await readFile(sidecar.path, "utf8"))).success;
+    } catch {
+      // Not readable or not JSON: not an image's sidecar.
+    }
+    // A name shaped like a credential never reaches the browser, as in `textFiles`.
+    if (parsed && !holdsSecret(png)) missing.push(png);
   }
   return missing.sort();
 }

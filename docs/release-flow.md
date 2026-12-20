@@ -54,7 +54,7 @@ Both lists come from the record in `release.json` (`leftOut` and `unsure`), so a
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event. To try them on your own computer first, see [Rehearse it before the first release](#rehearse-it-before-the-first-release).
 
 ```yaml
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           args: preview # or: ship
         env:

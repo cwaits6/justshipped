@@ -32,8 +32,10 @@ export function NotDrawn({ image }: { image: string }) {
     setError(undefined);
     try {
       await draw(image);
+      setError("Nothing was drawn. Check that an image renderer is set up.");
     } catch (caught) {
       setError(errorMessage(caught));
+    } finally {
       setBusy(false);
     }
   }

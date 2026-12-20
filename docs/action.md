@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           args: generate
         env:
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           args: preview
         env:
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           args: ship
         env:
@@ -164,7 +164,7 @@ A workflow written by an earlier `init` does not have the trigger. Add the `work
 With `launch-kit: true`, the action builds the newest release bundle into a read-only [launch kit page](kit.md) after the run (`justshipped kit`) and uploads the folder as a workflow artifact, and the preview comment gets one line linking the run's artifacts. Anyone on the team can download it from the run's page and open `index.html`: every piece as it will go out, its images, the readiness findings and the launch checklist, with a copy button on each piece. Nothing is approved, edited or sent from it.
 
 ```yaml
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           args: preview
           launch-kit: true
@@ -185,7 +185,7 @@ Other CI systems run `justshipped kit --out <dir>` and keep the folder however t
 With an [`apps:`](config.md#apps) list in the config, one step handles every app: no job or step per app.
 
 ```yaml
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           args: generate # every app; or generate --app pebble-web
         env:
@@ -248,7 +248,7 @@ jobs:
               else {action: "synchronize", number: .number, pull_request: ., repository: .base.repo} end
           ' "$RUNNER_TEMP/pulls.json" > "$RUNNER_TEMP/release-pr.json"
           if [ -s "$RUNNER_TEMP/release-pr.json" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         if: steps.release-pr.outputs.found == 'true'
         with:
           args: preview --event ${{ runner.temp }}/release-pr.json --event-name pull_request
@@ -286,7 +286,7 @@ Two limits. The `release` event is stricter: a release published with the defaul
 Other settings, such as an AI provider key, are passed as environment variables on the step. Just Shipped reads secrets by environment variable name only.
 
 ```yaml
-      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
         with:
           version: 1.2.3
           working-directory: apps/pebble
@@ -329,7 +329,7 @@ If the checksums differ, the version or platform has no committed checksum, or n
 The same action runs unchanged in Gitea Actions and Forgejo Actions. It is a composite action made of `bash` and `curl` steps plus `actions/cache`, all of which those runners support. Reference it by full URL if your instance does not resolve actions from GitHub by default:
 
 ```yaml
-      - uses: https://github.com/cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+      - uses: https://github.com/cwaits6/justshipped@2eb3f03ec8200032ad9ce1893626097897a5481e # 0.4.0
 ```
 
 The executables are still downloaded from the Just Shipped release on GitHub, so the runner needs outbound access to `github.com`. `github-token` defaults to the instance's own job token.

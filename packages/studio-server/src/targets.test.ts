@@ -476,6 +476,21 @@ describe("an image that has a sidecar and no picture yet", () => {
     expect(await undrawn()).toEqual([]);
   });
 
+  it("skips a malformed sidecar, one named like a credential and one with an upper-case extension", async () => {
+    const { jobs, renderer } = drawer();
+    studio = await testStudio({ plugins: [renderer] });
+    await writeFile(join(studio.dir, "social/bluesky.json"), JSON.stringify(sidecar));
+    await writeFile(join(studio.dir, "social/notes.json"), "{ not json");
+    await writeFile(join(studio.dir, "social/card.JSON"), JSON.stringify(sidecar));
+    await writeFile(
+      join(studio.dir, "social/sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789.json"),
+      JSON.stringify(sidecar),
+    );
+    expect(await undrawn()).toEqual(["social/bluesky.png"]);
+    expect((await post(["social/bluesky.png"])).status).toBe(204);
+    expect(jobs).toHaveLength(1);
+  });
+
   it("still refuses a template the config does not list", async () => {
     const { jobs, renderer } = drawer();
     studio = await testStudio({ plugins: [renderer] });
