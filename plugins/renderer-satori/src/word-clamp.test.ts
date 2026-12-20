@@ -234,4 +234,39 @@ describe("custom specs end text on a whole word", () => {
       });
     }
   }
+
+  it("allows for wider capitals and letter spacing in an uppercase slot", () => {
+    const [card] = starterSpecs();
+    if (card === undefined) throw new Error("no starter");
+    const drawn = (uppercase: boolean) => {
+      const slot = {
+        field: "summary",
+        region: "top",
+        font: "body",
+        size: 30,
+        weight: "regular",
+        color: "paper",
+        maxLines: 2,
+        uppercase,
+      } as const;
+      const layouts = Object.fromEntries(
+        Object.entries(card.layouts).map(([shape, layout]) => [
+          shape,
+          { ...layout, slots: [slot] },
+        ]),
+      ) as typeof card.layouts;
+      const template = specTemplate({ ...card, layouts }, {});
+      const fields = { summary: LONG_SUMMARY };
+      const tree = template.render({ fields, brand: BRAND, width: 1080, height: 1080 });
+      const node = [...walk(tree)].find(
+        (item): item is Node => typeof item !== "string" && item.props["data-field"] === "summary",
+      );
+      return [...walk(node?.props.children)].join("");
+    };
+    const upper = drawn(true);
+    const plain = drawn(false);
+    expect(upper.endsWith("…")).toBe(true);
+    expect(endsOnWord(LONG_SUMMARY, upper)).toBe(true);
+    expect(upper.length).toBeLessThan(plain.length);
+  });
 });

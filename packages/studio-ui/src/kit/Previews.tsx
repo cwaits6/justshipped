@@ -10,6 +10,7 @@ import { contrastRatio } from "../settings/contrast.js";
 import { channelName, countCharacters } from "./channels.js";
 import type { Piece } from "./pieces.js";
 import { platformOf } from "./platforms.js";
+import { NotDrawn, useUndrawn } from "./Undrawn.js";
 
 /** What the previews know about the app: its name, site and brand colors. */
 export interface AppInfo {
@@ -170,6 +171,7 @@ function SocialPreview({
   const platform = platformOf(channel);
   const host = siteHost(info.site)?.replace(/^www\./, "");
   const image = piece.images[imageIndex];
+  const undrawn = useUndrawn(image);
   // The image's own shape when its sidecar says it, so one drawn at an older size is not cut.
   const crop = piece.aspects?.[imageIndex] ?? platform.crop;
   const caption = <p className={`pv-post-t${full ? "" : " clamp-3"}`}>{text}</p>;
@@ -192,18 +194,22 @@ function SocialPreview({
               {imageIndex + 1}/{piece.images.length}
             </span>
           )}
-          <img
-            src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
-            alt={piece.alts?.[imageIndex] || `Graphic for the ${name} post`}
-            loading="lazy"
-            style={
-              live
-                ? { aspectRatio: `${live.width} / ${live.height}` }
-                : crop
-                  ? { aspectRatio: crop, objectFit: "cover" }
-                  : undefined
-            }
-          />
+          {undrawn && !live ? (
+            <NotDrawn image={image} />
+          ) : (
+            <img
+              src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
+              alt={piece.alts?.[imageIndex] || `Graphic for the ${name} post`}
+              loading="lazy"
+              style={
+                live
+                  ? { aspectRatio: `${live.width} / ${live.height}` }
+                  : crop
+                    ? { aspectRatio: crop, objectFit: "cover" }
+                    : undefined
+              }
+            />
+          )}
           <Hotspots live={live} onField={onField} />
         </div>
       )}
@@ -279,14 +285,19 @@ function HeaderImage({
   alt,
 }: PreviewProps & { alt: string }) {
   const image = piece.images[imageIndex];
+  const undrawn = useUndrawn(image);
   if (image === undefined) return null;
   return (
     <div className="pv-head-img">
-      <img
-        src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
-        alt={alt}
-        loading="lazy"
-      />
+      {undrawn && !live ? (
+        <NotDrawn image={image} />
+      ) : (
+        <img
+          src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
+          alt={alt}
+          loading="lazy"
+        />
+      )}
       <Hotspots live={live} onField={onField} />
     </div>
   );

@@ -281,3 +281,38 @@ test("with no release yet, the page and the rail offer New release, which opens 
     "page",
   );
 });
+
+test("an image with details and no picture says so, and draws on request", async () => {
+  const user = userEvent.setup();
+  window.location.hash = "#/releases/1.4.0";
+  // A bundle pulled from a preview's branch: the sidecar is there, the PNG is not.
+  vi.mocked(api.getBundle)
+    .mockResolvedValueOnce({ ...detail(), undrawn: ["en/images/x.png"] })
+    .mockResolvedValue(detail());
+  vi.mocked(api.render).mockResolvedValue(undefined);
+  render(<App />);
+  const note = await screen.findByRole("region", { name: "Image not drawn yet" });
+  expect(within(note).getByText("Not drawn yet")).toBeTruthy();
+  const picture = { name: "1.4.0: Rest days. Streaks survive a rest day." };
+  expect(screen.queryByRole("img", picture)).toBeNull();
+
+  await user.click(within(note).getByRole("button", { name: "Draw this image" }));
+  expect(api.render).toHaveBeenCalledWith("1.4.0", ["en/images/x.png"]);
+  await waitFor(() => expect(screen.queryByText("Not drawn yet")).toBeNull());
+  expect(screen.getByRole("img", picture)).toBeTruthy();
+});
+
+test("when nothing was drawn, the note says so and the button works again", async () => {
+  const user = userEvent.setup();
+  window.location.hash = "#/releases/1.4.0";
+  // No renderer: the render call succeeds and the image is still undrawn after the reload.
+  vi.mocked(api.getBundle).mockResolvedValue({ ...detail(), undrawn: ["en/images/x.png"] });
+  vi.mocked(api.render).mockResolvedValue(undefined);
+  render(<App />);
+  const note = await screen.findByRole("region", { name: "Image not drawn yet" });
+  await user.click(within(note).getByRole("button", { name: "Draw this image" }));
+  expect(await screen.findByText(/Nothing was drawn/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Draw this image" }).disabled).toBe(
+    false,
+  );
+});

@@ -3219,3 +3219,18 @@ a.quiet:focus-visible {
   max-height: 22rem;
   overflow: auto;
 }
+
+/* An image with details and no picture yet, in the place the picture goes. */
+.not-drawn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 18px;
+  border: 1px dashed currentColor;
+  border-radius: 8px;
+}
+
+.not-drawn p {
+  margin: 0;
+}

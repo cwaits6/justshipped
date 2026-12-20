@@ -26,6 +26,8 @@ import { BODY_EM, clampWords, clipLines, HEADING_EM } from "./word-clamp";
 const MAX_SPEC_BYTES = 256 * 1024;
 /** The largest picture a spec may name. */
 const MAX_PICTURE_BYTES = 15 * 1024 * 1024;
+/** What an uppercase slot adds to a letter's width: capitals' extra width and its letter spacing. */
+const UPPERCASE_EM = 0.25;
 /** Words past this many characters are not drawn: no layout shows more. */
 const MAX_SLOT_CHARS = 2000;
 
@@ -263,7 +265,8 @@ function slotElement(
       size,
       room,
       slot.maxLines,
-      heading ? HEADING_EM : BODY_EM,
+      // Capitals are wider than the average letter, and uppercase adds 0.08 em of spacing each.
+      (heading ? HEADING_EM : BODY_EM) + (slot.uppercase ? UPPERCASE_EM : 0),
     ),
   );
 }

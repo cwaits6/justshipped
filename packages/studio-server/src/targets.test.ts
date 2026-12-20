@@ -425,3 +425,80 @@ describe("render", () => {
     expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(204);
   });
 });
+
+describe("an image that has a sidecar and no picture yet", () => {
+  const drawer = () => {
+    const jobs: RenderJob[] = [];
+    const renderer = defineRendererPlugin({
+      id: "pebble-renderer",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({}),
+      async render(_ctx, job) {
+        jobs.push(job);
+        return { files: [{ path: "x.png", bytes: new Uint8Array([0x89, 0x50, 7, 7]) }] };
+      },
+    });
+    return { jobs, renderer };
+  };
+  const sidecar = {
+    template: "release-card",
+    fields: { title: "Pebble 1.1.0" },
+    width: 1200,
+    height: 630,
+  };
+  const post = (images: string[]) =>
+    studio.app.request(`${base}/render`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ images }),
+    });
+  const undrawn = async () =>
+    ((await (await studio.app.request(base)).json()) as { undrawn: string[] }).undrawn;
+
+  it("is listed as undrawn, and is drawn on request with no model call", async () => {
+    const { jobs, renderer } = drawer();
+    studio = await testStudio({ plugins: [renderer] });
+    await writeFile(join(studio.dir, "social/bluesky.json"), JSON.stringify(sidecar));
+    // A JSON file that is not an image's sidecar is not an image to draw.
+    await writeFile(join(studio.dir, "social/notes.json"), JSON.stringify({ hello: "world" }));
+    expect(await undrawn()).toEqual(["social/bluesky.png"]);
+
+    // Naming another image draws nothing; naming this one draws it.
+    await post(["social/other.png"]);
+    expect(jobs).toEqual([]);
+    expect((await post(["social/bluesky.png"])).status).toBe(204);
+    expect(jobs).toHaveLength(1);
+    expect([...(await readFile(join(studio.dir, "social/bluesky.png")))]).toEqual([
+      0x89, 0x50, 7, 7,
+    ]);
+    expect((await readBundle(studio.dir)).fileHashes).toHaveProperty("social/bluesky.png");
+    expect(await undrawn()).toEqual([]);
+  });
+
+  it("skips a malformed sidecar, one named like a credential and one with an upper-case extension", async () => {
+    const { jobs, renderer } = drawer();
+    studio = await testStudio({ plugins: [renderer] });
+    await writeFile(join(studio.dir, "social/bluesky.json"), JSON.stringify(sidecar));
+    await writeFile(join(studio.dir, "social/notes.json"), "{ not json");
+    await writeFile(join(studio.dir, "social/card.JSON"), JSON.stringify(sidecar));
+    await writeFile(
+      join(studio.dir, "social/sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789.json"),
+      JSON.stringify(sidecar),
+    );
+    expect(await undrawn()).toEqual(["social/bluesky.png"]);
+    expect((await post(["social/bluesky.png"])).status).toBe(204);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it("still refuses a template the config does not list", async () => {
+    const { jobs, renderer } = drawer();
+    studio = await testStudio({ plugins: [renderer] });
+    await writeFile(
+      join(studio.dir, "social/bluesky.json"),
+      JSON.stringify({ ...sidecar, template: "evil/card.tsx" }),
+    );
+    expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(400);
+    expect(jobs).toEqual([]);
+  });
+});
